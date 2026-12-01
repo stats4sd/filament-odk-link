@@ -184,7 +184,7 @@ Step 7 would become three parts: **7a** admin runtime clean-up (plugin options, 
 
 ## 9. Decisions needed
 
-Grouped; the first group changes the schema or the shape of step 7, so it blocks planning.
+Grouped; the first group changes the schema or the shape of step 7, so it blocks planning. Decisions taken so far are marked **Decided** in the Recommendation column (D8, D12, D20, D21, D24 on 2026-12-01).
 
 ### Blocking
 
@@ -197,7 +197,7 @@ Grouped; the first group changes the schema or the shape of step 7, so it blocks
 | D5 | When the base module changes under a team's replacement: flag only, block publishing until acknowledged, or offer "discard my replacement"? | Flag, with a discard action. |
 | D6 | Should a choice list with the same name in two templates be the same list? | Independent for now (option A). |
 | D7 | May a team edit or relabel a global choice, or only add its own and hide global ones? What happens when a team-added choice later appears in the template? | Add, hide and relabel (as a text override). Report the clash; do not merge silently. |
-| D8 | Is SQLite a supported production database, or test-only? | Test-only; MySQL in CI as well. |
+| D8 | Is SQLite a supported production database, or test-only? | Test-only; MySQL in CI as well. **Decided 2026-12-01:** MySQL is the only supported production database. |
 | D9 | Do any other hosts need to upgrade a live database in place? | If none, one fresh migration set. |
 
 ### Form-definition behaviour
@@ -217,13 +217,13 @@ Grouped; the first group changes the schema or the shape of step 7, so it blocks
 
 | ID | Decision | Recommendation |
 | --- | --- | --- |
-| D12 | A submission deleted or rejected on Central: remove or hide the platform copy and its entities? Does approval gate projection or export? | Mirror deletion as a soft delete; store review state and let the host filter. |
+| D12 | A submission deleted or rejected on Central: remove or hide the platform copy and its entities? Does approval gate projection or export? | Mirror deletion as a soft delete; store review state and let the host filter. **Decided 2026-12-01:** rejected on Central → soft-delete or mark as rejected on the platform; deleted on Central → also deleted on the platform. |
 | D13 | Entity lists: is Central the source of truth, or the platform? | Decides whether `OdkDatasetService` is wired or deleted. |
-| D20 | Who edits submissions: Central web users only, or platform users without Central accounts? | If nobody needs it, delete the Enketo return route. |
-| D21 | One shared app user per owner, or per form or per enumerator with revocation? | At minimum form-level access instead of project manager. |
+| D20 | Who edits submissions: Central web users only, or platform users without Central accounts? | If nobody needs it, delete the Enketo return route. **Decided 2026-12-01:** submission editing is wanted. Enketo may be superseded by ODK Web Forms; check what Central v2026.3.1 supports before designing the return route. |
+| D21 | One shared app user per owner, or per form or per enumerator with revocation? | At minimum form-level access instead of project manager. **Decided 2026-12-01:** support both: one shared app user per owner for simple projects, one app user per enumerator for projects with stricter security needs. |
 | D22 | When a question is renamed or removed in a new version, do old answers keep the old variable name? Is re-projecting history required? | Keep under the build's names; re-projection as an explicit action. |
 | D23 | Archiving or deleting an owner: close its Central forms and project? What happens to its submissions? | — |
-| D24 | Scale to design for: submissions per form, attachment sizes. | Decides per-submission fetch versus bulk paging from the start. |
+| D24 | Scale to design for: submissions per form, attachment sizes. | Decides per-submission fetch versus bulk paging from the start. **Decided 2026-12-01:** most projects collect about 1,000–2,000 submissions in total across 1–5 forms over their lifetime. |
 | D25 | Does any host rely on the per-choice boolean rows for `select_multiple`, or can they be derived at export? | Derive at export. |
 
 ### UI and operations
