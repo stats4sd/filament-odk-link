@@ -1,0 +1,1158 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>ODK Link Target Design</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Layout: one-column reference page, max 1120px, sticky tab bar. Panels with hairlines, not cards.
+   Three phase hues (define / adapt and build / collect and use) run through every view. */
+:root{
+  --bg:#f3f5f8; --surface:#ffffff; --sunken:#e9edf2; --ink:#17202c; --muted:#556171; --line:#d3dae3;
+  --accent:#1c4f93;
+  --p0:#556171; --p1:#2b54a6; --p2:#0a7070; --p3:#8a4286;
+  --f-explain:#8a5200; --f-legacy:#a33828; --f-gap:#44597a;
+  --font:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#10141a; --surface:#182029; --sunken:#0c1014; --ink:#e3e8ee; --muted:#9aa6b5; --line:#2a3441;
+    --accent:#8fb6f0;
+    --p0:#9aa6b5; --p1:#93b3f6; --p2:#56cdc3; --p3:#dda1d9;
+    --f-explain:#efb150; --f-legacy:#f28e78; --f-gap:#a7bad1;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#10141a; --surface:#182029; --sunken:#0c1014; --ink:#e3e8ee; --muted:#9aa6b5; --line:#2a3441;
+  --accent:#8fb6f0;
+  --p0:#9aa6b5; --p1:#93b3f6; --p2:#56cdc3; --p3:#dda1d9;
+  --f-explain:#efb150; --f-legacy:#f28e78; --f-gap:#a7bad1;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{background:var(--bg);color:var(--ink);font-family:var(--font);font-size:15px;line-height:1.5;margin:0}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--bg)}
+.wrap{max-width:1120px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+code{font-family:var(--mono);font-size:.88em;background:var(--sunken);padding:.05em .3em;border-radius:3px;overflow-wrap:anywhere}
+h1,h2,h3,h4{margin:0;text-wrap:balance;line-height:1.25}
+h1{font-size:28px;font-weight:600;letter-spacing:-.01em}
+h2{font-size:20px;font-weight:600}
+h3{font-size:16px;font-weight:600}
+h4{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.07em;color:var(--muted)}
+p{margin:0}
+ul,ol{margin:0;padding-left:1.2em}
+li{margin:.2em 0}
+a{color:var(--accent)}
+button{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+[id]{scroll-margin-top:calc(64px + env(safe-area-inset-top,0px))}
+.muted{color:var(--muted)}
+.lede{max-width:68ch;font-size:16px}
+.note{max-width:72ch;color:var(--muted);font-size:14px}
+
+/* header and tabs */
+.top{padding-block:28px 14px}
+.top .wrap{display:flex;flex-direction:column;gap:10px}
+.status{display:inline-flex;gap:8px;align-items:center;font-size:13px;color:var(--muted)}
+.status b{font-weight:500;color:var(--ink)}
+nav.tabs{position:sticky;top:env(safe-area-inset-top,0px);z-index:9;background:var(--bg);border-bottom:1px solid var(--line)}
+nav.tabs .wrap{display:flex;gap:4px;overflow-x:auto}
+nav.tabs a{flex:none;padding:12px 12px 10px;text-decoration:none;color:var(--muted);font-weight:500;border-bottom:2px solid transparent;white-space:nowrap}
+nav.tabs a:hover{color:var(--ink)}
+nav.tabs a[aria-current="page"]{color:var(--ink);border-bottom-color:var(--accent)}
+nav.tabs .count{font-size:12px;background:var(--sunken);border-radius:9px;padding:1px 7px;margin-left:4px}
+main{padding-block:26px 64px}
+.view{display:flex;flex-direction:column;gap:30px}
+.view>header{display:flex;flex-direction:column;gap:8px}
+
+/* phase marks */
+.ph{display:inline-block;width:10px;height:10px;border-radius:2px;background:var(--p0);flex:none}
+.ph1{--pc:var(--p1)} .ph2{--pc:var(--p2)} .ph3{--pc:var(--p3)} .ph0{--pc:var(--p0)}
+.ph.ph1,.ph.ph2,.ph.ph3,.ph.ph0{background:var(--pc)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:13px;color:var(--muted)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+
+/* chips */
+.chip{display:inline-flex;align-items:center;font-family:var(--mono);font-size:12px;line-height:1.3;padding:2px 7px;border:1px solid var(--line);border-radius:4px;background:var(--surface);cursor:pointer;color:var(--ink)}
+.chip:hover{border-color:var(--accent);color:var(--accent)}
+.chips{display:flex;flex-wrap:wrap;gap:5px}
+.flag{display:inline-flex;align-items:center;font-size:11.5px;font-weight:600;line-height:1.3;padding:2px 7px;border-radius:9px;border:1px solid currentColor;background:transparent;cursor:pointer;white-space:nowrap}
+.flag.explain{color:var(--f-explain)} .flag.legacy{color:var(--f-legacy)} .flag.gap{color:var(--f-gap)}
+.flag:hover{background:var(--sunken)}
+.flagline{display:flex;gap:8px;align-items:baseline;font-size:13.5px}
+.who{font-size:12px;color:var(--muted);border:1px solid var(--line);border-radius:9px;padding:1px 8px;white-space:nowrap}
+.scope{font-size:11.5px;font-weight:500;border-radius:9px;padding:1px 8px;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+
+/* figures */
+figure{margin:0;display:flex;flex-direction:column;gap:8px}
+figcaption{font-size:13.5px;color:var(--muted);max-width:76ch}
+.dgwrap{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:10px}
+svg.dg{display:block;width:100%;height:auto;color:var(--ink)}
+svg.dg text{fill:currentColor;font-family:var(--font);font-size:11.5px}
+svg.dg text.bt{font-weight:600;font-size:12.5px}
+svg.dg text.tn{font-family:var(--mono);font-size:11px}
+svg.dg text.mu{fill:var(--muted)}
+svg.dg .box{fill:var(--surface);stroke:currentColor;stroke-width:1}
+svg.dg .ph1 .box{stroke:var(--p1);stroke-width:1.6} svg.dg .ph2 .box{stroke:var(--p2);stroke-width:1.6} svg.dg .ph3 .box{stroke:var(--p3);stroke-width:1.6}
+svg.dg .ph1 .bt{fill:var(--p1)} svg.dg .ph2 .bt{fill:var(--p2)} svg.dg .ph3 .bt{fill:var(--p3)}
+svg.dg .ln{fill:none;stroke:currentColor;stroke-width:1.2}
+svg.dg .dash{stroke-dasharray:5 4}
+
+/* panels */
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:6px}
+.panel>header{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 12px;padding:14px 16px;border-bottom:1px solid var(--line)}
+.panel>header h3{display:flex;align-items:center;gap:9px}
+.panel>header p{color:var(--muted);font-size:14px;flex:1 1 320px;min-width:0}
+.pad{padding:14px 16px}
+.stack{display:flex;flex-direction:column;gap:16px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px}
+.grid2>*{min-width:0}
+
+/* vocabulary */
+.vocab{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:0;border:1px solid var(--line);border-radius:6px;background:var(--surface);overflow:hidden}
+.vocab div{padding:11px 14px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);margin:0 -1px -1px 0;min-width:0}
+.vocab dt{font-weight:600}
+.vocab dd{margin:2px 0 0;color:var(--muted);font-size:14px}
+
+/* capabilities */
+.toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.btn{border:1px solid var(--line);background:var(--surface);border-radius:5px;padding:5px 11px;cursor:pointer;font-size:13.5px}
+.btn:hover{border-color:var(--accent);color:var(--accent)}
+details.cap{border-top:1px solid var(--line)}
+details.cap:first-of-type{border-top:0}
+details.cap>summary{list-style:none;cursor:pointer;display:grid;grid-template-columns:16px minmax(0,1fr) auto;gap:4px 10px;align-items:start;padding:11px 16px}
+details.cap>summary::-webkit-details-marker{display:none}
+details.cap>summary::before{content:"";width:7px;height:7px;border-right:1.5px solid var(--muted);border-bottom:1.5px solid var(--muted);transform:rotate(-45deg);margin-top:7px;transition:transform .12s}
+details.cap[open]>summary::before{transform:rotate(45deg)}
+details.cap>summary:hover{background:var(--bg)}
+.cap-t{font-weight:600}
+.cap-l{display:block;color:var(--muted);font-size:14px;max-width:70ch}
+.cap-meta{display:flex;flex-wrap:wrap;gap:5px;justify-content:flex-end;align-items:center;max-width:230px}
+.cap-body{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:18px 28px;padding:4px 16px 18px 42px}
+.cap-body>div{display:flex;flex-direction:column;gap:7px;min-width:0}
+.cap-body ul{font-size:14.5px}
+.calls{display:flex;flex-wrap:wrap;gap:5px}
+.calls code{font-size:12px}
+.linkbtn{background:none;border:0;padding:0;color:var(--accent);text-decoration:underline;cursor:pointer;font-size:14px;text-align:left}
+@media (max-width:720px){
+  details.cap>summary{grid-template-columns:16px minmax(0,1fr)}
+  .cap-meta{grid-column:2;justify-content:flex-start;max-width:none}
+  .cap-body{grid-template-columns:minmax(0,1fr);padding-left:16px}
+}
+
+/* principles */
+.principles{columns:2 320px;column-gap:32px;font-size:14.5px;padding-left:1.2em}
+.principles li{break-inside:avoid;margin:0 0 .5em}
+
+/* data model */
+.filter{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.filter input{font:inherit;color:inherit;background:var(--surface);border:1px solid var(--line);border-radius:5px;padding:6px 10px;width:min(100%,300px)}
+.secjump{display:flex;flex-wrap:wrap;gap:6px}
+.secjump .btn{display:inline-flex;align-items:center;gap:7px}
+.conv{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:14px 26px;font-size:14px}
+.conv>div{min-width:0}
+.conv b{display:block;font-weight:600}
+.sec-body{display:grid;grid-template-columns:minmax(0,270px) minmax(0,1fr);gap:18px;padding:16px}
+.sec-body>*{min-width:0}
+@media (max-width:860px){.sec-body{grid-template-columns:minmax(0,1fr)}}
+.tree,.tree ul{list-style:none;margin:0;padding:0}
+.tree ul{margin-left:9px;padding-left:15px;border-left:1px solid var(--line)}
+.tree li{position:relative;margin:0;padding:3px 0}
+.tree ul>li::before{content:"";position:absolute;left:-15px;top:15px;width:11px;border-top:1px solid var(--line)}
+.tree .n{display:flex;flex-wrap:wrap;gap:3px 6px;align-items:center}
+.tree .rel{font-size:12px;color:var(--muted)}
+.tree .x{font-size:12px;color:var(--muted);padding-left:2px}
+.tree .x button{font-family:var(--mono);font-size:11.5px;background:none;border:0;padding:0;color:var(--accent);cursor:pointer;text-decoration:underline}
+.treebox{align-self:start;display:flex;flex-direction:column;gap:8px}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:12px;align-items:start}
+.tcard{border:1px solid var(--line);border-radius:5px;padding:11px 13px;display:flex;flex-direction:column;gap:7px;min-width:0;background:var(--bg)}
+.tcard.gapcard{border-style:dashed}
+.tcard>header{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;justify-content:space-between}
+.tcard h4{font-family:var(--mono);font-size:13.5px;text-transform:none;letter-spacing:0;color:var(--ink);font-weight:500;overflow-wrap:anywhere}
+.tcard .was{font-size:12.5px;color:var(--muted)}
+.tcard .purpose{font-size:14px}
+.cols{margin:0;display:flex;flex-direction:column;border-top:1px solid var(--line)}
+.cols div{display:grid;grid-template-columns:minmax(0,42%) minmax(0,1fr);gap:8px;padding:4px 0;border-bottom:1px solid var(--line);font-size:13px}
+.cols dt{font-family:var(--mono);font-size:12px;overflow-wrap:anywhere}
+.cols dd{margin:0;color:var(--muted)}
+.cols dd button{font-family:var(--mono);font-size:11.5px;background:none;border:0;padding:0;color:var(--accent);cursor:pointer;text-decoration:underline}
+.uniq{font-size:12.5px;color:var(--muted)}
+.hidecols .cols{display:none}
+.flash{animation:flash 1.6s ease-out}
+@keyframes flash{0%{box-shadow:0 0 0 3px var(--accent)}100%{box-shadow:0 0 0 3px transparent}}
+@media (prefers-reduced-motion:reduce){.flash{animation:none;outline:2px solid var(--accent)}details.cap>summary::before{transition:none}}
+.gone{font-size:14px}
+.gone summary{cursor:pointer;font-weight:500}
+.gone ul{margin-top:8px;color:var(--muted)}
+
+/* workflows */
+.mech{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:14px 26px;font-size:14px}
+.mech>div{min-width:0}
+.mech b{display:block}
+.wf-meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:10px 28px;padding:12px 16px;border-bottom:1px solid var(--line);font-size:14px}
+.wf-meta>div{min-width:0}
+ol.steps{list-style:none;margin:0;padding:6px 16px 6px;counter-reset:s}
+ol.steps li{counter-increment:s;display:grid;grid-template-columns:26px minmax(0,150px) minmax(0,1fr);gap:4px 10px;padding:8px 0;border-bottom:1px solid var(--line);margin:0;font-size:14.5px}
+ol.steps li:last-child{border-bottom:0}
+ol.steps li::before{content:counter(s);font-family:var(--mono);font-size:12px;color:var(--muted);border:1px solid var(--line);border-radius:50%;width:22px;height:22px;display:grid;place-items:center}
+ol.steps b{font-weight:600}
+@media (max-width:620px){ol.steps li{grid-template-columns:26px minmax(0,1fr)}ol.steps li span{grid-column:2}}
+.wf-end{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:10px 28px;padding:12px 16px;border-top:1px solid var(--line);font-size:14px}
+.wf-end>div{min-width:0}
+.tablewrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;vertical-align:top;padding:8px 12px;border-bottom:1px solid var(--line)}
+th{font-size:12px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);font-weight:600;white-space:nowrap}
+tr:last-child td{border-bottom:0}
+td.id{font-family:var(--mono);font-size:12.5px;white-space:nowrap}
+
+/* rules */
+ol.rule{padding-left:1.4em;font-size:14.5px;max-width:74ch}
+ol.rule li{margin:.35em 0}
+.ex{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0;border:1px solid var(--line);border-radius:5px;overflow:hidden;min-width:560px}
+.ex>div{padding:9px 12px;border-bottom:1px solid var(--line);font-size:13.5px;min-width:0}
+.ex>div:nth-child(odd){border-right:1px solid var(--line)}
+.ex>div:nth-last-child(-n+2){border-bottom:0}
+.ex .hd{font-weight:600;background:var(--bg)}
+.ex .off{color:var(--muted);text-decoration:line-through}
+.ex small{display:block;color:var(--muted)}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px 28px;font-size:14.5px}
+.two>div{min-width:0}
+
+/* review list */
+.rv{border-top:1px solid var(--line);padding:14px 16px;display:flex;flex-direction:column;gap:8px}
+.rv:first-of-type{border-top:0}
+.rv>header{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}
+.rv h3{font-size:15.5px}
+.rv dl{margin:0;display:grid;grid-template-columns:minmax(0,120px) minmax(0,1fr);gap:5px 14px;font-size:14.5px;max-width:92ch}
+.rv dt{color:var(--muted);font-size:13px;padding-top:1px}
+.rv dd{margin:0}
+@media (max-width:620px){.rv dl{grid-template-columns:minmax(0,1fr)}.rv dt{margin-top:4px}}
+.tag{font-family:var(--mono);font-size:11.5px;color:var(--muted);border:1px solid var(--line);border-radius:4px;padding:1px 6px}
+</style>
+<style>
+.flag.confirm{color:var(--f-explain)}
+.dl3{margin:0;display:grid;grid-template-columns:minmax(0,190px) minmax(0,1fr);gap:0;font-size:14.5px}
+.dl3 dt,.dl3 dd{margin:0;padding:9px 16px;border-top:1px solid var(--line)}
+.dl3 dt{font-weight:600}
+.dl3 dd small{display:block;color:var(--muted);font-size:13.5px;margin-top:2px}
+.dl3 dt:first-of-type,.dl3 dt:first-of-type+dd{border-top:0}
+@media (max-width:620px){.dl3{grid-template-columns:minmax(0,1fr)}.dl3 dd{border-top:0;padding-top:0}}
+.names td:first-child,.names td:nth-child(2){font-family:var(--mono);font-size:12.5px}
+</style>
+
+<div class="top"><div class="wrap">
+  <h1>ODK Link target design</h1>
+  <p class="lede">What the two packages do once the redesign is finished, described as if they were being built for the first time. Existing code is reused where it fits this design and replaced where it does not.</p>
+  <p class="status"><b>Proposed, nothing built.</b> Second version, 2026-12-02: the review list has been worked through and its answers are built in. The Decisions tab records them.</p>
+</div></div>
+
+<nav class="tabs" aria-label="Views"><div class="wrap">
+  <a href="#overview" data-tab="overview">Overview</a>
+  <a href="#data-model" data-tab="data-model">Data model</a>
+  <a href="#workflows" data-tab="workflows">Workflows</a>
+  <a href="#form-rules" data-tab="form-rules">Form rules</a>
+  <a href="#decisions" data-tab="decisions">Decisions <span class="count" id="rvcount"></span></a>
+</div></nav>
+
+<main><div class="wrap">
+
+<!-- ================= OVERVIEW ================= -->
+<section class="view" id="view-overview">
+  <header>
+    <h2>What it is</h2>
+    <p class="lede">A platform keeps master questionnaires as XLSForm templates. Every team gets its own form made from a template, with the team's own choices, wording, languages and extra questions. The forms run on ODK Central, and the submissions come back as structured records.</p>
+  </header>
+
+  <figure>
+    <div class="dgwrap">
+    <svg class="dg" viewBox="0 0 780 250" style="min-width:640px" role="img" aria-label="The host application contains the core and Filament packages. The core deploys forms to ODK Central, polls it for submissions and pushes entity lists. Phones running ODK Collect get forms by QR code and send submissions to Central.">
+      <defs><marker id="ah1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+      <rect class="box dash" x="20" y="20" width="380" height="210" rx="5"/>
+      <text class="bt" x="34" y="42">Host application</text>
+      <text class="mu" x="34" y="58">owns Team, User, pages and its own data</text>
+      <rect class="box" x="40" y="72" width="340" height="44" rx="4"/>
+      <text class="bt" x="52" y="91">odk-link-filament</text>
+      <text class="mu" x="52" y="107">admin plugin, team components</text>
+      <rect class="box" x="40" y="130" width="340" height="90" rx="4"/>
+      <text class="bt" x="52" y="150">odk-link-core</text>
+      <text class="mu" x="52" y="168">templates, forms, builds</text>
+      <text class="mu" x="52" y="184">submissions, records, entity lists</text>
+      <text class="mu" x="52" y="200">actions, jobs, events</text>
+      <rect class="box" x="560" y="130" width="200" height="90" rx="4"/>
+      <text class="bt" x="572" y="150">ODK Central</text>
+      <text class="mu" x="572" y="168">one project per team</text>
+      <text class="mu" x="572" y="184">forms, app users,</text>
+      <text class="mu" x="572" y="200">entity lists</text>
+      <rect class="box" x="560" y="20" width="200" height="50" rx="4"/>
+      <text class="bt" x="572" y="40">ODK Collect</text>
+      <text class="mu" x="572" y="56">enumerators' phones</text>
+      <path class="ln" d="M380,152 H560" marker-end="url(#ah1)"/>
+      <text x="470" y="146" text-anchor="middle">deploy, publish, push entities</text>
+      <path class="ln" d="M560,188 H380" marker-end="url(#ah1)"/>
+      <text x="470" y="182" text-anchor="middle">pull submissions, photos,</text>
+      <text x="470" y="204" text-anchor="middle">new entities</text>
+      <path class="ln" d="M620,130 V70" marker-end="url(#ah1)"/>
+      <text x="612" y="104" text-anchor="end">forms, by QR code</text>
+      <path class="ln" d="M700,70 V130" marker-end="url(#ah1)"/>
+      <text x="708" y="104">submissions</text>
+    </svg>
+    </div>
+    <figcaption>The core has no screens and never asks who the current team is: every call names the owner. The Filament package supplies the screens. The platform is the only thing that publishes forms, and phones only ever talk to ODK Central.</figcaption>
+  </figure>
+
+  <div class="stack">
+    <h3>The words, and whose they are</h3>
+    <dl class="vocab">
+      <div><dt>Template</dt><dd>A master questionnaire: one XLSForm workbook, imported and re-imported. Shared, or private to one owner.</dd></div>
+      <div><dt>Module</dt><dd>A named block of questions in a template. The unit a team includes, leaves out or replaces.</dd></div>
+      <div><dt>Variant</dt><dd>The content of a module: the template's, or one team's replacement.</dd></div>
+      <div><dt>Owner</dt><dd>Whoever a form belongs to. Code says owner; screens use the host's word, usually team.</dd></div>
+      <div><dt>Form, build</dt><dd>A form is one owner's use of one template. A build is the exact workbook sent to ODK Central, kept unchanged.</dd></div>
+      <div><dt>Data table, variable, record</dt><dd>The platform's words for collected data: what submissions are turned into.</dd></div>
+      <div><dt>Entity list, entity</dt><dd>ODK Central's words, used only with Central's meaning: reference data that forms read.</dd></div>
+      <div><dt>Operation</dt><dd>One run of any long job: an import, a deploy, a pull.</dd></div>
+    </dl>
+  </div>
+
+  <div class="stack">
+    <div class="toolbar">
+      <h3 style="flex:1 1 auto">What it lets people do</h3>
+      <span class="legend"><span><i class="ph ph1"></i>Define</span><span><i class="ph ph2"></i>Adapt and build</span><span><i class="ph ph3"></i>Collect and use</span></span>
+      <button class="btn" id="capsToggle" type="button">Open all</button>
+    </div>
+    <p class="note">Open a row for how it works, the calls a host makes and the tables behind it. Action names are proposals. A mark means I assumed something while applying your answers; the Decisions tab lists each one.</p>
+    <div class="stack" id="caps"></div>
+  </div>
+
+  <div class="stack">
+    <h3>Design rules everything follows</h3>
+    <ul class="principles">
+      <li>One row per real thing, found by a natural key that contains no NULLs.</li>
+      <li>An empty owner means shared by everyone. That one rule covers templates, modules, choices, text, entity lists and projects.</li>
+      <li>Every write goes through an action that is told the owner. Nothing happens in model hooks, and nothing reads an ambient current team.</li>
+      <li>A form selects modules. Its content is worked out at build time from the template's content plus the team's variations.</li>
+      <li>A build never changes. A submission is read against the build that produced it.</li>
+      <li>Every long job is an operation: one row, one lock, one place to see what is running and what failed.</li>
+      <li>Anything that talks to ODK Central can be run again and will finish the job.</li>
+      <li>Problems are found before ODK Central is called, and reported as what they are.</li>
+      <li>ODK Central's words keep Central's meaning. The platform's own things have their own words.</li>
+      <li>Nothing exists for an older version. One fresh set of migrations, MySQL only, foreign keys on.</li>
+    </ul>
+  </div>
+</section>
+
+<!-- ================= DATA MODEL ================= -->
+<section class="view" id="view-data-model" hidden>
+  <header>
+    <h2>Data model</h2>
+    <p class="lede">Twenty-seven tables in nine sections, all prefixed <code>odk_</code>. The map shows how the sections connect; each section below has its own tree and its tables.</p>
+  </header>
+
+  <figure>
+    <div class="dgwrap">
+    <svg class="dg" viewBox="0 0 900 440" style="min-width:780px" role="img" aria-label="Nine sections in three columns. Authored content: templates and modules, choice lists, text and languages. Per owner: forms and builds, ODK Central access, operations. Collected and reference data: submissions, collected data, reference data. Forms pick modules from templates; submissions are matched to builds; answers become records; entity lists feed builds.">
+      <defs><marker id="ah2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+      <g class="ph1">
+        <rect class="box" x="60" y="20" width="220" height="132" rx="4"/>
+        <text class="bt" x="72" y="40">Templates and modules</text>
+        <text class="tn" x="72" y="60">odk_templates</text><text class="tn" x="72" y="76">odk_template_revisions</text><text class="tn" x="72" y="92">odk_modules</text><text class="tn" x="72" y="108">odk_module_variants</text><text class="tn" x="72" y="124">odk_survey_rows</text><text class="tn" x="72" y="140">odk_template_attachments</text>
+        <rect class="box" x="60" y="200" width="220" height="84" rx="4"/>
+        <text class="bt" x="72" y="220">Choice lists</text>
+        <text class="tn" x="72" y="240">odk_choice_lists</text><text class="tn" x="72" y="256">odk_choices</text><text class="tn" x="72" y="272">odk_hidden_choices</text>
+        <rect class="box" x="60" y="332" width="220" height="84" rx="4"/>
+        <text class="bt" x="72" y="352">Text and languages</text>
+        <text class="tn" x="72" y="372">odk_languages</text><text class="tn" x="72" y="388">odk_owner_languages</text><text class="tn" x="72" y="404">odk_texts</text>
+      </g>
+      <g class="ph2">
+        <rect class="box" x="370" y="20" width="200" height="84" rx="4"/>
+        <text class="bt" x="382" y="40">Forms and builds</text>
+        <text class="tn" x="382" y="60">odk_forms</text><text class="tn" x="382" y="76">odk_form_modules</text><text class="tn" x="382" y="92">odk_form_builds</text>
+        <rect class="box" x="370" y="200" width="200" height="84" rx="4"/>
+        <text class="bt" x="382" y="220">ODK Central access</text>
+        <text class="tn" x="382" y="240">odk_projects</text><text class="tn" x="382" y="256">odk_app_users</text><text class="tn" x="382" y="272">odk_app_user_forms</text>
+      </g>
+      <g>
+        <rect class="box dash" x="370" y="332" width="200" height="68" rx="4"/>
+        <text class="bt" x="382" y="352">Operations</text>
+        <text class="tn" x="382" y="372">odk_operations</text>
+        <text class="mu" x="382" y="388">every long job, any section</text>
+      </g>
+      <g class="ph3">
+        <rect class="box" x="670" y="20" width="210" height="68" rx="4"/>
+        <text class="bt" x="682" y="40">Submissions</text>
+        <text class="tn" x="682" y="60">odk_submissions</text><text class="tn" x="682" y="76">odk_submission_attachments</text>
+        <rect class="box" x="670" y="200" width="210" height="100" rx="4"/>
+        <text class="bt" x="682" y="220">Collected data</text>
+        <text class="tn" x="682" y="240">odk_data_tables</text><text class="tn" x="682" y="256">odk_data_mappings</text><text class="tn" x="682" y="272">odk_variables</text><text class="tn" x="682" y="288">odk_records</text>
+        <rect class="box" x="670" y="348" width="210" height="68" rx="4"/>
+        <text class="bt" x="682" y="368">Reference data</text>
+        <text class="tn" x="682" y="388">odk_entity_lists</text><text class="tn" x="682" y="404">odk_entities</text>
+      </g>
+      <path class="ln" d="M170,152 V200" marker-end="url(#ah2)"/><text x="178" y="180">questions use lists</text>
+      <path class="ln" d="M170,332 V284" marker-end="url(#ah2)"/><text x="178" y="312">wording for choices</text>
+      <path class="ln" d="M60,374 H36 V86 H60" marker-end="url(#ah2)"/><text x="28" y="230" text-anchor="middle" transform="rotate(-90 28 230)">wording for questions</text>
+      <path class="ln" d="M370,50 H280" marker-end="url(#ah2)"/><text x="325" y="42" text-anchor="middle">picks modules</text>
+      <path class="ln" d="M470,200 V104" marker-end="url(#ah2)"/><text x="478" y="156">access per form</text>
+      <path class="ln" d="M670,40 H570" marker-end="url(#ah2)"/><text x="620" y="32" text-anchor="middle" style="font-size:10.5px">matched to build</text>
+      <path class="ln" d="M775,88 V200" marker-end="url(#ah2)"/><text x="783" y="148">answers → records</text>
+      <path class="ln" d="M670,382 H620 V72 H570" marker-end="url(#ah2)"/><text x="628" y="150">entity lists</text>
+    </svg>
+    </div>
+    <figcaption>Left: what an admin authors. Middle: what exists once per owner. Right: what comes back from the field, and the reference data forms read. An arrow points from the thing that refers to the thing referred to, except where the label names a flow of data.</figcaption>
+  </figure>
+
+  <div class="panel">
+    <header><h3>Conventions used in every section</h3></header>
+    <div class="pad conv">
+      <div><b>Shared, owner, or both</b>A row with an empty owner is shared by everyone. A row with an owner belongs to that team. Several tables hold both side by side: the template's rows and each team's additions.</div>
+      <div><b><code>owner_id</code> and <code>owner_key</code></b><code>owner_key</code> is a generated column: 0 when <code>owner_id</code> is empty, otherwise the same number. It cannot disagree with <code>owner_id</code>, and it lets unique keys work without NULLs.</div>
+      <div><b>No lock or progress columns</b>Whether something is busy, and how its last job went, is in <code>odk_operations</code>. No other table carries a processing flag.</div>
+      <div><b>Files</b>Workbooks, attachments and photos are stored through the media library on a private disk and served only through authorised routes.</div>
+    </div>
+  </div>
+
+  <div class="filter">
+    <input id="tfilter" type="search" placeholder="Find a table or column" aria-label="Find a table or column">
+    <button class="btn" id="colsToggle" type="button">Hide columns</button>
+    <div class="secjump" id="secjump"></div>
+  </div>
+
+  <div class="stack" id="schema"></div>
+
+  <div class="panel">
+    <header><h3>Old names to new</h3><p>For reading existing code. Class names drop the prefix: <code>Template</code>, <code>Module</code>, <code>Form</code>, <code>FormBuild</code>, <code>Record</code>.</p></header>
+    <div class="tablewrap"><table class="names">
+      <thead><tr><th>Today</th><th>Target</th><th>What changed besides the name</th></tr></thead>
+      <tbody id="names"></tbody>
+    </table></div>
+  </div>
+</section>
+
+<!-- ================= WORKFLOWS ================= -->
+<section class="view" id="view-workflows" hidden>
+  <header>
+    <h2>Workflows and triggers</h2>
+    <p class="lede">Every long-running piece of work is one job with named steps, recorded as one operation. Each starts from an explicit action, never from a model being saved or a page being opened.</p>
+  </header>
+
+  <div class="panel">
+    <header><h3>Four mechanics they all share</h3></header>
+    <div class="pad mech">
+      <div><b>The operation is the lock</b>Starting a job inserts a row in <code>odk_operations</code>. A unique key allows one unfinished row per subject and lock name, so a second start fails cleanly. A row left by a dead worker is closed as failed once it passes its timeout.</div>
+      <div><b>Run it again</b>Each step records how far it got and checks ODK Central's state before creating anything. A second run finishes the job. No database transaction is open during a call to Central.</div>
+      <div><b>Check first</b>What can be checked locally is checked before Central is called, and the user gets the whole list at once.</div>
+      <div><b>Events after saving</b>Actions fire named events once the data is committed. Hosts listen to those.</div>
+    </div>
+  </div>
+
+  <figure>
+    <div class="dgwrap">
+    <svg class="dg" viewBox="0 0 860 132" style="min-width:680px" role="img" aria-label="A form moves from not deployed to draft by a deploy, from draft to live by a publish, and from live to closed when it or its owner is archived. A draft is redeployed when out of date; a live form gets a new draft and is published again.">
+      <defs><marker id="ah3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+      <rect class="box" x="10" y="70" width="150" height="50" rx="4"/><text class="bt" x="85" y="92" text-anchor="middle">Not deployed</text><text class="mu" x="85" y="108" text-anchor="middle">no build yet</text>
+      <rect class="box" x="240" y="70" width="150" height="50" rx="4"/><text class="bt" x="315" y="92" text-anchor="middle">Draft</text><text class="mu" x="315" y="108" text-anchor="middle">testing only</text>
+      <rect class="box" x="470" y="70" width="150" height="50" rx="4"/><text class="bt" x="545" y="92" text-anchor="middle">Live</text><text class="mu" x="545" y="108" text-anchor="middle">collecting data</text>
+      <rect class="box" x="700" y="70" width="150" height="50" rx="4"/><text class="bt" x="775" y="92" text-anchor="middle">Closed</text><text class="mu" x="775" y="108" text-anchor="middle">no new submissions</text>
+      <path class="ln" d="M160,95 H240" marker-end="url(#ah3)"/><text x="200" y="87" text-anchor="middle">deploy</text>
+      <path class="ln" d="M390,95 H470" marker-end="url(#ah3)"/><text x="430" y="87" text-anchor="middle">publish</text>
+      <path class="ln" d="M620,95 H700" marker-end="url(#ah3)"/><text x="660" y="87" text-anchor="middle">archive</text>
+      <path class="ln" d="M290,70 C290,34 340,34 340,70" marker-end="url(#ah3)"/><text x="315" y="26" text-anchor="middle">redeploy when changed</text>
+      <path class="ln" d="M520,70 C520,34 570,34 570,70" marker-end="url(#ah3)"/><text x="545" y="26" text-anchor="middle">new draft, then publish</text>
+    </svg>
+    </div>
+    <figcaption>A form's state is read from <code>draft_build_id</code>, <code>published_build_id</code> and <code>closed_at</code>. Two things sit on top of any state: <b>busy</b> (an unfinished operation exists for it) and <b>may be out of date</b> (something it depends on changed after its last build).</figcaption>
+  </figure>
+
+  <div class="stack" id="flows"></div>
+
+  <div class="panel" id="triggers">
+    <header><h3>What triggers what</h3><p>Everything the system does on its own, and what starts it.</p></header>
+    <div class="tablewrap"><table>
+      <thead><tr><th>When</th><th>Then</th><th>Through</th></tr></thead>
+      <tbody id="trig"></tbody>
+    </table></div>
+    <p class="pad note">What never triggers anything: saving a model, opening a page, a draft deploy (it never announces a publish), a save that changes nothing.</p>
+  </div>
+</section>
+
+<!-- ================= FORM RULES ================= -->
+<section class="view" id="view-form-rules" hidden>
+  <header>
+    <h2>Form rules</h2>
+    <p class="lede">How a team's form is decided. One piece of code, <code>ResolveFormDefinition</code>, applies all of this, and the build, the preview and the validation all use it.</p>
+  </header>
+
+  <div class="panel">
+    <header><h3>What goes into a team's form</h3></header>
+    <div class="pad">
+      <ol class="rule">
+        <li>Take the modules the form includes, in the form's own order. Team-only modules sit in that order like any other.</li>
+        <li>For each module, use the team's replacement if it has one, otherwise the template's content. There is nothing in between: a module is fixed or replaceable.</li>
+        <li>For each choice question, take the template's choices in workbook order, leave out the ones the team hid, then add the team's own choices at the end.</li>
+        <li>Build in the team's languages. If the team has chosen none, use the template's.</li>
+        <li>For each piece of text, apply the wording rule below.</li>
+        <li>Attach only the files these rows refer to. An entity list delivered as CSV holds the team's entities plus shared ones.</li>
+        <li>Use the template's <code>instance_name</code> if every question it mentions is in the form, otherwise the default. Set the default language only if the form has it.</li>
+      </ol>
+    </div>
+  </div>
+
+  <div class="panel">
+    <header><h3>Which wording is used</h3><p>For one question or choice, one field, one team and one language.</p></header>
+    <div class="pad stack">
+      <ol class="rule">
+        <li>The team's own text in that language.</li>
+        <li>The template's text in that language.</li>
+        <li>Otherwise nothing. For a label that stops the build, with the items listed.</li>
+      </ol>
+      <p class="note">Never text from another language. There are no locales. A regional variant is a language of its own, such as <code>fr-SN</code>. A language the template does not have is simply one where every text is the team's.</p>
+    </div>
+  </div>
+
+  <div class="panel">
+    <header><h3>Worked example</h3><p>An invented template, and what team North ends up with.</p></header>
+    <div class="pad stack">
+      <div class="tablewrap">
+      <div class="ex">
+        <div class="hd">Template: Household survey (English, French)</div><div class="hd">Team North's form (English, Wolof)</div>
+        <div><code>consent</code><small>fixed</small></div><div><code>consent</code><small>template rows. English: North's own wording of the consent question. Wolof: all North's text.</small></div>
+        <div><code>household</code><small>fixed</small></div><div><code>household</code><small>template rows. English from the template, Wolof from North.</small></div>
+        <div><code>crops</code><small>fixed; list <code>crop</code>: maize, sorghum, cassava</small></div><div><code>crops</code><small>list <code>crop</code>: maize, sorghum, then teff (North added it). Cassava is hidden.</small></div>
+        <div class="muted">(nothing here)</div><div><code>local_context</code><small>North's own module, two questions, placed after crops</small></div>
+        <div><code>locations</code><small>replaceable</small></div><div><code>locations</code><small>North's replacement, regenerated by the host from North's own places</small></div>
+        <div><code>nutrition</code><small>optional</small></div><div class="off"><code>nutrition</code><small>not included</small></div>
+      </div>
+      </div>
+      <p class="note">French is not in North's form because North did not choose it. If one Wolof label were missing, the deploy would stop and name it. An admin now uploads a new version that adds a <code>livestock</code> module after <code>household</code> and rewords a crops question. North's form gains <code>livestock</code> after <code>household</code>, the reworded English arrives, the Wolof text for that question is flagged out of date, teff and the hidden cassava are untouched, and the form is marked as possibly out of date.</p>
+    </div>
+  </div>
+
+  <div class="panel">
+    <header><h3>What a template re-import changes</h3></header>
+    <div class="pad two">
+      <div><h4>Changes</h4><ul>
+        <li>Template modules, their content, survey rows, template choices, template text, settings, attachments: updated in place by key.</li>
+        <li>Template content no longer in the workbook: removed. A module that has gone is retired first.</li>
+        <li>Data tables and variables for new questions and repeats: added.</li>
+        <li>Every form of the template: new modules added, marked as possibly out of date.</li>
+      </ul></div>
+      <div><h4>Never touches</h4><ul>
+        <li>Anything a team owns: its choices, hidden choices, text, replacements, own modules.</li>
+        <li>Module settings an admin chose (optional, replaceable).</li>
+        <li>Ids of anything that is still in the workbook.</li>
+        <li>Another template's rows.</li>
+        <li>A form's module selection and order.</li>
+        <li>Anything on ODK Central for a team form. Drafts are not rebuilt and live forms are not republished.</li>
+      </ul></div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <header><h3>When a form needs rebuilding</h3></header>
+    <div class="pad two">
+      <div><h4>The hint</h4><ul>
+        <li><code>stale_since</code> is set when something the form depends on changes: a template import, a team's choices, text, replacement or module selection, or the host saying so for its own data.</li>
+        <li>It only means a rebuild is worth offering. Screens say <i>may be out of date</i>.</li>
+        <li>A save with no change, and another team's change, do not set it.</li>
+      </ul></div>
+      <div><h4>The truth</h4><ul>
+        <li>At build time everything that goes into the workbook is hashed. If the hash equals the last build's and Central holds that draft, nothing is sent.</li>
+        <li>Live differs from draft is the two builds' hashes compared. It is never switched on and off.</li>
+      </ul></div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <header><h3>When a team's text is out of date</h3></header>
+    <div class="pad">
+      <ul style="max-width:74ch;font-size:14.5px">
+        <li>Each team text stores a hash of the template text it was written against: the template's text in the same language if there is one, otherwise the template's default language. <button class="flag confirm" data-jump="decisions:f-a4" type="button">To confirm</button></li>
+        <li>When that template text changes, the team's text is flagged. It is still used until the team updates it.</li>
+        <li>Re-importing an unchanged template flags nothing.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="panel">
+    <header><h3>Who a row belongs to, and removing things</h3></header>
+    <div class="pad two">
+      <div><ul>
+        <li>The core has no automatic scoping. Every action and job is given the owner.</li>
+        <li>A team sees shared content and its own, never another team's.</li>
+        <li>A change made by one team affects only that team's forms.</li>
+        <li>A template with an owner is private to that team.</li>
+      </ul></div>
+      <div><ul>
+        <li><b>Archiving a team</b> does a final pull, closes its forms on ODK Central and revokes its app users. All data stays readable.</li>
+        <li><b>Deleting a team</b> is refused while it has submissions.</li>
+        <li><b>Withdrawing a template</b> stops new forms being made from it. Existing forms keep working.</li>
+        <li><b>Deleting a template</b> is refused while any form made from it exists.</li>
+      </ul></div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <header><h3>Which build a submission belongs to</h3></header>
+    <div class="pad">
+      <ul style="max-width:74ch;font-size:14.5px">
+        <li>A submission carries the version string of the form it was filled in on. It is matched to the build with that string.</li>
+        <li>Its records are made with that build's structure and mapping, so a question renamed in a later version keeps its old name in older data.</li>
+        <li>The platform is the only publisher. A submission whose version matches no build means someone changed the form directly on Central: it is stored, flagged and reported once, and never stops other submissions.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ================= DECISIONS ================= -->
+<section class="view" id="view-decisions" hidden>
+  <header>
+    <h2>Decisions</h2>
+    <p class="lede">The review list was worked through on 2026-12-02. This tab records what was decided, what I had to assume while building the answers in, and what is still open.</p>
+  </header>
+  <div class="stack" id="decided"></div>
+
+  <div class="panel">
+    <header><h3>Assumed while applying them</h3><p>Each of these follows from an answer but was not itself asked. Say if any is wrong.</p></header>
+    <div id="assumed"></div>
+  </div>
+
+  <div class="panel">
+    <header><h3>Still open</h3><p>From section 9 of the target design. The other tabs assume the recommendation shown.</p></header>
+    <div class="tablewrap"><table>
+      <thead><tr><th>Id</th><th>Question</th><th>Assumed here</th></tr></thead>
+      <tbody id="open"></tbody>
+    </table></div>
+  </div>
+
+  <div class="panel">
+    <header><h3>What this does to the written plans</h3></header>
+    <div class="pad">
+      <ul style="max-width:76ch;font-size:14.5px">
+        <li>The target design and the Part C plan in <code>docs/plans</code> still describe the earlier shape: locales, extension variants, <code>managed_entity_lists</code>, Enketo editing, lock columns, the old names. They have not been edited.</li>
+        <li>The plan's first item (security fixes on both lines) shrinks to one task outside the code: revoke the app users on the staging ODK Central.</li>
+        <li>Its submission-editing item and the per-user ODK Central accounts leave the first build.</li>
+        <li>The requirements ledger still holds as a list of behaviours to test, except rows about locales and extension, which no longer apply.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+</div></main>
+
+<script>
+(function(){
+"use strict";
+var esc=function(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")};
+var fmt=function(s){return esc(s).replace(/`([^`]+)`/g,"<code>$1</code>")};
+var $=function(id){return document.getElementById(id)};
+
+/* ---------- assumptions (the only flags left) ---------- */
+var ASSUME=[
+ {id:"a1",t:"A module arriving in a re-import starts fixed and not optional",b:"Module settings live on the admin screen only, so a new module needs a default until an admin sets it. Switching a module from replaceable to fixed is refused while a team has a replacement."},
+ {id:"a2",t:"Whether teams may add to or hide from a choice list is also set on the admin screen",b:"The same reasoning as module settings: the workbook carries content, the admin screen carries what teams are allowed to do."},
+ {id:"a3",t:"A team that has chosen no languages gets the template's",b:"Otherwise a new team's first deploy fails for want of a setting nobody told it about."},
+ {id:"a4",t:"Out of date compares against the template's text in the same language, else its default language",b:"One definition for both cases: a team rewording English, and a team translating into a language the template lacks."},
+ {id:"a5",t:"The platform's own project on ODK Central is an `odk_projects` row with an empty owner",b:"Templates are checked by uploading them to Central, which needs a project. With the Platform model gone, the empty-owner rule covers it."},
+ {id:"a6",t:"Deploy and publish share one lock per form; a pull has its own",b:"So a scheduled pull never blocks a deploy, and two deploys never overlap."},
+ {id:"a7",t:"A shared entity list is always delivered as CSV; only a team's own list is synced to Central",b:"Entity lists on Central belong to one project. Syncing one shared list into every team's project would need sync state per project. Shared reference data is usually static, so CSV at build time is enough. Say if a shared list must be editable from phones."},
+ {id:"a8",t:"Data tables and variables are created automatically in two places",b:"Shared ones when a template is imported (one table for the main record, one per repeat). A team's own when its form is built, for questions in its own modules and replacements."},
+ {id:"a9",t:"A variable is never deleted while any record holds a value for it",b:"A question removed from the template stops being filled, but older records keep their values and the export can still show them."},
+ {id:"a10",t:"Bringing an archived team back is not designed",b:"Archiving closes forms on Central and revokes app users. Reopening would need new QR codes. Not asked, so not built in."},
+ {id:"a11",t:"The `submissions.edit` permission and the ODK Central accounts for platform users are removed",b:"They only existed for editing through Central's pages, which is deferred."}
+];
+var AIDX={};ASSUME.forEach(function(a){AIDX[a.id]=a});
+function flagChip(id){return '<button type="button" class="flag confirm" data-jump="decisions:f-'+id+'" title="'+esc(AIDX[id].t.replace(/`/g,""))+'">To confirm</button>'}
+function flagLine(id){return '<div class="flagline">'+flagChip(id)+'<button type="button" class="linkbtn" data-jump="decisions:f-'+id+'">'+fmt(AIDX[id].t)+'</button></div>'}
+
+/* ---------- schema ---------- */
+var S=[
+ {id:"s-templates",ph:1,t:"Templates and modules",
+  line:"The questionnaire as authored. A template is a workbook split into modules. A module's content is a variant: the template's own, or one team's replacement. A variant is a list of survey rows.",
+  tree:["odk_templates","",[["odk_template_revisions","one per uploaded workbook"],["odk_modules","many",[["odk_module_variants","the template's, plus one per team that replaced it",[["odk_survey_rows","many",null,["odk_choice_lists","odk_template_attachments"]]]]]],["odk_template_attachments","many",null,["odk_choice_lists","odk_entity_lists"]]]],
+  tables:[
+   {n:"odk_templates",was:"xlsform_templates",scope:"Both",p:"One master questionnaire. Shared when the owner is empty, private to a team otherwise.",
+    cols:[["owner_id, owner_key","empty = shared with every team"],["title",""],["settings","json. The workbook's settings sheet: `instance_name`, `style` and the rest."],["default_language_id","",'odk_languages'],["current_revision_id","the last workbook imported successfully",'odk_template_revisions'],["withdrawn_at","set when no new forms may be made from it"],["Central form id","its test copy in the platform's own project"]]},
+   {n:"odk_template_revisions",scope:"Follows its template",p:"One uploaded workbook. The list of revisions is the template's history. How each import went is in its operation.",uniq:"(template_id, number)",
+    cols:[["template_id","",'odk_templates'],["number",""],["file, checksum","every upload keeps its own workbook"],["imported_at","empty if the import failed"],["created_by",""]]},
+   {n:"odk_modules",was:"xlsform_modules",scope:"Both",p:"A named block of questions. The unit a form includes or leaves out.",uniq:"(template_id, owner_key, key)",
+    cols:[["template_id","",'odk_templates'],["owner_id, owner_key","empty for a template module; a team for a module only that team has"],["key","from the workbook's `module` column. Every row must have one."],["label, position",""],["is_optional","a team may leave it out. Set by an admin."],["is_replaceable","a team may replace it. Set by an admin."],["retired_at","set when a re-import no longer contains it"]],flags:["a1"]},
+   {n:"odk_module_variants",was:"xlsform_module_versions",scope:"Both",p:"The content of a module. One row with an empty owner holds the template's content. A team that replaced the module has its own row. A team-only module has just the team's row.",uniq:"(module_id, owner_key)",
+    cols:[["module_id","never empty",'odk_modules'],["owner_id, owner_key",""],["managed_by","`host` (regenerated by the host before each build, read-only on screen) or `team` (edited by the team)"],["content_hash",""],["base_content_hash","for a replacement: the template content it was made from, so a later change can be flagged"]]},
+   {n:"odk_survey_rows",was:"survey_rows",scope:"Follows its variant",p:"One row of the XLSForm survey sheet.",uniq:"(module_variant_id, name)",
+    cols:[["module_variant_id","",'odk_module_variants'],["name, type, position",""],["XLSForm columns","as text: `relevant`, `constraint`, `calculation`, `required`, `trigger`, `default`, `repeat_count`, `appearance` and so on"],["extra","json. Any other column, kept under its original header (`bind::…`, `body::…`)"],["choice_list_id","for select questions",'odk_choice_lists'],["attachment name","for questions that read a file",'odk_template_attachments'],["path","its place among groups and repeats"]]},
+   {n:"odk_template_attachments",was:"required_media",scope:"Follows its template",p:"A file that questions may refer to. Which ones a form needs is worked out from its rows at build time.",uniq:"(template_id, name)",
+    cols:[["template_id","",'odk_templates'],["name","the file name the question uses"],["source","`file`, `choice_list` or `entity_list`"],["source id","the list it is generated from"],["uploaded file","when the source is a file"]]}
+  ]},
+ {id:"s-choices",ph:1,t:"Choice lists",
+  line:"One list per name per template, however many modules use it. Teams add to it and hide from it. They never get a copy.",
+  tree:["odk_choice_lists","per template",[["odk_choices","many",[["odk_hidden_choices","per team that hid it"]]]]],
+  tables:[
+   {n:"odk_choice_lists",was:"choice_lists",scope:"Both",p:"One list of choices.",uniq:"(template_id, owner_key, list_name)",
+    cols:[["template_id","",'odk_templates'],["owner_id, owner_key","empty normally. A team only for a list that exists solely in that team's own questions."],["list_name",""],["owners_may_add","teams may add their own choices"],["owners_may_hide","teams may hide choices"],["extra_fields","json. Extra columns the list carries, for cascades and filters."]],flags:["a2"]},
+   {n:"odk_choices",was:"choice_list_entries",scope:"Both",p:"One choice.",uniq:"(choice_list_id, owner_key, name, filter_key)",
+    cols:[["choice_list_id","",'odk_choice_lists'],["owner_id, owner_key","empty = from the template; otherwise added by that team"],["name",""],["filter_key","the cascade filter value, `''` when there is none, so one name can sit under two parents"],["position","template choices in workbook order; team choices after them"],["extra","json"]]},
+   {n:"odk_hidden_choices",was:"choice_list_entries_removed",scope:"Owner",p:"A team hiding a template choice from its own forms.",uniq:"(owner_id, choice_id)",
+    cols:[["owner_id",""],["choice_id","",'odk_choices']]}
+  ]},
+ {id:"s-text",ph:1,t:"Text and languages",
+  line:"Every label, hint and message is one row, per language. The template's text has an empty owner. A team's text for the same item wins for that team. There are no locales.",
+  tree:["odk_languages","reference data",[["odk_texts","many",null,["odk_survey_rows","odk_choices"]],["odk_owner_languages","per team"]]],
+  tables:[
+   {n:"odk_languages",was:"languages",scope:"Shared",p:"The list of languages, installed by a core command. A regional variant is its own row.",
+    cols:[["tag","for example `en`, `fr`, `fr-SN`"],["name",""]]},
+   {n:"odk_owner_languages",was:"language_owner",scope:"Owner",p:"The languages a team's forms are built in, in order.",uniq:"(owner_id, language_id)",
+    cols:[["owner_id",""],["language_id","",'odk_languages'],["position",""]],flags:["a3"]},
+   {n:"odk_texts",was:"language_strings",scope:"Both",p:"One piece of text for one question or choice, in one language.",uniq:"(item, field, language_id, owner_key)",
+    cols:[["item (morph)","a survey row or a choice"],["field","label, hint, guidance hint, the validation messages, image, audio, video"],["language_id","",'odk_languages'],["owner_id, owner_key","empty = the template's text; a team = that team's text"],["text",""],["source_hash","on a team's text: hash of the template text it was written against"]],flags:["a4"]}
+  ]},
+ {id:"s-forms",ph:2,t:"Forms and builds",
+  line:"A form is one owner's use of one template. A build is the exact workbook that was sent to ODK Central, kept unchanged.",
+  tree:["odk_forms","one per template per owner",[["odk_form_modules","one per module",null,["odk_modules"]],["odk_form_builds","one per build",null,["odk_template_revisions"]]]],
+  tables:[
+   {n:"odk_forms",was:"xlsforms",scope:"Owner",p:"One team's form.",uniq:"(template_id, owner_id)",
+    cols:[["template_id","",'odk_templates'],["owner_id",""],["title",""],["Central form id",""],["draft_build_id","the build now on Central as a draft",'odk_form_builds'],["published_build_id","the build now live",'odk_form_builds'],["stale_since, stale_reason","a hint that a rebuild is worth offering. The build's hash decides."],["last_polled_at",""],["closed_at","set when the form or its owner is archived"]]},
+   {n:"odk_form_modules",was:"selected_xlsform_module_versions",scope:"Owner",p:"Which modules a form includes, and in what order.",uniq:"(form_id, module_id)",
+    cols:[["form_id","",'odk_forms'],["module_id","",'odk_modules'],["included",""],["position",""]]},
+   {n:"odk_form_builds",was:"xlsform_versions",scope:"Owner",p:"One generated workbook and everything that went into it. Never changed once built.",uniq:"(form_id, number) and (form_id, central_version)",
+    cols:[["form_id","",'odk_forms'],["number",""],["input_hash","hash of everything that went in. Same hash means nothing to send."],["template_revision_id","the template revision it was built from",'odk_template_revisions'],["manifest","json. Modules, variants, languages and attachments used."],["schema","json. The form's structure as Central reports it."],["mapping","json. A snapshot of which level fills which data table."],["central_version","the version string on Central"],["step","`built`, `uploaded`, `attachments done`, `published`: how far it has got on Central"],["requested_by",""],["xlsx file",""]]}
+  ]},
+ {id:"s-access",ph:2,t:"ODK Central access",
+  line:"Each team has a project on ODK Central. Phones reach forms through app users that can see named forms and nothing else. Platform users get no Central accounts.",
+  tree:["odk_projects","one per owner",[["odk_app_users","shared, or one per enumerator",[["odk_app_user_forms","one per form",null,["odk_forms"]]]]]],
+  tables:[
+   {n:"odk_projects",was:"odk_projects",scope:"Both",p:"A project on ODK Central. One per team, plus the platform's own for checking templates.",uniq:"(owner_key)",
+    cols:[["owner_id, owner_key","empty = the platform's own project"],["Central project id, name",""],["archived_at",""]],flags:["a5"]},
+   {n:"odk_app_users",was:"app_users",scope:"Owner",p:"A credential for ODK Collect.",
+    cols:[["project_id","",'odk_projects'],["display name",""],["scope","`owner` (one shared per team) or `enumerator` (one per person)"],["token","encrypted, never serialised"],["revoked_at",""]]},
+   {n:"odk_app_user_forms",was:"app_user_assignments",scope:"Owner",p:"The forms an app user may list, download and submit.",uniq:"(app_user_id, form_id)",
+    cols:[["app_user_id","",'odk_app_users'],["form_id","",'odk_forms']]}
+  ]},
+ {id:"s-ops",ph:0,t:"Operations",
+  line:"One row per run of any long job. An unfinished row is the lock. The same table answers what is running and what failed.",
+  tree:["odk_operations","one per run",null,["odk_templates","odk_forms","odk_entity_lists"]],
+  tables:[
+   {n:"odk_operations",scope:"Follows its subject",p:"One run of an import, deploy, publish, translation import, pull, entity list sync or archive.",uniq:"(subject, lock): one unfinished run per subject and lock",
+    cols:[["subject (morph)","the template, form, entity list or owner it acts on"],["type","`template_import`, `deploy`, `publish`, `translation_import`, `pull`, `entity_list_sync`, `archive`"],["lock","the lock it holds while running; emptied when it finishes"],["status","`running`, `succeeded`, `failed`"],["step","where it is now, for the screen"],["counts, errors","json"],["file","for an import: what was uploaded"],["requested_by","empty for scheduled work"],["started_at, finished_at","a run past its timeout is closed as failed by the next one"]],flags:["a6"]}
+  ]},
+ {id:"s-subs",ph:3,t:"Submissions",
+  line:"One row per submission on ODK Central, however often it is edited. A submission deleted on Central is deleted here. Each stage of ingestion records the revision it last handled.",
+  tree:["odk_submissions","many per form",[["odk_submission_attachments","many"]],["odk_forms","odk_form_builds"]],
+  tables:[
+   {n:"odk_submissions",was:"submissions",scope:"Owner",p:"One submission, as Central returned it.",uniq:"(form_id, central_id)",
+    cols:[["form_id","",'odk_forms'],["form_build_id","the build it was filled in on; empty if no build matches",'odk_form_builds'],["central_id","never changes"],["current_instance_id","changes with each edit"],["central_version","the form version string it arrived with"],["review_state","Central's: received, has issues, edited, approved, rejected. The only state there is."],["submitted_at, central_updated_at",""],["submitter, device",""],["attachments_expected","how many Central says there are"],["records_revision","the revision its records were last built from"],["host_revision","the revision the host hook last saw"],["content","json. The answers."]]},
+   {n:"odk_submission_attachments",scope:"Owner",p:"One photo or file from a submission.",uniq:"(submission_id, name)",
+    cols:[["submission_id","",'odk_submissions'],["name",""],["fetched_at",""],["file","on a private disk"]]}
+  ]},
+ {id:"s-data",ph:3,t:"Collected data",
+  line:"What submissions are turned into. A data table per kind of thing (households, plots), a variable per question, a record per household or plot with its answers in one JSON document.",
+  tree:["odk_data_tables","made automatically",[["odk_data_mappings","which form level fills it",null,["odk_templates"]],["odk_variables","the columns",null,["odk_choice_lists"]],["odk_records","the rows",null,["odk_submissions"]]]],
+  tables:[
+   {n:"odk_data_tables",was:"datasets",scope:"Both",p:"A table of collected data.",uniq:"(owner_key, name)",
+    cols:[["owner_id, owner_key","empty = made from a template; a team = made from that team's own questions"],["name, label",""],["key_variable","which variable identifies a record, if any"]],flags:["a8"]},
+   {n:"odk_data_mappings",was:"xlsform_template_sections",scope:"Both",p:"Which level of a template fills which data table: the main record, and each repeat. Created automatically. An admin may point a level at an existing table, so two templates can fill the same one.",uniq:"(template_id, owner_key, path)",
+    cols:[["template_id","",'odk_templates'],["owner_id, owner_key","a team, for a repeat in its own questions"],["path","empty for the main record, otherwise the repeat's path"],["data_table_id","",'odk_data_tables']],flags:["a8"]},
+   {n:"odk_variables",was:"dataset_variables",scope:"Both",p:"One column of a data table: one question.",uniq:"(data_table_id, owner_key, name)",
+    cols:[["data_table_id","",'odk_data_tables'],["owner_id, owner_key","a team, for its own questions"],["name, label, type",""],["choice_list_id","for select questions, so the export can make a column per choice",'odk_choice_lists'],["position",""]],flags:["a9"]},
+   {n:"odk_records",was:"entities + entity_values",scope:"Owner",p:"One record: one household, one plot, one repeat instance.",uniq:"(submission_id, source_path)",
+    cols:[["data_table_id","",'odk_data_tables'],["owner_id",""],["parent_id","the record a repeat row belongs to",'odk_records'],["submission_id, submission_revision","where it came from",'odk_submissions'],["source_path","its place in the submission"],["values","json. Variable name to answer. A multi-select is stored once, as a list."]]}
+  ]},
+ {id:"s-ref",ph:3,t:"Reference data",
+  line:"Data that forms read. Entity list and entity mean exactly what ODK Central means. The platform's list is the truth and Central holds a copy.",
+  tree:["odk_entity_lists","per team, or shared",[["odk_entities","many",null,["odk_submissions"]]]],
+  tables:[
+   {n:"odk_entity_lists",was:"datasets (lookup) + odk_datasets",scope:"Both",p:"A list of things forms can choose from or update: farms, villages, staff.",uniq:"(owner_key, name)",
+    cols:[["owner_id, owner_key","empty = shared with every team"],["name","the list's name in forms and on Central"],["properties","json. The property names."],["delivery","`central` (synced to the team's project as an entity list) or `csv` (written into each form at build time)"]],flags:["a7"]},
+   {n:"odk_entities",was:"entities (lookup rows)",scope:"Both",p:"One entity.",uniq:"(entity_list_id, uuid)",
+    cols:[["entity_list_id","",'odk_entity_lists'],["owner_id, owner_key","empty = shared"],["uuid, label",""],["properties","json"],["origin","`platform`, or `submission` when Central created it from a form"],["submission_id","when it came from one",'odk_submissions'],["central_version, pushed_at","what Central last had"]]}
+  ]}
+];
+var TIDX={};
+S.forEach(function(s){s.tables.forEach(function(t){TIDX[t.n]=s.id})});
+function tchip(n){return TIDX[n]?'<button type="button" class="chip" data-jump="data-model:t-'+n+'">'+n+'</button>':'<code>'+esc(n)+'</code>'}
+function treeNode(node){
+  var name=node[0],rel=node[1],kids=node[2],x=node[3];
+  var h='<li><div class="n">'+tchip(name)+(rel?'<span class="rel">'+esc(rel)+'</span>':'')+'</div>';
+  if(x&&x.length){h+='<div class="x">refers to '+x.map(function(n){return '<button type="button" data-jump="data-model:t-'+n+'">'+n+'</button>'}).join(", ")+'</div>'}
+  if(kids&&kids.length){h+='<ul>'+kids.map(treeNode).join("")+'</ul>'}
+  return h+'</li>';
+}
+function renderSchema(){
+  $("secjump").innerHTML=S.map(function(s){return '<button type="button" class="btn" data-jump="data-model:'+s.id+'"><i class="ph ph'+s.ph+'"></i>'+esc(s.t)+'</button>'}).join("");
+  $("schema").innerHTML=S.map(function(s){
+    var cards=s.tables.map(function(t){
+      var cols=t.cols.map(function(c){
+        var ref=c[2]?' <button type="button" data-jump="data-model:t-'+c[2]+'">→ '+c[2]+'</button>':'';
+        return '<div><dt>'+esc(c[0])+'</dt><dd>'+fmt(c[1])+ref+'</dd></div>'}).join("");
+      return '<article class="tcard" id="t-'+esc(t.n)+'" data-search="'+esc((t.n+" "+(t.was||"")+" "+t.cols.map(function(c){return c[0]}).join(" ")).toLowerCase())+'">'
+        +'<header><h4>'+esc(t.n)+'</h4><span class="scope">'+esc(t.scope)+'</span></header>'
+        +(t.was?'<p class="was">today: <code>'+esc(t.was)+'</code></p>':'<p class="was">new</p>')
+        +'<p class="purpose">'+fmt(t.p)+'</p>'
+        +(cols?'<dl class="cols">'+cols+'</dl>':'')
+        +(t.uniq?'<p class="uniq">One row per <code>'+esc(t.uniq)+'</code></p>':'')
+        +(t.flags?'<div class="chips">'+t.flags.map(flagChip).join("")+'</div>':'')
+        +'</article>'}).join("");
+    return '<section class="panel schema-sec" id="'+s.id+'"><header><h3><i class="ph ph'+s.ph+'"></i>'+esc(s.t)+'</h3><p>'+fmt(s.line)+'</p></header>'
+      +'<div class="sec-body"><div class="treebox"><h4>How the tables hang together</h4><ul class="tree">'+treeNode(s.tree)+'</ul></div><div class="cards">'+cards+'</div></div></section>'}).join("");
+}
+var NAMES=[
+ ["xlsform_templates","odk_templates","Owner follows the shared rule; no Platform row."],
+ ["(none)","odk_template_revisions","New. One row per uploaded workbook."],
+ ["xlsform_modules","odk_modules","`is_optional` and `is_replaceable`, set by an admin. No extend."],
+ ["xlsform_module_versions","odk_module_variants","One per module per owner. Always belongs to a module."],
+ ["survey_rows","odk_survey_rows","Keeps every XLSForm column."],
+ ["required_media","odk_template_attachments","Needed per form, worked out at build time."],
+ ["choice_lists","odk_choice_lists","One per name per template, not one per module version."],
+ ["choice_list_entries","odk_choices",""],
+ ["choice_list_entries_removed","odk_hidden_choices",""],
+ ["language_strings","odk_texts","Keyed by language, not locale. A team's text is a row with an owner."],
+ ["language_owner","odk_owner_languages",""],
+ ["xlsforms","odk_forms",""],
+ ["selected_xlsform_module_versions","odk_form_modules","Selects modules, not versions."],
+ ["xlsform_versions","odk_form_builds","Immutable, with manifest, schema and mapping."],
+ ["app_user_assignments","odk_app_user_forms","Form-level access only."],
+ ["datasets (collected)","odk_data_tables",""],
+ ["xlsform_template_sections","odk_data_mappings","Created automatically."],
+ ["dataset_variables","odk_variables",""],
+ ["entities + entity_values (collected)","odk_records","One JSON document per record."],
+ ["datasets (lookup), odk_datasets, templates_entity_lists","odk_entity_lists","One concept for reference data."],
+ ["entities (lookup rows)","odk_entities","Central's meaning only."],
+ ["`processing` flags, lock columns, `processing_count`","odk_operations","New. One table for every long job."],
+ ["locales, locale_owner, xlsform_module_version_locale, language_string_types","gone","No locales. Fields are a fixed list."],
+ ["platforms, dataset_parents, countries, regions, continents","gone","Countries belong to a host that needs them."],
+ ["choice_list_owner, every `updated_during_import` / `*_needs_update` / `has_latest_*`","gone","Keys and hashes do their work."]
+];
+
+/* ---------- capabilities ---------- */
+var CAPS=[
+ {t:"Author the questionnaire",ph:1,items:[
+  {id:"upload",t:"Upload a master questionnaire",l:"An admin uploads an XLSForm workbook. It is checked in full first, and every problem is listed at once.",who:"Admin",
+   how:["The upload is inspected without calling ODK Central, so obvious problems come back immediately.","One queued job imports it. The screen shows the operation's progress and, on failure, its list of errors.","Every XLSForm column is kept: known ones in their own column, the rest under their original header.","Every survey row must name its module. A workbook with a blank `module` cell is refused, with the rows listed."],
+   rules:["A failed import leaves the template exactly as it was.","The result is the same with one queue worker or several."],
+   calls:["InspectTemplateWorkbook(file)","ImportTemplate(template, file, by)"],tables:["odk_templates","odk_template_revisions","odk_survey_rows","odk_operations"],flow:"import"},
+  {id:"replace",t:"Replace it with a new version, safely",l:"The same upload action replaces a template. Teams keep everything they have added or changed.",who:"Admin",
+   how:["Rows are matched by key (module key, question name, list name, choice name), so their ids survive.","Only template content that is no longer in the workbook is removed. Team rows are never candidates.","Each team form gains new modules in the right place and is marked as possibly out of date.","Every upload is kept as a revision, so the template has a history."],
+   rules:["Importing the same file twice changes nothing.","A second import of the same template cannot start while one runs.","Live forms are never republished automatically."],
+   calls:["ImportTemplate(template, file, by)","SyncFormWithTemplate(form)"],tables:["odk_template_revisions","odk_modules","odk_module_variants"],flow:"import"},
+  {id:"modules",t:"Decide what teams may do with each module",l:"A module is a named block of questions. An admin marks each one optional or not, and fixed or replaceable.",who:"Admin",
+   how:["The workbook's `module` column names the module of each row. The workbook carries nothing else about modules.","Optional and replaceable are set on the admin screen, and a re-import never changes them.","A module that disappears from the workbook is retired, and deleted only once nothing uses it."],
+   calls:["SetModuleSettings(module, optional, replaceable)"],tables:["odk_modules","odk_module_variants"],flags:["a1"]},
+  {id:"attach",t:"Give forms files and reference data",l:"A question can read an uploaded file, a choice list or an entity list. The template says where each one comes from.",who:"Admin",
+   how:["Each attachment has a name and a source.","A form only gets the attachments its own questions refer to.","An attachment with no source stops the build, with a message that names it."],
+   tables:["odk_template_attachments","odk_entity_lists"]},
+  {id:"distribute",t:"Hand a template to teams",l:"Distributing a template gives each eligible team its own form made from it. A template can also be private to one team.",who:"Admin",
+   how:["The host decides who is eligible through one method, `receivesTemplate(template)`.","Creating a form sets up its module list. It does not deploy anything.","One form per template per team.","Withdrawing stops new forms; existing ones keep working. Deleting is refused while any form made from it exists."],
+   calls:["DistributeTemplate(template)","WithdrawTemplate(template)","CreateForm(template, owner)"],tables:["odk_forms","odk_form_modules"]}
+ ]},
+ {t:"Adapt it for a team",ph:2,items:[
+  {id:"pick",t:"Choose and order modules",l:"A team includes or leaves out optional modules and sets the order.",who:"Team",
+   how:["A new template module appears in existing forms after the module it follows in the template.","Modules a form already has do not move, and a team's own order is kept.","A new optional module starts switched off."],
+   calls:["SetFormModules(form, selection)"],tables:["odk_form_modules"]},
+  {id:"choices",t:"Add and hide choices",l:"A team adds its own choices to a list and hides template choices it does not need.",who:"Team",
+   how:["There is one list per name per template, so a change made once applies wherever the list is used.","Team choices come after the template's, which stay in workbook order.","Hidden choices are left out of that team's form, its files and its translation file.","Name rules and uniqueness are checked by the action, not by the screen."],
+   rules:["A team's change affects only that team's forms.","Hidden choices and team choices survive every template re-import."],
+   calls:["AddOwnerChoice","UpdateOwnerChoice","DeleteOwnerChoice","HideChoice","UnhideChoice"],tables:["odk_choice_lists","odk_choices","odk_hidden_choices"],flags:["a2"]},
+  {id:"own",t:"Add the team's own questions",l:"A team keeps modules of its own questions and choice lists, edited row by row.",who:"Team",
+   how:["The module belongs to that team only and sits anywhere in the form's order.","This is the one way to add questions. There is no extending of a template module.","Question names are checked against the whole form, so a clash is reported before a build."],
+   calls:["CreateOwnerModule","AddOwnerRow","UpdateOwnerRow","DeleteOwnerRow","AddOwnerList","DeleteOwnerList"],tables:["odk_modules","odk_module_variants","odk_survey_rows"]},
+  {id:"variant",t:"Replace a module",l:"Where an admin allows it, a team's version of a module is used instead of the template's.",who:"Team or host",
+   how:["A replacement records which template content it was made from, so a later change can be flagged.","Host-managed: the host regenerates it in code before each build (a locations module from the team's own places). Shown read-only.","Team-edited: started from a copy of the template's module or an uploaded workbook, then edited by the team.","An empty replacement is refused."],
+   calls:["ReplaceModule(module, owner, definition, managedBy)","ImportModuleReplacement(module, owner, file)","CopyModuleForOwner(module, owner)","DiscardReplacement(module, owner)"],tables:["odk_module_variants"]}
+ ]},
+ {t:"Reword and translate",ph:2,items:[
+  {id:"langs",t:"Choose the team's languages",l:"A team picks the languages its forms are built in, including ones the template does not have.",who:"Team",
+   how:["Languages are reference data the core installs. A regional variant is a language of its own.","A language the template lacks is one where all the text comes from the team."],
+   calls:["SetOwnerLanguages(owner, languages)"],tables:["odk_languages","odk_owner_languages"],flags:["a3"]},
+  {id:"reword",t:"Reword a question or a choice",l:"A team changes the wording of any label, hint or message in any of its languages, without copying anything.",who:"Team",
+   how:["The team's text is stored beside the template's and wins for that team.","Nothing is copied, so later template changes still reach the team."],
+   calls:["SetOwnerText(item, field, language, owner, text)"],tables:["odk_texts"]},
+  {id:"translate",t:"Translate the finished form by spreadsheet",l:"The last step before testing. A team downloads a file of its own form's text, fills it in and uploads it.",who:"Team",
+   how:["The file lists what the team's form really contains: its chosen modules, its own questions and choices, minus hidden ones. Each item once.","One column per team language, blank or with existing text filled in. The template's text is shown read-only for reference.","The upload is checked and nothing is saved until the user confirms.","Rows are matched by name, never by database id, so a file survives a template re-import."],
+   calls:["ExportTranslationFile(form, withExisting)","InspectTranslationFile(form, file)","ImportTranslationFile(form, file, by)"],tables:["odk_texts","odk_operations"],flow:"translate"},
+  {id:"outdated",t:"See which text is out of date or missing",l:"When the template's text changes, the team's text written against it is flagged, one string at a time.",who:"Team",
+   how:["Missing labels are listed before a build, not discovered by ODK Central.","Re-importing an unchanged template flags nothing."],
+   tables:["odk_texts"],flags:["a4"]}
+ ]},
+ {t:"Build, test and publish",ph:2,items:[
+  {id:"state",t:"See where every form stands",l:"One state per form: not deployed, draft, live or closed. Plus whether it is busy, whether it may be out of date and why, and its last error.",who:"Team, admin",
+   how:["State is read from the database with no call to ODK Central.","Busy and last error come from the form's operations.","Opening a page never builds or deploys anything."],
+   calls:["FormState::of(form)","MarkFormsStale(form or owner, reason)"],tables:["odk_forms","odk_form_builds","odk_operations"]},
+  {id:"deploy",t:"Deploy a draft to test",l:"One press builds the team's form and puts it on ODK Central as a draft, with a test link and QR code.",who:"Team",
+   how:["The form is checked first. If it cannot be built, the user gets the list of reasons and nothing is sent.","Only one deploy runs per form. A second press while one runs does nothing.","A deploy that stopped half way can be run again and finishes.","The test link is shown only while the draft is current, with the time it was built."],
+   rules:["A form with a label missing in any of its languages is refused, with the items listed.","An error says what it is: Central's message for a rejected workbook, a platform error otherwise."],
+   calls:["ValidateFormDefinition(form)","DeployDraft(form, by)","DeployOwnerDrafts(owner, by)"],tables:["odk_form_builds","odk_forms"],flow:"deploy"},
+  {id:"publish",t:"Publish",l:"The tested draft becomes the live form. Publishing with nothing changed does nothing, and says so.",who:"Team",
+   how:["The draft is rebuilt first if anything changed.","After a publish, Central gets a fresh draft from the same file so testing can continue.","The platform is the only publisher. Changing a form directly on Central is not supported."],
+   calls:["PublishForm(form, by)"],tables:["odk_form_builds"],flow:"publish"},
+  {id:"builds",t:"Keep every build",l:"Each workbook sent to ODK Central is kept unchanged, with a record of what went into it.",who:"System",
+   how:["A build records the modules, variants, languages and attachments used, the form's structure and its data mapping.","Submissions are always read against the build they were filled in on.","Any build's workbook can be downloaded."],
+   calls:["DownloadBuildFile(build)"],tables:["odk_form_builds"]},
+  {id:"opsview",t:"See what is running and what failed",l:"One list of every import, deploy, publish, pull and sync, with its step, who started it and its errors.",who:"Admin, team",
+   how:["A team sees its own operations; an admin sees all.","A failed operation can be started again from the same screen."],
+   tables:["odk_operations"]}
+ ]},
+ {t:"Collect",ph:3,items:[
+  {id:"project",t:"A project on ODK Central for each team",l:"Created when needed, and safe to ask for again.",who:"System",
+   how:["Not run from a model hook, so creating a team never fails because Central is down.","Calling it again repairs a half-made project."],
+   calls:["EnsureProject(owner)"],tables:["odk_projects"],flow:"access",flags:["a5"]},
+  {id:"appusers",t:"Enumerator access by QR code",l:"One shared code per team, or one per enumerator with chosen forms. A code can be revoked.",who:"Team",
+   how:["An app user can list, download and submit its forms. It cannot read submissions or change anything.","Tokens are encrypted and never appear in serialised models.","Revoking takes effect at once."],
+   calls:["EnsureAppUser(owner, scope)","CreateEnumeratorAppUser(owner, name, forms)","RevokeAppUser(appUser)"],tables:["odk_app_users","odk_app_user_forms"],flow:"access"}
+ ]},
+ {t:"Bring the data back",ph:3,items:[
+  {id:"ingest",t:"Submissions arrive on their own",l:"A scheduled pull brings in new submissions, edits, late photos, review changes and deletions.",who:"System",
+   how:["A pull compares ids and system fields only, so a second pull downloads kilobytes.","Each submission is fetched, stored and processed as its own small job.","Deleted on Central means deleted here, with its records and files. Rejected is kept, marked, and left out of records and export by default.","Sized for 1,000 to 2,000 submissions per project; tested at 2,000, stressed at 5,000."],
+   calls:["PullForm(form)"],tables:["odk_submissions","odk_submission_attachments","odk_operations"],flow:"ingest"},
+  {id:"records",t:"Answers become records",l:"Each submission is turned into records: one for the main record, one per repeat instance, in data tables nobody has to set up.",who:"System",
+   how:["Data tables and variables are created from the form's structure. An admin may point a level at an existing table.","The submission's own build says how to read it, so a renamed or removed question does not damage older data.","Processing a submission again replaces its records. It never doubles them.","A multi-select answer is stored once, as a list. A location becomes latitude, longitude, altitude and accuracy."],
+   calls:["SetDataMapping(template, path, dataTable)"],tables:["odk_data_tables","odk_data_mappings","odk_variables","odk_records"],flow:"ingest",flags:["a8","a9"]},
+  {id:"photos",t:"Photos and files stay private",l:"Attachments and workbooks sit on a private disk and are served only through authorised routes.",who:"System",
+   how:["A photo that reaches Central after its submission is still fetched."],tables:["odk_submission_attachments"]},
+  {id:"hostproc",t:"The host reacts to each submission",l:"A host hook runs once per revision, after attachments and records are ready.",who:"Host developer",
+   how:["The hook is told whether the submission is new, revised or removed.","Client-specific handling, such as locations or conversion rates, lives in the host."],
+   calls:["SubmissionProcessor","SubmissionIngested","SubmissionRevised","SubmissionRemoved"],flow:"ingest"},
+  {id:"edit",t:"Corrections",l:"Made on ODK Central by the few people who have a Central login. The next pull brings them in like any other change.",who:"Staff",
+   how:["The platform has no edit button and creates no Central accounts for its users.","Editing inside the platform is a later piece of work with its own design."],flags:["a11"]},
+  {id:"export",t:"Export to Excel",l:"One sheet per data table, each row keyed to its parent, with submission id, dates, submitter and review state.",who:"Team",
+   how:["A multi-select gets one column per choice, made at export from the variable's choice list.","Built from each submission's own build. Always has a heading row.","Written in chunks so memory stays bounded."],tables:["odk_records","odk_variables"]}
+ ]},
+ {t:"Reference data",ph:3,items:[
+  {id:"lists",t:"Entity lists",l:"Lists of things forms can choose from: farms, villages, staff. Kept on the platform, delivered to forms.",who:"Admin, team, host",
+   how:["A list is shared, or belongs to one team. A team's form sees shared entities plus its own.","Each list is delivered one of two ways: written into the form as a CSV at build time, or synced to the team's project on Central as an entity list.","The platform's list is the truth. Central holds a copy."],
+   calls:["CreateEntityList(owner, name, properties, delivery)","UpsertEntity(list, owner, uuid, label, properties)","DeleteEntity(entity)"],tables:["odk_entity_lists","odk_entities","odk_template_attachments"],flags:["a7"]},
+  {id:"entity",t:"Lists that phones can add to",l:"A form can create or update entities the ODK way. The platform pulls each new one in once and owns it from then on.",who:"System",
+   how:["Only for a list synced to Central.","Every new draft is linked to the list explicitly, because Central does not re-link.","A failed sync changes nothing."],
+   calls:["SyncEntityList(list, owner)"],tables:["odk_entity_lists","odk_entities","odk_operations"],flow:"entity"}
+ ]},
+ {t:"For the host application",ph:0,items:[
+  {id:"contract",t:"A host contract that is checked",l:"Everything the core needs from a host is a method or a config value, checked at boot with a message that names what is missing.",who:"Host developer",
+   how:["The host supplies its owner model, its user model and the word it uses for an owner.","No undeclared model attributes and no reliance on a global unguard.","The core installs the languages it cannot run without.","A fresh host reaches a published form through the screens alone."]},
+  {id:"auth",t:"Permissions",l:"Every action and every route asks one authoriser for a named ability.",who:"Host developer",
+   how:["Abilities: `templates.manage`, `templates.publish`, `choiceLists.manage`, `ownerChoices.manage`, `forms.deploy`, `forms.publish`, `texts.manage`, `entityLists.manage`, `submissions.view`.","Nothing is allowed until the host grants it.","A user who may view but not deploy sees no deploy button and is told who to ask."],
+   calls:["OdkLinkAuthorizer"],flags:["a11"]},
+  {id:"events",t:"Events and hooks",l:"Named events fire after data is saved. A host listens to them instead of patching the package.",who:"Host developer",
+   how:["Hooks: regenerate a module before a build, supply a choice list CSV, process a submission."],
+   calls:["TemplateImportCompleted","TemplateImportFailed","ModuleReplacementChanged","TranslationsImported","BuildingForm","FormDraftDeployed","FormPublished","OperationFailed","SubmissionIngested","SubmissionRevised","SubmissionRemoved","OwnerArchived"]},
+  {id:"ui",t:"Screens",l:"An admin panel plugin with options, and team-facing components a host places in its own pages.",who:"Host developer",
+   how:["Admin: templates with revisions and import progress, module settings, choice lists, entity lists, data tables, operations.","Team: module picker, choices, own-question editor, languages and translation file, draft panel with deploy, forms with publish and pull, submissions, operations.","Every component takes the owner explicitly and is tested against another team's user.","No copy-into-the-host command until a host asks to change a screen."]},
+  {id:"archive",t:"Archive a team; deleting says what it costs",l:"Archiving closes a team's collection cleanly. Every delete shows what it would affect and is refused where data would be lost.",who:"Admin",
+   how:["Archive: a final pull, forms closed on Central, app users revoked. Data stays readable.","A team with submissions cannot be deleted. A template with forms cannot be deleted."],
+   calls:["ArchiveOwner(owner, by)","deletionImpact()"],flow:"archive",flags:["a10"]},
+  {id:"notify",t:"One notification per problem",l:"A failed operation tells the person who started it, or the administrators, once per cause.",who:"System",
+   how:["A failed pull names the form and its team.","Long messages are shortened; the full error is on the operation."]}
+ ]}
+];
+var FLOWNAMES={import:"Import a template",deploy:"Deploy a draft",publish:"Publish",translate:"Translation round trip",ingest:"Pull and process submissions",entity:"Entity list sync",access:"Project and access",archive:"Archive a team"};
+function renderCaps(){
+  $("caps").innerHTML=CAPS.map(function(g){
+    return '<section class="panel"><header><h3><i class="ph ph'+g.ph+'"></i>'+esc(g.t)+'</h3></header>'+g.items.map(function(c){
+      var left='',right='';
+      if(c.how)left+='<h4>How it works</h4><ul>'+c.how.map(function(x){return '<li>'+fmt(x)+'</li>'}).join("")+'</ul>';
+      if(c.rules)left+='<h4>Always true</h4><ul>'+c.rules.map(function(x){return '<li>'+fmt(x)+'</li>'}).join("")+'</ul>';
+      if(c.calls)right+='<h4>What a host calls</h4><div class="calls">'+c.calls.map(function(x){return '<code>'+esc(x)+'</code>'}).join("")+'</div>';
+      if(c.tables)right+='<h4>Tables</h4><div class="chips">'+c.tables.map(tchip).join("")+'</div>';
+      if(c.flow)right+='<h4>Workflow</h4><button type="button" class="linkbtn" data-jump="workflows:w-'+c.flow+'">'+esc(FLOWNAMES[c.flow])+'</button>';
+      if(c.flags)right+='<h4>Assumed</h4>'+c.flags.map(flagLine).join("");
+      return '<details class="cap" id="c-'+c.id+'"><summary><span><span class="cap-t">'+esc(c.t)+'</span><span class="cap-l">'+fmt(c.l)+'</span></span>'
+        +'<span class="cap-meta">'+(c.flags?flagChip(c.flags[0]):'')+'<span class="who">'+esc(c.who)+'</span></span></summary>'
+        +'<div class="cap-body"><div>'+left+'</div><div>'+right+'</div></div></details>'}).join("")+'</section>'}).join("");
+}
+
+/* ---------- workflows ---------- */
+var FLOWS=[
+ {id:"import",ph:1,t:"Import a template",sub:"First upload and every replacement take the same path.",
+  trig:"An admin uploads a workbook. `ImportTemplate(template, file, by)`",
+  lock:"A `template_import` operation on the template. A second upload while one runs is refused with a message.",
+  steps:[["Inspect","In the upload request, with no call to ODK Central. A blank `module` cell, an unknown language and other obvious problems come back straight away."],["Start","A revision is saved with the workbook, an operation is opened and one job is queued. The screen follows the operation."],["Parse","The workbook is read once, with its original headers, into memory."],["Validate","Every error is collected before anything is written: duplicate question names, unbalanced groups and repeats, a select with no list, duplicate choices. ODK Central's own check of the workbook reports into the same list."],["Apply","One transaction. Modules by key, their template content, lists, template choices, survey rows by name, template text, settings, attachments, and the data tables and variables the structure implies. Existing rows are updated in place, so ids do not change."],["Sweep","Same transaction. Template content that was not in the workbook is removed. Team rows are never considered. A module that has gone is retired."],["Sync forms","Every form made from the template gains new modules after their predecessor and is marked as possibly out of date. The operation is closed."]],
+  ok:"`TemplateImportCompleted`. The revision becomes the template's current one. Importing the same file again changes nothing and keeps every id.",
+  fail:"The transaction rolls back and the template is as it was. The operation holds the errors. `TemplateImportFailed` reaches the administrators once.",flags:["a1","a8"]},
+ {id:"deploy",ph:2,t:"Deploy a draft",sub:"Build a team's form and put it on ODK Central for testing.",
+  trig:"A team member presses Deploy, or a host deploys all of a team's changed drafts. `DeployDraft(form, by)`, `DeployOwnerDrafts(owner, by)`",
+  lock:"A `deploy` operation holding the form's build lock. Starting a second deploy does nothing. An edit made meanwhile sets the hint again.",
+  steps:[["Sync","New template modules are added to the form first, so the first draft after a template change contains them."],["Let the host prepare","`BuildingForm` fires. A host regenerates the replacements it manages, such as a list of the team's locations."],["Resolve","The form's rows, choices, text and attachments are worked out by the form rules."],["Validate","If the form cannot be built the deploy stops here with the list: a missing label, duplicate names, a select with no list, an attachment with no source."],["Build","The workbook is written and its `input_hash` computed. If it equals the last build's and Central already holds that draft, stop."],["Upload","Ask Central whether the form exists, then create it or upload a new draft."],["Attach","Only the files this form's rows refer to, one at a time, each recorded. Entity lists synced to Central are linked explicitly."],["Record","Read the structure back from Central, save the build with its mapping, clear the hint, close the operation."]],
+  ok:"`FormDraftDeployed`. The test link and QR code are shown while this draft is current.",
+  fail:"`OperationFailed`, and one notification to whoever started it. The build's `step` says where the next run picks up, so a deploy that failed after the form was created on Central completes on a retry.",flags:["a6"]},
+ {id:"publish",ph:2,t:"Publish",sub:"Make the tested draft the live form.",
+  trig:"A team member with the right presses Publish. `PublishForm(form, by)`",
+  lock:"A `publish` operation holding the same build lock as a deploy.",
+  steps:[["Check the draft","If anything changed since the draft was built, it is rebuilt first by the deploy steps. If not, nothing is rebuilt."],["Publish","On Central, with an explicit version string."],["Record","The build is marked published and becomes the form's live build. App users that should see the form are given access."],["New draft","Central's draft is re-created from the same file, so testing can go on."]],
+  ok:"`FormPublished`. If the live build already equals the draft build, nothing is sent and the user is told so.",
+  fail:"As for a deploy."},
+ {id:"translate",ph:2,t:"Translation round trip",sub:"The last step before testing: download the form's text, fill it in, upload it.",
+  trig:"A team downloads the translation file for one of its forms. `ExportTranslationFile`, `InspectTranslationFile`, `ImportTranslationFile`",
+  lock:"A `translation_import` operation on the form.",
+  steps:[["Export","One row per text of each question and choice the team's form contains, each once. A read-only column of the template's text, then one column per team language, blank or filled in."],["Inspect","On upload nothing is saved. The check reports a missing language column, rows that are not in the form, and how many existing texts a blank cell would overwrite."],["Confirm","The user confirms or goes back. A rejected file is removed."],["Import","Rows are matched by name (module, question, field; list, choice, filter, field). Columns are found by their heading. Each text is saved as the team's, with the hash of the template text beside it. `end group` and `end repeat` rows are ignored."],["Finish","The form is marked as possibly out of date and the operation is closed."]],
+  ok:"`TranslationsImported`. The user is told, with a link to test the form.",
+  fail:"The operation holds the errors and always ends: on success, on failure and on retry.",flags:["a4"]},
+ {id:"access",ph:3,t:"Project and access",sub:"What a team needs on ODK Central before anyone can collect.",
+  trig:"A team is about to deploy, or a team member asks for a QR code. `EnsureProject(owner)`, `EnsureAppUser(owner, scope)`",
+  lock:"None needed: every step checks what already exists.",
+  steps:[["Project","Created on Central if it is missing. Calling it again repairs a half-made one."],["App user","One shared per team, or one per enumerator with a chosen set of forms."],["Access","The app user gets the `app-user` role on each published form. Never a role on the project."],["QR code","Carries a token that can list, download and submit those forms and nothing else."],["Revoke","`RevokeAppUser`. The token is refused at once."]],
+  ok:"A phone scans the code and sees only its forms.",
+  fail:"A missing precondition is reported by name."},
+ {id:"ingest",ph:3,t:"Pull and process submissions",sub:"Five stages per submission. Each records the revision it last handled, so each can run again.",
+  trig:"The scheduler, every 15 minutes by default and switchable in config. Also a manual pull, and one last pull when a form is closed.",
+  lock:"A `pull` operation per form, on its own lock so it never blocks a deploy. Each later stage is its own small job with retries, backoff and a timeout.",
+  steps:[["Discover","`PullForm` reads ids and system fields only, page by page, plus Central's deleted set, and compares them with what is stored. It finds new submissions, edits, review changes, missing attachments and deletions. No answers are downloaded."],["Store","One submission is fetched in full and saved, then matched to the build with the same version string. A version the platform did not build is flagged and reported once; it never stops the batch."],["Attachments","The submission's files are listed and the missing ones fetched to a private path. This stage runs again while fewer are stored than Central reports."],["Make records","In one transaction the submission's records are deleted and rebuilt from the stored answers, using the structure and mapping of its own build. A rejected submission has no records."],["Host","The host's `SubmissionProcessor` runs once per revision, and is told whether the submission is new, revised or removed."]],
+  ok:"`SubmissionIngested`, `SubmissionRevised` or `SubmissionRemoved`. A submission deleted on Central is removed with its records and files.",
+  fail:"The operation holds the error, with one notification naming the form and its team. Archived teams are skipped."},
+ {id:"entity",ph:3,t:"Entity list sync",sub:"Push the platform's list to ODK Central, and bring in what phones created.",
+  trig:"An entity in a synced list changes, or a deploy needs the list. `SyncEntityList(list, owner)`",
+  lock:"An `entity_list_sync` operation on the list.",
+  steps:[["Ensure","The list and its properties exist in the team's project on Central. Each property is sent once."],["Push","Entities the platform changed since the last push go to Central, singly or in bulk. Deletions too."],["Pull new","Entities that Central created from submissions are read and saved once as platform entities, with origin `submission`. From then on the platform owns them."],["Link","On every new draft the list is linked to the form explicitly."]],
+  ok:"Each entity records the version Central now holds.",
+  fail:"A failed sync changes nothing on the platform. The operation holds the error.",flags:["a7"]},
+ {id:"archive",ph:0,t:"Archive a team",sub:"End a team's collection without losing anything.",
+  trig:"An admin archives a team. `ArchiveOwner(owner, by)`",
+  lock:"An `archive` operation on the owner.",
+  steps:[["Final pull","Every live form is pulled one last time."],["Close forms","Each form is closed on Central, so nothing new can be submitted, and marked closed here."],["Revoke","The team's app users are revoked. Their QR codes stop working at once."],["Stop","Scheduled work skips the team from now on. Actions that change or deploy refuse with `OwnerInactive`."]],
+  ok:"`OwnerArchived`. Forms, submissions, records and files stay readable.",
+  fail:"Each step can be run again; the operation says which it reached.",flags:["a10"]}
+];
+function renderFlows(){
+  $("flows").innerHTML=FLOWS.map(function(f){
+    return '<section class="panel" id="w-'+f.id+'"><header><h3><i class="ph ph'+f.ph+'"></i>'+esc(f.t)+'</h3><p>'+fmt(f.sub)+'</p>'+(f.flags?'<span class="chips">'+flagChip(f.flags[0])+'</span>':'')+'</header>'
+      +'<div class="wf-meta"><div><h4>Started by</h4>'+fmt(f.trig)+'</div><div><h4>Kept to one at a time by</h4>'+fmt(f.lock)+'</div></div>'
+      +'<ol class="steps">'+f.steps.map(function(s){return '<li><b>'+esc(s[0])+'</b><span>'+fmt(s[1])+'</span></li>'}).join("")+'</ol>'
+      +'<div class="wf-end"><div><h4>When it works</h4>'+fmt(f.ok)+'</div><div><h4>When it fails</h4>'+fmt(f.fail)+'</div></div></section>'}).join("");
+}
+var TRIG=[
+ ["A template import completes","Each form of that template gains new modules in place and is marked as possibly out of date. Nothing is deployed or republished.","`SyncFormWithTemplate`, `TemplateImportCompleted`"],
+ ["Template text changes in an import","Team texts written against it are flagged out of date.","`source_hash` comparison, no stored flag"],
+ ["A team adds, edits, deletes, hides or unhides a choice","That team's forms are marked.","the choice actions"],
+ ["A team changes a text, or a translation import completes","That team's forms are marked, if a text really changed.","`SetOwnerText`, `TranslationsImported`"],
+ ["A team's replacement or module selection changes","That team's forms are marked.","`ModuleReplacementChanged`, `SetFormModules`"],
+ ["Host data that feeds a form changes","The host marks the form, or all of an owner's forms.","`MarkFormsStale`"],
+ ["A deploy starts","The host regenerates the replacements it manages.","`BuildingForm`"],
+ ["A draft lands on Central","The test link and QR code become available.","`FormDraftDeployed`"],
+ ["A form is published","The app users that should see it are given form-level access.","`FormPublished`"],
+ ["The schedule ticks","Every live form of every active team is pulled.","`PullForm`"],
+ ["A submission is new, edited or deleted","Its files are fetched, its records rebuilt or removed, then the host hook runs once.","`SubmissionProcessor`, the three submission events"],
+ ["An entity in a synced list changes","The list is pushed to Central.","`SyncEntityList`"],
+ ["A team is archived","Final pull, forms closed on Central, app users revoked.","`ArchiveOwner`"],
+ ["Any operation fails","One notification per cause, to whoever started it or to the administrators.","`OperationFailed`"],
+ ["The application boots","The host contract is checked; a missing piece is named.","boot-time check"]
+];
+
+/* ---------- decisions ---------- */
+var DECIDED=[
+ {g:"How a team varies a form",items:[
+  ["Extending a module","Dropped. A template module is fixed or replaceable. A team's own questions live in team-only modules.","The `extension` kind, the `extend` setting and the `kind` column are gone. A variant is identified by module and owner."],
+  ["Rows with no module","The workbook is refused, with the rows listed.","No modules keyed by position."],
+  ["Module settings","Set on the admin screen only.","The workbook's `localisable_module` column is no longer read. A re-import never changes the settings."],
+  ["How a variant was made","Two values: host-managed or team-edited.","`source` with five values becomes `managed_by`."],
+  ["A team's wording","Per item and per language, with the team's text winning. No locales.","`locales`, active locale, duplicate locale and the four-step fallback are gone. Translation comes last and targets the team's form."]
+ ]},
+ {g:"Shared mechanics",items:[
+  ["Who owns a template","The same rule as everything: empty owner means shared, a team means private.","No Platform model or table."],
+  ["Needs rebuilding","The hash decides. The stored mark is a hint.","Screens say may be out of date."],
+  ["Tracking long jobs","One operations table. An unfinished row is the lock.","Lock columns leave forms, templates and locales. `template_imports` becomes `odk_template_revisions`."]
+ ]},
+ {g:"The data half",items:[
+  ["Storing answers","One JSON document per record.","`entity_values` is gone. `odk_records.values` holds the answers."],
+  ["Mapping answers to tables","Automatic, with an admin override.","`xlsform_template_sections` becomes `odk_data_mappings`, created by the import."],
+  ["Multi-select columns","Made at export.","Stored once as a list."],
+  ["Entity lists","The platform owns; Central is a copy.","Entities that Central creates from submissions are pulled in once."],
+  ["Reference data","One concept: entity lists, with Central's meaning.","Lookup datasets and managed entity lists merge into `odk_entity_lists` and `odk_entities`."]
+ ]},
+ {g:"After publish, and removing things",items:[
+  ["Deleted on Central","Really deleted here.","No soft delete, no deleted-on-Central date. `review_state` is the only state."],
+  ["Editing a submission","Deferred. Staff edit on Central.","No edit button, no Central accounts for platform users."],
+  ["Forms changed directly on Central","Not supported.","No reconcile action. An unknown version is flagged and reported."],
+  ["Removing a team","Archive closes its forms on Central and revokes app users. Delete is refused while it has submissions.","New `ArchiveOwner` workflow."],
+  ["Removing a template","Withdraw stops new forms. Delete is refused while any form exists.",""]
+ ]},
+ {g:"Scope and names",items:[
+  ["Work on the old line","Dropped. The staging tokens are revoked on Central instead.","No port to the staging branch, no fallbacks, one fresh set of migrations."],
+  ["Admin screens","Plugin options only.","No copy-into-the-host command until asked for."],
+  ["Countries","Dropped from the core.","`FormOwner::country()` and the region tables go."],
+  ["Collected data","Data tables, variables, records.",""],
+  ["Owner or team","Owner in code, the host's word on screen.",""],
+  ["Table names","Prefixed `odk_`.","See old names to new, on the Data model tab."]
+ ]}
+];
+var OPEN=[
+ ["D3","One form per template per team?","Yes"],
+ ["D5","The template's module changes under a team's replacement.","Flag it, and offer to discard the replacement"],
+ ["D6","Is a same-named choice list in two templates one list?","No, independent"],
+ ["D10","A label is missing in one of the team's languages.","Refuse to build, listing the items"],
+ ["D14","After a template re-import.","Mark only. Never republish a live form automatically."],
+ ["D15","A new optional module appears.","Off by default. A team cannot leave out a non-optional module."],
+ ["D21","App users.","Decided earlier: both shared and per enumerator"],
+ ["D26","Who uses the admin panel: Stats4SD staff only, or client admins?","Open"],
+ ["D27","Permissions: nothing allowed until granted?","Yes"],
+ ["D28","May an admin see and edit a team's own choices and replacements?","Visible, labelled with the owner, read-only"],
+ ["D29, D30","Translating the package's own screens; is broadcasting required?","Key files; polling always works"],
+ ["D31","Who maintains entity lists, and on which screens?","Admin for shared lists, team or host for a team's own"],
+ ["D34","Where submission files live in production.","Private in any case; disk or S3 open"],
+ ["D35","Should the package schedule its own pulls?","Yes, every 15 minutes, switchable"]
+];
+function renderDecisions(){
+  var n=0;
+  $("decided").innerHTML=DECIDED.map(function(g){
+    n+=g.items.length;
+    return '<section class="panel"><header><h3>'+esc(g.g)+'</h3></header><dl class="dl3">'+g.items.map(function(i){
+      return '<dt>'+fmt(i[0])+'</dt><dd>'+fmt(i[1])+(i[2]?'<small>'+fmt(i[2])+'</small>':'')+'</dd>'}).join("")+'</dl></section>'}).join("");
+  $("rvcount").textContent=n;
+  $("assumed").innerHTML=ASSUME.map(function(a){
+    return '<article class="rv" id="f-'+a.id+'"><header><span class="flag confirm" style="cursor:default">To confirm</span><h3>'+fmt(a.t)+'</h3></header><p style="max-width:86ch;font-size:14.5px">'+fmt(a.b)+'</p></article>'}).join("");
+  $("open").innerHTML=OPEN.map(function(d){return '<tr><td class="id">'+d[0]+'</td><td>'+fmt(d[1])+'</td><td>'+fmt(d[2])+'</td></tr>'}).join("");
+}
+
+/* ---------- routing ---------- */
+var VIEWS=["overview","data-model","workflows","form-rules","decisions"];
+var pending=null;
+function applyFilter(){
+  var q=$("tfilter").value.trim().toLowerCase();
+  document.querySelectorAll(".schema-sec").forEach(function(sec){
+    var any=false;
+    sec.querySelectorAll(".tcard").forEach(function(c){var m=!q||c.dataset.search.indexOf(q)>=0;c.hidden=!m;if(m)any=true});
+    sec.hidden=!any;
+    sec.querySelector(".treebox").hidden=!!q;
+  });
+}
+function clearFilter(){var f=$("tfilter");if(f.value){f.value="";applyFilter()}}
+function show(){
+  var v=location.hash.slice(1);if(v==="review-list")v="decisions";if(VIEWS.indexOf(v)<0)v="overview";
+  VIEWS.forEach(function(x){$("view-"+x).hidden=(x!==v)});
+  document.querySelectorAll("nav.tabs a").forEach(function(a){if(a.dataset.tab===v)a.setAttribute("aria-current","page");else a.removeAttribute("aria-current")});
+  if(pending){
+    var el=$(pending);pending=null;
+    if(el){
+      if(el.tagName==="DETAILS")el.open=true;
+      el.scrollIntoView({block:"start"});
+      el.classList.remove("flash");void el.offsetWidth;el.classList.add("flash");
+      return;
+    }
+  }
+  window.scrollTo(0,0);
+}
+function jump(view,id){
+  if(view==="data-model")clearFilter();
+  pending=id;
+  if(location.hash.slice(1)===view)show();else location.hash=view;
+}
+document.addEventListener("click",function(e){
+  var j=e.target.closest("[data-jump]");
+  if(j){e.preventDefault();var p=j.dataset.jump.split(":");jump(p[0],p[1])}
+});
+window.addEventListener("hashchange",show);
+
+renderSchema();renderCaps();renderFlows();renderDecisions();
+$("names").innerHTML=NAMES.map(function(r){return '<tr><td>'+fmt(r[0]).replace(/<\/?code>/g,"")+'</td><td>'+esc(r[1])+'</td><td>'+fmt(r[2])+'</td></tr>'}).join("");
+$("trig").innerHTML=TRIG.map(function(t){return '<tr><td>'+fmt(t[0])+'</td><td>'+fmt(t[1])+'</td><td>'+fmt(t[2])+'</td></tr>'}).join("");
+$("tfilter").addEventListener("input",applyFilter);
+$("colsToggle").addEventListener("click",function(){
+  var on=$("schema").classList.toggle("hidecols");this.textContent=on?"Show columns":"Hide columns";
+});
+$("capsToggle").addEventListener("click",function(){
+  var open=this.textContent==="Open all";
+  document.querySelectorAll("details.cap").forEach(function(d){d.open=open});
+  this.textContent=open?"Close all":"Open all";
+});
+show();
+})();
+</script>
+
+</body></html>

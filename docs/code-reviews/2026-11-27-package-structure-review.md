@@ -5,6 +5,8 @@
 **Reviewer**: Claude (automated multi-angle review: three parallel reviewers, one per area, synthesised)
 **Scope**: all of `packages/odk-link-core` (132 PHP files, about 11,300 lines in `src`), all of `packages/odk-link-filament` (51 PHP files, 15 views), `apps/reference` as their host, and the Groundswell app (`stats4sd/groundswell_platform`, read through `gh`) as evidence of how a real host uses them.
 
+> **Superseded on 2026-12-01** by [2026-12-01-package-review-round-2.md](2026-12-01-package-review-round-2.md), which re-ran this review against MySQL, a real ODK Central and a browser. Several claims below were refuted or changed there (its part 6 lists them). Kept for the record; do not plan from this file.
+
 Part B2 of [docs/plans/2026-11-27-package-review-and-redesign.md](../plans/2026-11-27-package-review-and-redesign.md). The proposed target design that follows from these findings is in [docs/plans/2026-11-27-target-design.md](../plans/2026-11-27-target-design.md). The requirements the redesign must keep are in [docs/plans/2026-11-27-hotfix-requirements-ledger.md](../plans/2026-11-27-hotfix-requirements-ledger.md).
 
 ## How to read this

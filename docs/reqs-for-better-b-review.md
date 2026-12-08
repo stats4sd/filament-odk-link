@@ -2,6 +2,8 @@
 
 Reviewed and extended 2026-11-27, after part B of [plans/2026-11-27-package-review-and-redesign.md](plans/2026-11-27-package-review-and-redesign.md) ran on a machine without most of this. What B produced under those limits, and what it could not check, is in part 4 of [code-reviews/2026-11-27-package-structure-review.md](code-reviews/2026-11-27-package-structure-review.md). "Checked" below means checked on that machine on 2026-11-27.
 
+**Status (2026-12-01, later the same day): the re-run is done.** Results: [code-reviews/2026-12-01-package-review-round-2.md](code-reviews/2026-12-01-package-review-round-2.md); what could still not be tested is in its section "Not tested, and why". The rest of this file is the record of what the run was given.
+
 **Status (2026-12-01): environment ready for the re-run.** Every blocking item is in place and was checked on 2026-12-01. Deferred on purpose: failure injection by proxy and container stop/start. See "Environment as of 2026-12-01" directly below; the original requirements list follows it, each item annotated with its current state.
 
 ## Environment as of 2026-12-01
