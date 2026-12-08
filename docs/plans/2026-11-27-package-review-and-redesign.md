@@ -2,7 +2,7 @@
 
 **Status**: In Progress
 
-Done: plan accepted 2026-11-27. Part B is complete and awaiting joint review: the requirements ledger ([2026-11-27-hotfix-requirements-ledger.md](2026-11-27-hotfix-requirements-ledger.md)), the structural review ([docs/code-reviews/2026-11-27-package-structure-review.md](../code-reviews/2026-11-27-package-structure-review.md)), the proposed target design with 31 decisions to take ([2026-11-27-target-design.md](2026-11-27-target-design.md)), and an executable post-publish scenario (`packages/odk-link-core/tests/Unit/Scenarios/`). B3 ran against a faked ODK Central only; no container runtime was available, so the run against a real Central is still to do (review, part 4). `RESTRUCTURING.md` and the step 7 plan are updated. Left: review B together and take the decisions in the target design, then plan C in detail; then C, D and E. Nothing in C has started.
+Done: plan accepted 2026-11-27. Part B was run twice. Round 1 (2026-11-27) was static only. Round 2 (2026-12-01) ran against MySQL, a real ODK Central v2026.3.1, a browser and the local Groundswell checkout, and its outputs replace round 1's: the review ([docs/code-reviews/2026-12-01-package-review-round-2.md](../code-reviews/2026-12-01-package-review-round-2.md)), the requirements ledger with rows L55–L81 added ([2026-11-27-hotfix-requirements-ledger.md](2026-11-27-hotfix-requirements-ledger.md)), the revised target design ([2026-11-27-target-design.md](2026-11-27-target-design.md)), the plan for part C ([2026-12-01-part-c-redesign.md](2026-12-01-part-c-redesign.md)), and the executable post-publish scenario corrected to real response shapes (`packages/odk-link-core/tests/Unit/Scenarios/`). Left: take the open decisions in section 9 of the target design (those marked as blocking C0 and C1 first), then C, D and E. Nothing in C has started. One finding should not wait for C: the enumerator QR code carries a project-manager credential on the ODK Central version Groundswell staging runs (review P1; plan item C0).
 
 ## Context
 
@@ -76,10 +76,13 @@ E.2 Groundswell rework, as decided in E.1
 - A scripted end-to-end scenario in `apps/reference` against a real ODK Central (container): publish, submit, edit a submission, attach media, delete, re-publish with a changed form, pull, process, entities and datasets, two owners.
 - Written from the ODK and README documentation only, deliberately including off-path steps. Failures become findings in B2 and ledger rows.
 - If standing up Central is too slow for the week, fall back to recorded HTTP fixtures and note the gap.
+- Outcome: round 1 fell back to a faked Central. Round 2 ran 24 of the 29 steps against a real one; the results are in part 4 of the round 2 review.
 
 **Output of B**: the review, the ledger, and one plan per C item (or one plan with sections) in `docs/plans/`, with schema and API fixed.
 
-### C. Redesign (provisional list; B confirms, changes or extends it)
+### C. Redesign
+
+**The list below was provisional and is replaced by [2026-12-01-part-c-redesign.md](2026-12-01-part-c-redesign.md)**, which renumbers the items (the ledger's Owner column uses the new numbers). It is kept to show what part B started from.
 
 One PR per item. Tests from the hotfix branch are brought in per item, rewritten against the new design, and the ledger rows ticked.
 
