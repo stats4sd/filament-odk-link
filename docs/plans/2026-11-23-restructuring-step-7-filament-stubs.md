@@ -1,6 +1,8 @@
 # Restructuring Step 7: Filament UI as stubs plus an install command
 
-**Status:** Not Started
+**Status:** Abandoned
+
+Abandoned 2026-12-02, before any of it was built. The redesign decisions keep the admin UI as runtime code: `OdkLinkAdmin` stays and gains options, and team-facing screens ship as runtime components a host places in its own pages. There is no install command that copies UI into the host, no stubs and no drift check. The reason is that fixes then reach every host through `composer update` instead of being merged by hand into each host's copy, and the one real host changes no admin screen. Step 7 is now the runtime UI in the [Part C plan](2026-12-01-part-c-redesign.md#step-7-runtime-ui-alongside-part-c); the decision is recorded in section 9 of the [target design](2026-11-27-target-design.md#9-decision-record) (D1–D2). The text below is kept as a record of the proposal and its inventory of the old UI.
 
 Plan refreshed 2026-11-24 against `dev` at `fd19643`, after step 6 merged (PR #177). Changes in the refresh: inventory re-checked and paths updated, the `DatasetTable` item dropped because PR #179 already landed it, commit 1 details tightened after a trial run (reverted, nothing committed), the fate of the package's panel tests added to commit 4, the baseline count corrected, and the doc list in commit 6 completed.
 
@@ -8,9 +10,9 @@ Depends on step 6 (renames, done). Namespaces, view names and config keys below 
 
 ## Pending outside this step (found 2026-11-24)
 
-Do both before starting. Neither is a hard technical blocker, but starting first means rebasing this step over the port.
+Do both before starting. Step 6b is a hard prerequisite: this step freezes the UI into host code, so the UI must be in its redesigned shape first.
 
-- **Forward-port of `staging-hotfix-20261026`.** 15 commits (PRs #162–#169) on the pre-restructure layout were never merged into `dev`, and PR #170 still targets that branch. It is almost all core, but it changes one UI file that this step turns into a stub: the "Replace XLSForm" action in `XlsformTemplateTable` (`->modalContent(...)` becomes `->schema(XlsformTemplateForm::getCreateFields())`, which fixes #124). Its `035_add_settings_columns_to_xlsform_templates_table` migration collides with `035_rename_odk_link_class_names` on `dev` and needs renumbering. If this step starts before the port lands anyway, the rebase needs: the one-line `XlsformTemplateTable` change in its new stub location, any new UI strings keyed, and the reference app's published migrations and stub copies regenerated.
+- **Step 6b, package review and redesign** ([plan](2026-11-27-package-review-and-redesign.md)). Replaces the earlier "forward-port `staging-hotfix-20261026`" item: on 2026-11-27 it was decided not to port that branch but to redesign the affected code and carry the hotfix behaviour through a [requirements ledger](2026-11-27-hotfix-requirements-ledger.md). Step 6b changes UI files this step turns into stubs (the template upload and replace actions, the choice list resource) and decides whether team-panel stubs are in scope, so regenerate this plan's inventory (file counts, views, strings) after it lands. The #124 fix for the "Replace XLSForm" action in `XlsformTemplateTable` arrives through step 6b, not through a port.
 - **Laravel Excel 4 manual admin-panel check** ([plan](2026-11-23-laravel-excel-4-upgrade.md), step 5). The import and export UI is frozen into host code by this step, so check it before the stubs are published.
 
 ## Context

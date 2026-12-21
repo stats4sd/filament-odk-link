@@ -30,3 +30,5 @@ Homestead.yaml
 Thumbs.db
 /public/css/stats4sd
 /public/js/stats4sd
+/database/migrations-scratch/*
+!/database/migrations-scratch/.gitkeep
