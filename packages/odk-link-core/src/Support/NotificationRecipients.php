@@ -5,8 +5,8 @@ namespace Stats4sd\OdkLink\Core\Support;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 use InvalidArgumentException;
+use Stats4sd\OdkLink\Core\Contracts\AdministratorResolver;
 use Stats4sd\OdkLink\Core\Contracts\PlatformUser;
-use Stats4sd\OdkLink\Core\Contracts\RoleResolver;
 
 class NotificationRecipients
 {
@@ -21,7 +21,7 @@ class NotificationRecipients
     /** @return Collection<int, Model&PlatformUser> */
     public function administrators(): Collection
     {
-        return $this->validate(app(RoleResolver::class)->notificationRecipients());
+        return $this->validate(app(AdministratorResolver::class)->administrators());
     }
 
     /**

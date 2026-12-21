@@ -4,20 +4,13 @@ namespace Stats4sd\OdkLink\Core\Support;
 
 use Illuminate\Contracts\Container\Container;
 use InvalidArgumentException;
-use ReflectionClass;
+use Stats4sd\OdkLink\Core\Host\HostConfiguration;
 
 class ConfiguredContracts
 {
-    public function validateSubmissionConfiguration(): void
-    {
-        foreach (['process_method', 'foreign_key_process_method'] as $legacy) {
-            if (collect(config("odk-link.submission.{$legacy}"))->filter()->isNotEmpty()) {
-                throw new InvalidArgumentException("Remove odk-link.submission.{$legacy} and migrate the callback to contracts.submission_processor (SubmissionProcessor).");
-            }
-        }
-    }
-
     /**
+     * The host's implementation named in `odk-link.contracts.{name}`, or the default when the key is null.
+     *
      * @template T of object
      *
      * @param  class-string<T>  $contract
@@ -26,17 +19,12 @@ class ConfiguredContracts
      */
     public function resolve(Container $container, string $name, string $contract, string $default): object
     {
-        if ($name === 'submission_processor') {
-            $this->validateSubmissionConfiguration();
+        $problem = HostConfiguration::contractProblem($name);
+
+        if ($problem !== null) {
+            throw new InvalidArgumentException($problem->message);
         }
 
-        $key = "odk-link.contracts.{$name}";
-        $class = config($key) ?? $default;
-
-        if (! is_string($class) || ! class_exists($class) || ! is_a($class, $contract, true) || ! (new ReflectionClass($class))->isInstantiable()) {
-            throw new InvalidArgumentException("{$key} must be an instantiable implementation of {$contract}.");
-        }
-
-        return $container->make($class);
+        return $container->make(config("odk-link.contracts.{$name}") ?? $default);
     }
 }

@@ -15,6 +15,13 @@ class Team extends Model implements FormOwner
 
     protected $guarded = [];
 
+    protected function casts(): array
+    {
+        return [
+            'archived_at' => 'datetime',
+        ];
+    }
+
     protected static function newFactory(): TeamFactory
     {
         return TeamFactory::new();
@@ -27,7 +34,7 @@ class Team extends Model implements FormOwner
 
     public function isActiveOwner(): bool
     {
-        return true;
+        return $this->archived_at === null;
     }
 
     public function receivesTemplate(Template $template): bool

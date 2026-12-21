@@ -4,14 +4,14 @@
 
 use App\Models\Team;
 use App\Models\User;
-use App\OdkLink\ReferenceRoleResolver;
+use App\OdkLink\ReferenceAdministrators;
 use Filament\Facades\Filament;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Spatie\Permission\Models\Role;
+use Stats4sd\OdkLink\Core\Contracts\AdministratorResolver;
 use Stats4sd\OdkLink\Core\Contracts\OperationNotifier;
-use Stats4sd\OdkLink\Core\Contracts\RoleResolver;
 use Stats4sd\OdkLink\Core\Contracts\SubmissionProcessor;
 use Stats4sd\OdkLink\Core\Events\XlsformModuleVersionWasImported;
 use Stats4sd\OdkLink\Core\Jobs\FinishXlsformTemplateImport;
@@ -44,13 +44,13 @@ class ReferenceTestProcessor
 it('resolves host contracts and UI defaults in a worker without visiting a panel', function () {
     expect(app(ConfiguredModels::class)->formOwnerClass())->toBe(Team::class)
         ->and(app(ConfiguredModels::class)->userClass())->toBe(User::class)
-        ->and(app(RoleResolver::class))->toBeInstanceOf(ReferenceRoleResolver::class)
+        ->and(app(AdministratorResolver::class))->toBeInstanceOf(ReferenceAdministrators::class)
         ->and(app(OperationNotifier::class))->toBeInstanceOf(FilamentOperationNotifier::class);
 });
 
 it('selects no recipients before the host administrator role exists', function () {
     User::factory()->create();
-    expect(app(RoleResolver::class)->notificationRecipients())->toBeEmpty();
+    expect(app(AdministratorResolver::class)->administrators())->toBeEmpty();
 });
 
 it('finishes an imported module and routes its notification through the hosts administrator policy', function () {

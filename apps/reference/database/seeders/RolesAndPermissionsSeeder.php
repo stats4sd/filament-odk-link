@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Models\User;
+use App\OdkLink\ReferenceAuthorizer;
 use Illuminate\Database\Seeder;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
@@ -12,9 +13,11 @@ use Spatie\Permission\PermissionRegistrar;
  * Host-owned roles and permissions. Four roles give the four permission profiles
  * the reference users are seeded with (see ReferenceUsersSeeder).
  *
- * `Super Admin` is the role ReferenceRoleResolver selects notification recipients by.
- * The `roles.xlsform-admin` role and the team permissions are not checked by any package
- * code: they exist so the Part C authoriser (C2b) has host abilities to map to.
+ * `Super Admin` is the role ReferenceAdministrators selects notification recipients by.
+ * ReferenceAuthorizer maps the package's abilities to the permissions below; it checks no role.
+ * `edit team content` is the named grant that lets an admin change a team's content: no seeded
+ * role holds it, so the host has to give it out on purpose. The `roles.xlsform-admin` role is
+ * not checked by anything.
  */
 class RolesAndPermissionsSeeder extends Seeder
 {
@@ -26,20 +29,24 @@ class RolesAndPermissionsSeeder extends Seeder
 
     public const string TeamMember = 'Team Member';
 
-    public const string ManageTeamForms = 'manage team forms';
+    public const string ManagePlatformForms = ReferenceAuthorizer::ManagePlatformForms;
 
-    public const string ViewTeamForms = 'view team forms';
+    public const string ManageTeamForms = ReferenceAuthorizer::ManageTeamForms;
+
+    public const string ViewTeamForms = ReferenceAuthorizer::ViewTeamForms;
+
+    public const string EditTeamContent = ReferenceAuthorizer::EditTeamContent;
 
     public function run(): void
     {
         app(PermissionRegistrar::class)->forgetCachedPermissions();
 
-        foreach ([User::AccessAdminPanel, self::ManageTeamForms, self::ViewTeamForms] as $permission) {
+        foreach ([User::AccessAdminPanel, self::ManagePlatformForms, self::ManageTeamForms, self::ViewTeamForms, self::EditTeamContent] as $permission) {
             Permission::findOrCreate($permission, 'web');
         }
 
         Role::findOrCreate(self::SuperAdmin, 'web')
-            ->syncPermissions([User::AccessAdminPanel]);
+            ->syncPermissions([User::AccessAdminPanel, self::ManagePlatformForms]);
 
         Role::findOrCreate(config('odk-link.roles.xlsform-admin'), 'web');
 

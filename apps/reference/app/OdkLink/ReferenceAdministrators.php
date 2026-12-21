@@ -5,12 +5,12 @@ namespace App\OdkLink;
 use App\Models\User;
 use Illuminate\Support\Collection;
 use Spatie\Permission\Models\Role;
-use Stats4sd\OdkLink\Core\Contracts\RoleResolver;
+use Stats4sd\OdkLink\Core\Contracts\AdministratorResolver;
 
-class ReferenceRoleResolver implements RoleResolver
+class ReferenceAdministrators implements AdministratorResolver
 {
     /** @return Collection<int, User> */
-    public function notificationRecipients(): Collection
+    public function administrators(): Collection
     {
         if (! Role::query()->where('name', 'Super Admin')->where('guard_name', 'web')->exists()) {
             return collect();

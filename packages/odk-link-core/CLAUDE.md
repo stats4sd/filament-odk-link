@@ -14,7 +14,7 @@ composer analyse                    # PHPStan / Larastan (level 4, scans src + d
 
 ## State
 
-Part C milestone C2a removed everything bound to the old schema (models, migrations, jobs, imports, exports, events, listeners, commands and the guest route) and replaced it with the new schema and its Eloquent layer: 28 migrations create the 27 `odk_` tables, each with a model and a factory. Nothing uses the models yet. The rebuild (authoriser, operations, import, deploy, pull, export) is tracked in the [Part C plan](../../docs/plans/2026-12-01-part-c-redesign.md) and the [C2 implementation design](../../docs/plans/2026-12-21-part-c-c2-implementation.md). Removed public API is listed in [UPGRADING.md](UPGRADING.md).
+Part C milestone C2a removed everything bound to the old schema (models, migrations, jobs, imports, exports, events, listeners, commands and the guest route) and replaced it with the new schema and its Eloquent layer: 28 migrations create the 27 `odk_` tables, each with a model and a factory. C2b added the host API below. No feature uses the models yet: the only action is `Actions\DownloadFile`. The rebuild (operations, import, deploy, pull, export) is tracked in the [Part C plan](../../docs/plans/2026-12-01-part-c-redesign.md) and the [C2 implementation design](../../docs/plans/2026-12-21-part-c-c2-implementation.md). Removed and renamed public API is listed in [UPGRADING.md](UPGRADING.md).
 
 ## Configuration & host-app contract
 
@@ -22,10 +22,48 @@ All behaviour is driven by [config/odk-link.php](config/odk-link.php) (env-backe
 
 - `ODK_FORM_OWNER_MODEL` (no package default) — the tenant/owner model. It **must** implement `FormOwner` (`isActiveOwner()`, `receivesTemplate(Template)`, `ownerName()`). No package trait is needed.
 - `ODK_USER_MODEL` (no package default) — an Eloquent model implementing `PlatformUser`, normally using Laravel `Notifiable`.
-- `ODK_URL`, `ODK_USERNAME`, `ODK_PASSWORD`, `ODK_PLATFORM_PROJECT_ID` — credentials for the single "platform" account on ODK Central.
-- `contracts.submission_processor`, `contracts.role_resolver` and `contracts.operation_notifier` resolve container-injected host services through `Support\ConfiguredContracts`. Populated legacy static callback settings are rejected. There is no ambient current owner.
+- `ODK_URL`, `ODK_USERNAME`, `ODK_PASSWORD`, `ODK_PLATFORM_PROJECT_ID` — the single "platform" account on ODK Central. There is no `odk.base_endpoint`: `OdkLinkService` derives `{url}/v1`.
+- `ODK_LINK_DISK` (`storage.disk`, default `local`) — the one private disk.
+- `contracts.authorizer`, `contracts.submission_processor`, `contracts.administrators` and `contracts.operation_notifier` resolve container-injected host services through `Support\ConfiguredContracts`. A `null` value selects the default; `operation_notifier` ships as `null` so the Filament package can supply its notifier. There is no ambient current owner.
+- `mergeConfigFrom` merges at the top level only, so a host's published `contracts`, `storage` or `routes` block replaces the package's whole block. Read a key that may be missing with its default (`config('odk-link.routes.prefix', 'odk-link')`), and never make a missing key mean "allow".
 
-`getCommands()` and `getMigrations()` in `OdkLinkCoreServiceProvider` are literal lists (`getCommands()` is empty until C2b; `odk-link:install` comes from `hasInstallCommand()`). When adding a migration or command, add both the file and its entry. The provider registers no routes or listeners and must not query a model in `register`/`boot`.
+`getCommands()` and `getMigrations()` in `OdkLinkCoreServiceProvider` are literal lists (`odk-link:install-languages`, `odk-link:check`; `odk-link:install` comes from `hasInstallCommand()`). When adding a migration or command, add both the file and its entry, and update `tests/Unit/Console/CommandListTest.php`. The provider registers one route file and no listeners, and must not query a model in `register`/`boot`.
+
+## Host API (C2b)
+
+The specification is section 4 of the [C2 implementation design](../../docs/plans/2026-12-21-part-c-c2-implementation.md#4-host-api-c2b).
+
+**Contracts** (`Contracts\`): `FormOwner`, `PlatformUser`, `OdkLinkAuthorizer`, `SubmissionProcessor`, `AdministratorResolver` (`administrators()`), `OperationNotifier`. Defaults: `Authorization\DenyAllAuthorizer`, `Support\NullSubmissionProcessor`, `Support\NoAdministrators`, `Support\NullOperationNotifier`.
+
+**Authorisation** (`Authorization\`):
+
+- `AccessGate::authorize()` / `allows(Actor $actor, Ability $ability, Access $access, ?Model $subject = null, ?owner = null)` is the single entry point. Every action, job, route and screen calls it; nothing calls the authoriser directly and nothing decides access on its own.
+- Order: derive the owner from the subject (`Owned::ownerId()`, or the subject itself when it is the owner model); a differing named owner throws `OwnerMismatch`; `Change` on an inactive owner throws `OwnerInactive` (`allows()` returns false for it, but still throws on a mismatch); a system actor is then allowed; otherwise the host's `OdkLinkAuthorizer` answers an `AccessRequest`.
+- A named owner is used only with no subject, or with a shared subject (`ownerId()` null) when that owner's content on it is touched. Pass the subject whenever there is a row. A subject that is neither `Owned` nor the owner model throws `InvalidArgumentException`: it is never treated as shared.
+- The gate keeps no state. A platform-scope answer (`owner === null`) is never reused for an owner.
+- `Actor::user($user)` and `Actor::system('reason')`; read the user with `platformUser()`. Never build a system actor from request input.
+- `Ability` has nine cases; `OperationType::ability()` maps a run to the ability that starts, retries and views it.
+- `AccessDenied` extends Laravel's `AuthorizationException`; `OwnerMismatch` and `OwnerInactive` extend `AccessDenied`. Their messages reach the user in the 403, so they name no id.
+- `GateAuthorizer` is opt-in (a host `Gate::before` would grant everything through it). Never make it the default.
+
+**Validation** (`Host\`):
+
+- `HostConfiguration::problems()` / `assertValid()` is static and database-free, and collects every problem as a `Precondition` (code, message, level). Codes and messages are the table in section 4.3 and are asserted one by one in `tests/Unit/Host/HostConfigurationTest.php`: change the document, the code and the test together.
+- The provider calls `assertValid()` in `packageBooted()` outside the console only. Console boot must never throw: `composer dump-autoload` runs `testbench package:discover` on an unconfigured skeleton. Every package command (except `odk-link:check`, which prints), every package migration (through `Database\HostTables`) and, from C2c, `OperationJob::handle()` call `assertValid()` themselves.
+- `HostEnvironment::problems()` holds the checks that need the database or services and is run only by `odk-link:check`. Its named constructors (`noLanguages()`, …) are for `Exceptions\MissingPrecondition`, which a runtime action throws with the same code and message.
+- A message in `src/` may not contain a host class name such as `App\…` (shipping-boundary test).
+
+**Languages**: `Actions\InstallLanguages` (used by `odk-link:install-languages`) reads `resources/data/languages.php` and `languages.additional`, canonicalises tags with `Support\LanguageTag` and inserts with `insertOrIgnore`. Nothing else seeds a table.
+
+**Files**:
+
+- `Support\OdkLinkStorage::disk()` is the only source of a disk name. It throws `MissingPrecondition` for a missing or public disk; there is no fallback.
+- `Actions\DownloadFile::handle(Actor $by, Media $media)` is the only way a file leaves the disk. `Http\Controllers\DownloadFileController` (route `odk-link.files.download` in `routes/odk-link.php`, registered when `routes.enabled`) is a thin wrapper that also refuses a guest itself. A new media collection needs a row in `DownloadFile::COLLECTIONS`, an arm in `abilityAndSubject()` and a case in `tests/Support/StoredFiles.php`.
+- No `getUrl()`, `getTemporaryUrl()` or similar anywhere in shipping code (`tests/Architecture/PrivateFilesTest.php`).
+
+**Tests for anything guarded**: bind `tests/Support/GrantTable.php` (`GrantTable::install()->grant($user, $abilities, $access, $owner)`) as the host authoriser, and call `expectGuarded($call, $ability, $subject, $access)` from `tests/Support/GuardedActionExpectations.php` once per action. The test `Team` is inactive when `archived_at` is set (`Team::factory()->inactive()`). `odk-link.routes` is read at boot: a test of other values needs its own test case (`tests/Routing`).
+
+**PHPStan**: `parseModelCastsMethod: true` makes Larastan read `casts()`, so `$operation->type` is an `OperationType`.
 
 ## Schema and migrations
 
@@ -75,8 +113,9 @@ One per model in `database/factories`, bound with `#[UseFactory]` so they resolv
 - The Filament UI lives in [`packages/odk-link-filament`](../odk-link-filament/CLAUDE.md). It uses its own namespace, `Stats4sd\OdkLink\Filament\`.
 
 ### What is left
-- `Contracts/`: `FormOwner`, `PlatformUser`, `SubmissionProcessor` (takes a `Support\SubmissionChange`), `RoleResolver`, `OperationNotifier`.
+- `Contracts/`: `FormOwner`, `PlatformUser`, `OdkLinkAuthorizer`, `SubmissionProcessor` (takes a `Support\SubmissionChange`), `AdministratorResolver`, `OperationNotifier`.
 - `Support/`: configured model and contract resolution, `MorphAliases`, `OdkLinkStorage`, notification recipients and the operation notification pipeline (no producer until C2c).
+- `Authorization/`, `Host/`, `Actions/` (`InstallLanguages`, `DownloadFile`), `Commands/`, `Http/Controllers/DownloadFileController`, `routes/odk-link.php`, `resources/data/languages.php`: see "Host API (C2b)".
 - `Database/`: `OwnerColumns` and `HostTables`, used by the migrations.
 - `Models/`, `Enums/`, `Casts/`, `Operations/` (enums and the operation subject only): see "Domain model".
 - [OdkLinkService](src/Services/OdkLinkService.php), a singleton: the ODK Central session (`authenticate`, `forgetToken`; token cached as `odk-token` for 20h) and `createProject`, `updateProject`, `archiveProject` on scalars. C5 rebuilds the client; do not type these methods to a model.

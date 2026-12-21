@@ -2,7 +2,7 @@
 
 A headless Laravel package for managing ODK forms from a multi-owner application: questionnaire templates, one form per owner, deployment to ODK Central and the collected data. It has no UI dependency. The Filament admin UI lives in the companion package [`stats4sd/odk-link-filament`](../odk-link-filament/README.md), which requires this one.
 
-**The package is being rebuilt and is not usable for collecting data yet.** What exists today is the foundation: the database schema, its Eloquent models and factories, the host contracts and the ODK Central session. Template import, form configuration, deployment, pulling submissions and exports are rebuilt milestone by milestone in the [Part C plan](../../docs/plans/2026-12-01-part-c-redesign.md). See "Not rebuilt yet" below.
+**The package is being rebuilt and is not usable for collecting data yet.** What exists today is the foundation: the database schema, its Eloquent models and factories, the host contracts, start-up validation, authorisation, the language list, private file storage with an authorised download route, and the ODK Central session. Template import, form configuration, deployment, pulling submissions and exports are rebuilt milestone by milestone in the [Part C plan](../../docs/plans/2026-12-01-part-c-redesign.md). See "Not rebuilt yet" below.
 
 ## Requirements
 
@@ -25,7 +25,7 @@ composer require stats4sd/odk-link-core
    ODK_USER_MODEL="App\Models\User"
    ```
 
-2. Publish the config if you need to change a contract binding:
+2. Publish the config and name your authoriser in it (see "Authorisation"). Until you do, every request is denied:
 
    ```bash
    php artisan vendor:publish --tag="odk-link-config"
@@ -44,11 +44,23 @@ composer require stats4sd/odk-link-core
    php artisan migrate
    ```
 
-   The 28 migrations create 27 tables, all prefixed `odk_`, with foreign keys to your owner and user tables. The published files must sort after the migrations that create those tables. A missing or unusable host model stops the first migration that needs it with a `HostNotConfigured` message naming the config key, the class, the table or the key column. Rolling back does not need the host configuration.
+   The 28 migrations create 27 tables, all prefixed `odk_`, with foreign keys to your owner and user tables. The published files must sort after the migrations that create those tables. A host that is not configured stops the first migration that needs a host table with a `HostNotConfigured` message listing every problem. Rolling back does not need the host configuration.
 
-5. Set the ODK Central account the platform acts as: `ODK_URL`, `ODK_USERNAME`, `ODK_PASSWORD`, `ODK_PLATFORM_PROJECT_ID`.
+5. Install the languages. Nothing else needs seeding:
 
-`php artisan odk-link:install` publishes the config and the package migrations in one step.
+   ```bash
+   php artisan odk-link:install-languages
+   ```
+
+6. Set the ODK Central account the platform acts as: `ODK_URL` (no trailing slash), `ODK_USERNAME`, `ODK_PASSWORD` and, optionally, `ODK_PLATFORM_PROJECT_ID`.
+
+7. Check the result, and add the command to your deploy pipeline:
+
+   ```bash
+   php artisan odk-link:check
+   ```
+
+`php artisan odk-link:install` publishes the config and the package migrations, offers to migrate, installs the languages and runs the check in one step.
 
 Upgrading from `stats4sd/filament-odk-link` or from a pre-rebuild version needs a fresh database; see [UPGRADING.md](UPGRADING.md).
 
@@ -98,33 +110,125 @@ class User extends Authenticatable implements PlatformUser
 }
 ```
 
-Three further contracts are resolved from the container through `config('odk-link.contracts.*')`. Each has a default that does nothing, and nothing in the package calls them yet:
+Four further contracts are resolved from the container through `config('odk-link.contracts.*')`. A `null` value selects the default:
 
 | Contract | Config key | Default | Purpose |
 | --- | --- | --- | --- |
-| `Contracts\SubmissionProcessor` | `contracts.submission_processor` | `NullSubmissionProcessor` | `process(SubmissionChange $change)`: host processing after a submission is stored, revised or removed |
-| `Contracts\RoleResolver` | `contracts.role_resolver` | `EmptyRoleResolver` | `notificationRecipients()`: the users who receive operational notifications |
-| `Contracts\OperationNotifier` | `contracts.operation_notifier` | `NullOperationNotifier`, or the Filament notifier when `odk-link-filament` is installed | `send(OperationNotification $notification, Collection $recipients)` |
+| `Contracts\OdkLinkAuthorizer` | `contracts.authorizer` | `Authorization\DenyAllAuthorizer` | `allows(?PlatformUser $actor, AccessRequest $request): bool`: every access decision |
+| `Contracts\SubmissionProcessor` | `contracts.submission_processor` | `NullSubmissionProcessor` | `process(SubmissionChange $change)`: host processing after a submission is stored, revised or removed. Not called yet |
+| `Contracts\AdministratorResolver` | `contracts.administrators` | `NoAdministrators` | `administrators()`: the users told about failures that have no initiating user |
+| `Contracts\OperationNotifier` | `contracts.operation_notifier` | `NullOperationNotifier`, or the Filament notifier when `odk-link-filament` is installed (leave the key `null`) | `send(OperationNotification $notification, Collection $recipients)` |
 
-The package has no ambient "current owner" and makes no authorisation decision yet. Policies, panel access and tenant selection stay with the host.
+The package has no ambient "current owner". Panel access and tenant selection stay with the host.
+
+## Authorisation
+
+Nothing is allowed until the host grants it. Every action, job, screen and the download route asks `Authorization\AccessGate`:
+
+```php
+use Stats4sd\OdkLink\Core\Authorization\{Ability, Access, AccessGate, Actor};
+
+app(AccessGate::class)->authorize(Actor::user($request->user()), Ability::FormsDeploy, Access::Change, $form);   // throws AccessDenied (403)
+app(AccessGate::class)->allows(Actor::user($user), Ability::SubmissionsView, Access::View, $form);               // bool, for hiding a button
+```
+
+The gate decides in this order:
+
+1. The owner is taken from the row (`ownerId()` on every package model), never from the caller. A caller that also names an owner which is not the row's gets `OwnerMismatch`. A named owner is used only when there is no row, or the row is shared and it is that owner's content on it that is touched.
+2. A change to an owner whose `isActiveOwner()` is false throws `OwnerInactive` (`allows()` returns false). Views continue.
+3. `Actor::system('reason')`, for scheduled and internal work, is allowed after those two checks. Never build it from request input.
+4. Otherwise the host's authoriser answers.
+
+`AccessDenied`, `OwnerMismatch` and `OwnerInactive` extend Laravel's `AuthorizationException`, so an uncaught one is a 403.
+
+The nine abilities (`Authorization\Ability`): `templates.manage`, `templates.publish`, `choiceLists.manage`, `ownerChoices.manage`, `forms.deploy`, `forms.publish`, `texts.manage`, `entityLists.manage`, `submissions.view`. Each is asked with `Access::View` or `Access::Change`.
+
+The authoriser receives an `AccessRequest` with the ability, the access, the owner whose content is touched (`null` means platform scope: shared rows and admin-only settings) and the row. The core asks again for every owner: an answer at platform scope is never reused for an owner's content.
+
+```php
+namespace App\OdkLink;
+
+use Stats4sd\OdkLink\Core\Authorization\Access;
+use Stats4sd\OdkLink\Core\Authorization\AccessRequest;
+use Stats4sd\OdkLink\Core\Contracts\OdkLinkAuthorizer;
+use Stats4sd\OdkLink\Core\Contracts\PlatformUser;
+
+class Authorizer implements OdkLinkAuthorizer
+{
+    public function allows(?PlatformUser $actor, AccessRequest $request): bool
+    {
+        if (! $actor instanceof \App\Models\User) {
+            return false;
+        }
+
+        if (! $request->isOwnerContent()) {
+            return $actor->can($request->access === Access::View ? 'view odk platform' : 'manage odk platform');
+        }
+
+        // An admin may look at every owner's content. Changing it needs membership, or a grant given on purpose.
+        $isMember = $actor->teams()->whereKey($request->owner->getKey())->exists();
+
+        return match ($request->access) {
+            Access::View => $actor->can('view odk platform') || $isMember,
+            Access::Change => ($isMember && $actor->can('manage team forms')) || $actor->can('edit any team content'),
+        };
+    }
+}
+```
+
+Name it in `config/odk-link.php`: `'authorizer' => \App\OdkLink\Authorizer::class`.
+
+`Authorization\GateAuthorizer` is an opt-in alternative that asks Laravel's gate for `odk-link.{ability}` with the request as the argument; an undefined gate denies:
+
+```php
+Gate::define('odk-link.forms.deploy', fn (User $user, AccessRequest $request) => $request->isOwnerContent() && $user->belongsToTeam($request->owner));
+```
+
+It is not the default because a blanket `Gate::before()` for a super-admin role answers these abilities too, and would let that role change every owner's content without the host having decided so. Use it only if your `Gate::before()` is meant to reach that far.
+
+## Start-up validation and `odk-link:check`
+
+- `Host\HostConfiguration::problems()` checks the configuration without the database: the two host models, the four contract classes, the storage disk and removed config keys. Every problem has a stable code such as `owner_model.contract` or `storage.disk.public`; the full table is in [UPGRADING.md](UPGRADING.md#new-preconditions).
+- Outside the console the provider throws `HostNotConfigured` at boot with the whole list, so the first web request of a misconfigured host names every missing piece. In the console nothing is thrown at boot, so `odk-link:install`, `vendor:publish` and `config:cache` work before configuration; package commands and migrations assert for themselves. Octane, queue workers and the scheduler boot in the console.
+- `php artisan odk-link:check` prints those problems, then the ones that need the database and services: missing owner, user, media or `odk_` tables, no languages installed (errors), and missing Central settings, a `sync` queue and a public media-library default disk (warnings). It exits 1 on any error.
+- An action whose precondition is missing at run time throws `Exceptions\MissingPrecondition` with the same code and message.
+
+## Languages
+
+`php artisan odk-link:install-languages` installs the 183 current ISO 639-1 languages from `resources/data/languages.php`, plus the regional tags in `config('odk-link.languages.additional')` (`'fr-SN' => 'French (Senegal)'`). Tags are stored in canonical case (`fr-SN`, `zh-Hant-TW`). Running it again inserts nothing and changes nothing; `--refresh-names` also resets names to the source list. It never deletes a language.
+
+## Files
+
+- Every package file is stored on the one disk named by `config('odk-link.storage.disk')` (`ODK_LINK_DISK`, default `local`, which Laravel keeps in `storage/app/private`), never on the media library's default disk. A public disk is refused at start-up and again when a file is stored.
+- The package never generates a public or temporary URL.
+- `GET /odk-link/files/{uuid}` (route `odk-link.files.download`, prefix and middleware from `config('odk-link.routes')`, default `web` and `auth`) streams a file as an attachment after asking the gate for `Access::View`:
+
+  | File of | Ability | Row the gate is asked about |
+  | --- | --- | --- |
+  | `TemplateRevision` (`workbook`), `TemplateAttachment` (`file`) | `templates.manage` | the template |
+  | `FormBuild` (`workbook`, `attachments`) | `forms.deploy` | the form |
+  | `SubmissionAttachment` (`file`) | `submissions.view` | the form |
+  | `Operation` (`input`) | the operation type's ability | the operation's subject |
+
+  Media of any other model, including your own models' media, is a 404. A guest is refused by the controller as well as by the middleware.
+- The `auth` middleware needs to know where guests go: a route named `login`, or `$middleware->redirectGuestsTo(...)` in `bootstrap/app.php`.
+- With `routes.enabled` set to `false`, call `Actions\DownloadFile::handle(Actor $by, Media $media)` from your own controller. It applies the same check and returns the same response.
 
 ## What is in the package today
 
 - **Schema and models.** 27 models in `Stats4sd\OdkLink\Core\Models`, with factories in `Stats4sd\OdkLink\Core\Database\Factories`. They work with Eloquent's default mass-assignment guard; do not call `Model::unguard()` globally.
 - **Shared and owned rows.** Templates, data tables and entity lists with no owner are shared with every owner; with an owner they are private to it (`Template::visibleTo($owner)`). A row's owner cannot be changed after it is created.
 - **Morph aliases.** Polymorphic columns store stable aliases such as `odk_form`, merged into Eloquent's morph map. The package never enforces a morph map and never maps your models.
-- **Files** attached to package models are stored on the `local` disk, not the media library's default disk.
 - **ODK Central session.** `Services\OdkLinkService` authenticates the platform account and creates, renames and archives Central projects.
 
 ## Not rebuilt yet
 
 Tracked in the [Part C plan](../../docs/plans/2026-12-01-part-c-redesign.md):
 
-- Start-up validation of the host configuration, authorisation, the language list, the private file disk setting and file downloads.
 - Long-running operations, failure notifications and deletion safeguards.
 - Template import, per-owner form configuration, translation, deployment and publishing to ODK Central.
 - App users, entity lists, pulling submissions, data tables and exports.
-- Console commands other than `odk-link:install`, and all routes.
+- Any action that uses the gate: today only the file download does.
 
 ## Testing
 

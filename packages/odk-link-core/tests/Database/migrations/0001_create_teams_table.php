@@ -17,6 +17,8 @@ return new class extends Migration
         Schema::create('teams', function (Blueprint $table) {
             $table->id();
             $table->string('name');
+            // The host's own notion of an inactive owner, read by Team::isActiveOwner().
+            $table->timestamp('archived_at')->nullable();
             $table->timestamps();
         });
     }
