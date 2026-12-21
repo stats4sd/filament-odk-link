@@ -2,7 +2,7 @@
 
 **Status**: In Progress
 
-C3a (workbook reading, parsing and validation) is being built. C3b (import) and C3c (distribution) remain.
+C3a (workbook reading, parsing and validation) is done. C3b (import) and C3c (distribution) remain.
 
 Implementation design for [C3 of the Part C plan](2026-12-01-part-c-redesign.md#c3-import-revisions-and-distribution). It turns [section 4 of the target design](2026-11-27-target-design.md#4-template-import-and-distribution) into classes, signatures, write order and tests, on the schema and services built by [C2](2026-12-21-part-c-c2-implementation.md). Acceptance is in the [requirements ledger](2026-11-27-hotfix-requirements-ledger.md) (L12–L20, L22, L26, L27, L55, L56, L63, L65, L85). The findings it closes are in the [round-two review](../code-reviews/2026-12-01-package-review-round-2.md) (F1–F4, F6, F11, F14–F17, F21, F26, F28, F32, F34, F37, U1–U4, U27–U30).
 
@@ -17,6 +17,18 @@ Out of scope: owner adaptation and form resolution (C4), the real Central client
 - **Success notification (question 6)**: one non-persistent notification to the requester, or to the administrators when there is none.
 - **Folders (question 14)**: `src/Jobs` and `src/Central` are approved.
 - **Legacy tests**: deleting `SheetWiringTest`, `XlsImportTest` and the `validateTypeOrOther` test with the four legacy classes is approved, once each case has a named replacement.
+
+**As built in C3a.** Where the code differs from sections 2, 3 and 11:
+
+- Issue codes are the `IssueCode` enum, which carries severity and source; `WorkbookIssue::$code` stays a string.
+- The reader uses `listWorksheetInfo()` for the row count before loading, checks the zip signature, caps each zip member at 16 MiB and does not load the `entities` sheet. `file_unreadable` carries no exception text.
+- `WorkbookUpload::assertAcceptable()` and `checksum()` hold the upload refusals so the import action reuses them. The original file name is untrusted and must be sanitised before it names a stored file.
+- Rows with a blank module, and choices with a blank list, are held under the key `''` so the validator can report them. The importer runs only on an error-free result and never sees them.
+- A filter key that is too long is `value_too_long`, as the table in 3.1 says; the `filter_key_too_long` of 2.8 does not exist.
+- `unused_choice_list` and `choice_list_missing` are suppressed when an earlier error would cascade into them.
+- Fixtures: `unknown-language.xlsx` and `duplicate-question-names.xlsx` were regenerated to carry one fault each. `valid-form.xlsx` has a row without a module and reports `module_missing`.
+- The 13 restored expectations were rewritten in place in their existing files, not moved.
+- The architecture rule cannot name `Maatwebsite\Excel`, because Pest's loader fails on one of its classes. "No Laravel Excel in the workbook layer" is by convention.
 
 Conventions used below:
 
