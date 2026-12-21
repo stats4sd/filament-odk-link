@@ -1,0 +1,61 @@
+<?php
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+use Stats4sd\OdkLink\Core\Database\HostTables;
+use Stats4sd\OdkLink\Core\Exceptions\HostNotConfigured;
+use Stats4sd\OdkLink\Core\Tests\Support\ChangesSchema;
+
+use function Pest\Laravel\artisan;
+
+uses(ChangesSchema::class);
+
+class HostModelWithUuidKey extends Model
+{
+    protected $table = 'uuid_host_rows';
+}
+
+it('refuses a host key that is not an unsigned big integer', function (string $configKey, string $role, Closure $resolveKeyName) {
+    Schema::create('uuid_host_rows', function (Blueprint $table) {
+        $table->uuid('id')->primary();
+    });
+    config()->set($configKey, HostModelWithUuidKey::class);
+
+    expect($resolveKeyName)->toThrow(
+        HostNotConfigured::class,
+        "The {$role} key [uuid_host_rows.id] must be an unsigned big integer; found [char(36)]. ODK Link reserves owner key 0 for shared rows and does not support UUID or ULID {$role} keys.",
+    );
+})->with([
+    'owner' => ['odk-link.models.form_owner', 'owner', fn () => HostTables::ownerKeyName()],
+    'user' => ['odk-link.models.user_model', 'user', fn () => HostTables::userKeyName()],
+]);
+
+it('stops at the first migration that needs the owner table, before creating its table', function () {
+    rollBackPackageMigrations();
+    config()->set('odk-link.models.form_owner', null);
+
+    expect(fn () => artisan('migrate')->run())->toThrow(HostNotConfigured::class, 'odk-link.models.form_owner is not set.');
+
+    expect(existingOdkTables())->toBe(['odk_languages']);
+});
+
+it('stops at the first migration that needs the user table, before creating its table', function () {
+    rollBackPackageMigrations();
+    config()->set('odk-link.models.user_model', null);
+
+    expect(fn () => artisan('migrate')->run())->toThrow(HostNotConfigured::class, 'odk-link.models.user_model is not set.');
+
+    expect(existingOdkTables())->toBe(['odk_languages', 'odk_templates']);
+});
+
+it('rolls every package migration back with the host models no longer configured', function () {
+    config()->set('odk-link.models.form_owner', null);
+    config()->set('odk-link.models.user_model', null);
+
+    rollBackPackageMigrations();
+
+    expect(existingOdkTables())->toBe([])
+        ->and(Schema::hasTable('teams'))->toBeTrue()
+        ->and(Schema::hasTable('users'))->toBeTrue();
+});

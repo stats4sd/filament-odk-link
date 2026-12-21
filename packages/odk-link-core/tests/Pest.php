@@ -3,17 +3,19 @@
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Schema;
 use Stats4sd\OdkLink\Core\Tests\Headless\HeadlessTestCase;
 use Stats4sd\OdkLink\Core\Tests\TestCase;
 
-uses(TestCase::class)->in('Unit', 'Smoke', 'Architecture', 'ArchTest.php', 'ExampleTest.php');
+uses(TestCase::class)->in('Unit', 'Smoke', 'Schema', 'Architecture', 'ArchTest.php', 'ExampleTest.php');
 uses(HeadlessTestCase::class)->in('Headless');
 
 // One `migrate:fresh` per process on the env-driven connection (see
 // RegistersTestMigrationPaths), then a transaction around each test. Tests that
 // issue DDL opt out of the shared schema with the ChangesSchema trait.
-uses(RefreshDatabase::class)->in('Unit', 'Smoke', 'Architecture', 'Headless', 'ArchTest.php', 'ExampleTest.php');
+uses(RefreshDatabase::class)->in('Unit', 'Smoke', 'Schema', 'Architecture', 'Headless', 'ArchTest.php', 'ExampleTest.php');
 
 /**
  * The one skip message for an expectation whose subject is not there yet. It names the finding or
@@ -32,6 +34,34 @@ function restoreIn(string $milestone, string $ids, string $what): string
 function retireWithApproval(string $ids, string $why): string
 {
     return "{$ids} – retire with approval: {$why}";
+}
+
+/** The 27 package table names, in migration order. */
+function odkTables(): array
+{
+    return [
+        'odk_languages', 'odk_templates', 'odk_template_revisions', 'odk_modules', 'odk_module_variants', 'odk_choice_lists',
+        'odk_choices', 'odk_hidden_choices', 'odk_entity_lists', 'odk_template_attachments', 'odk_survey_rows',
+        'odk_owner_languages', 'odk_texts', 'odk_forms', 'odk_form_modules', 'odk_form_builds', 'odk_projects',
+        'odk_app_users', 'odk_app_user_forms', 'odk_operations', 'odk_submissions', 'odk_submission_attachments',
+        'odk_data_tables', 'odk_data_mappings', 'odk_variables', 'odk_records', 'odk_entities',
+    ];
+}
+
+/** Every table on the test connection whose name starts with `odk_`, sorted. */
+function existingOdkTables(): array
+{
+    return collect(Schema::getTableListing(Schema::getCurrentSchemaName(), schemaQualified: false))
+        ->filter(fn (string $table) => str_starts_with($table, 'odk_'))
+        ->sort()
+        ->values()
+        ->all();
+}
+
+/** Rolls back the package migrations only, leaving the host tables (teams, users, media) in place. */
+function rollBackPackageMigrations(): void
+{
+    Artisan::call('migrate:rollback', ['--path' => dirname(__DIR__) . '/database/migrations', '--realpath' => true]);
 }
 
 /** A signed-in HTTP client for a FakeOdkCentral that was installed with fake(). */

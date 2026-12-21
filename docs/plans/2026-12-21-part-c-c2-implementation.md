@@ -107,12 +107,16 @@ final class HostTables
 
 | Condition | Message |
 | --- | --- |
-| Config value empty | `odk-link.models.form_owner is not set. Set ODK_FORM_OWNER_MODEL to your owner model (for example App\Models\Team) before running the odk-link migrations.` |
+| Config value empty | `odk-link.models.form_owner is not set. Set ODK_FORM_OWNER_MODEL to your owner model (for example your Team model) before running the odk-link migrations.` |
 | Class missing or not an Eloquent model | `odk-link.models.form_owner [X] is not an Eloquent model class.` |
 | Host table missing | `The owner table [teams] does not exist. Run the migration that creates it before the odk-link migrations.` |
 | Key column not `BIGINT UNSIGNED` | `The owner key [teams.id] must be an unsigned big integer; found [char(36)]. ODK Link reserves owner key 0 for shared rows and does not support UUID or ULID owner keys.` |
 
-The same four messages exist for `user_model` with `ODK_USER_MODEL` and the users table. The key type is read with `Schema::getColumns()`.
+The same four messages exist for `user_model` with `ODK_USER_MODEL` and the users table. The key type is read with `Schema::getColumns()`. The user key message omits the sentence about reserving key 0, which applies to owners only. Messages never contain an `App\` class name: the shipping-boundary architecture test forbids that string in `src/`.
+
+`odk_operations.owner_id` and `odk_entities.owner_id` are nullable owners with no `owner_key`. They fit neither `OwnerColumns` shape and are written inline with `HostTables` and `restrictOnDelete()`.
+
+Larastan reads migrations statically and does not follow `OwnerColumns`, so it cannot see `owner_id` or `owner_key` on the tables that use the helper. Their models declare both with `@property` docblocks. The helper stays the single definition of the columns.
 
 ### 2.4 Foreign key policy
 
@@ -174,6 +178,7 @@ In `packages/odk-link-core/database/migrations`, registered in this order in `ge
 | `028_add_odk_cyclic_references` | templates, template revisions, forms, form builds |
 
 - `028` adds the three pointer columns **and** their foreign keys: `odk_templates.current_revision_id`, `odk_forms.draft_build_id`, `odk_forms.published_build_id`. Its `down()` drops the foreign keys, then the columns. Rollback runs it first, so every later `down()` is a plain `Schema::dropIfExists()` of exactly the table its `up()` created. One table per file, so "drops the wrong table" (F39) cannot recur without failing the round-trip test.
+- Deleting a template that points at a current revision is refused by MySQL (error 1451): the cascade to `odk_template_revisions` is blocked by the template's own `current_revision_id`. `DeleteTemplate` (C2c) nulls the pointer first.
 - A fresh host must create its owner and user tables before `002`. The reference app already orders `teams` first.
 - MySQL limits identifiers to 64 characters. Under Laravel's default naming the longest is `odk_texts_item_type_item_id_field_language_id_owner_key_unique` (62), then the `odk_choices` natural key (59). Give those two explicit short names (`odk_texts_natural_unique`, `odk_choices_natural_unique`) so a later column rename cannot push them over. The schema contract test asserts every index and constraint name is at most 64 characters.
 
@@ -1297,7 +1302,7 @@ Suites: **core** (`packages/odk-link-core`), **Filament** (`packages/odk-link-fi
 
 | Proof item | Test | Suite | PR |
 | --- | --- | --- | --- |
-| Migrate, roll back, migrate | `Schema/MigrationRoundTripTest`: `migrate:fresh`, `migrate:reset`, assert no `odk_` table and the host tables untouched, `migrate`. Uses `ChangesSchema` | core | C2a |
+| Migrate, roll back, migrate | `Schema/MigrationRoundTripTest`: `migrate:fresh`, a rollback restricted to the package migration path (Spatie's media migration has no `down()`, and a full reset would drop the host tables the test must show untouched), assert no `odk_` table and the host tables untouched, `migrate`. Uses `ChangesSchema` | core | C2a |
 | Same, published copies | `Database/PublishedMigrationsTest`: the same round trip on the app's published files; published files equal the package files byte for byte after stripping the timestamp prefix | reference | C2a |
 | Schema is what it says (F39) | `Schema/SchemaContractTest`: a PHP array mirroring section 2 lists every foreign key with its delete rule, every unique key, every generated column; asserted with `Schema::getForeignKeys()`, `getIndexes()` and `SHOW CREATE TABLE` | core | C2a |
 | Migration with host not configured (F39) | `Schema/HostTablesTest`: each of the four conditions gives its named message; `down()` runs with the config emptied | core | C2a |

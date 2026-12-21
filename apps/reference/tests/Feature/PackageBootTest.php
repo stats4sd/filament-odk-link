@@ -18,11 +18,11 @@ it('creates the permission and host tables from the migrations', function () {
     }
 });
 
-it('creates the package tables from the published migrations', function () {
-    foreach (['media', 'xlsform_templates', 'xlsforms', 'platforms', 'submissions'] as $table) {
+it('creates the media table and the package tables from the published migrations', function () {
+    foreach (['media', 'odk_languages', 'odk_templates', 'odk_forms', 'odk_operations', 'odk_submissions', 'odk_entities'] as $table) {
         expect(Schema::hasTable($table))->toBeTrue("missing table {$table}");
     }
-})->skip(restoreIn('C2a schema stage', 'C2a', 'L53: the old published migrations were removed; assert the media table and the re-published odk_ tables'));
+});
 
 it('resolves the form owner to the host Team model', function () {
     expect(config('odk-link.models.form_owner'))->toBe(Team::class);

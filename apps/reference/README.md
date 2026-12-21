@@ -13,7 +13,8 @@ It is not published and never will be. The root and reference Composer path repo
 | `admin` panel at `/admin` | `app/Providers/Filament/AdminPanelProvider.php` | Loads the `OdkLinkAdmin` plugin from `odk-link-filament`. The plugin registers no resources, pages or widgets until Part C step 7a, so the panel shows the stock dashboard. |
 | `team` panel at `/team/{team}` | `app/Providers/Filament/TeamPanelProvider.php` | Tenancy on `Team`. The package ships no team plugin yet, so this panel only proves the tenant wiring. |
 | Published package config | `config/odk-link.php` | Edited: host model defaults, `ReferenceRoleResolver`, the host-only `roles.xlsform-admin` key, and both storage disks defaulting to `public`. Nothing reads the storage keys since C2a; C2b replaces them with one private disk. |
-| Published package migrations | none at present | The old published copies were deleted in C2a. The new set is published by the C2a schema stage. See "Re-publishing migrations". |
+| Published package migrations | `database/migrations/2026_12_21_*_NNN_*odk*.php` (28 files) | Unedited copies of the core's migrations for the 27 `odk_` tables. `tests/Feature/Database/PublishedMigrationsTest.php` fails if a copy differs from the package file or the order changes. See "Re-publishing migrations". |
+| Media library migration | `database/migrations/2026_12_21_160315_create_media_table.php` | Spatie's own published migration (`vendor:publish --tag=medialibrary-migrations`). The core no longer ships a `media` table; the host owns it. It sorts before the package migrations. |
 | Spatie permission config and migration | `config/permission.php`, `database/migrations/*_create_permission_tables.php` | Host-owned dependency. `ReferenceRoleResolver` selects the host's `Super Admin` users for operational notifications; roles do not grant package authorization. |
 | `notifications` table | `database/migrations/0001_01_01_000004_create_notifications_table.php` | The Filament notifier writes database notifications for operation failures. |
 | Seeders | `database/seeders/` | `DatabaseSeeder` calls `ReferenceUsersSeeder` (roles, permissions, two teams, four users; see "Seeded teams and users"). There is no package-side seeding: C2b adds a language installer command. |
@@ -37,7 +38,7 @@ composer install:reference          # or: cd apps/reference && composer install
 cd apps/reference
 cp .env.example .env
 php artisan key:generate
-touch database/database.sqlite     # or use MySQL, see below
+mysql -uroot -e 'CREATE DATABASE IF NOT EXISTS odk_link_reference'   # then point .env at it, see below
 php artisan migrate:fresh --seed
 php artisan storage:link
 php artisan serve
@@ -45,7 +46,7 @@ php artisan serve
 
 Then open <http://localhost:8000/admin> and log in as `admin@example.com` / `password`. The team panel is at <http://localhost:8000/team>.
 
-The skeleton `.env.example` uses SQLite. The tests and CI use MySQL, and the new schema targets MySQL, so use it for manual work too. Create a database and set these lines in `.env` by hand (agent tooling cannot read or write `.env`). A database migrated with the pre-C2 schema must be rebuilt with `migrate:fresh`: there is no in-place upgrade.
+MySQL 8.0.16 or later is required. The skeleton `.env.example` still names SQLite, which the package migrations refuse: they need unsigned big integer host keys, stored generated columns and a check constraint. Create a database and set these lines in `.env` by hand before `migrate:fresh` (agent tooling cannot read or write `.env`). A database migrated with the pre-C2 schema must be rebuilt with `migrate:fresh`: there is no in-place upgrade.
 
 ```bash
 mysql -uroot -e 'CREATE DATABASE IF NOT EXISTS odk_link_reference'
@@ -115,7 +116,7 @@ Pest with `RefreshDatabase` on MySQL, foreign keys enforced. `phpunit.xml` holds
 
 For a different local server, export the variable for the run (`DB_PORT=3307 DB_PASSWORD=secret vendor/bin/pest`). The core and Filament suites follow the same convention with `odk_link_core_test` and `odk_link_filament_test`. The suite owns its database: `RefreshDatabase` runs `migrate:fresh` on it, so never point `DB_DATABASE` at a database you want to keep.
 
-`phpunit.xml` also carries a fixed `APP_KEY` so CI needs no `.env`, and pins `ODK_URL` and the other `ODK_*` keys to empty so a developer's `.env` with a real server never leaks into the suite. The suite is a smoke layer: the package boots, the host and permission tables exist, a foreign key is enforced, both panels serve their login pages, the old guest submission route is gone, the four seeded profiles differ in admin panel access, team access, host permissions and notifications, and tenancy sends users to their team or 404s a teamless user and a foreign team. Tests of removed package behaviour are kept as skipped expectations: `restoreIn('<milestone>', ...)` in `tests/Pest.php` names the milestone that restores each, and `retireWithApproval(...)` marks the ones proposed for deletion.
+`phpunit.xml` also carries a fixed `APP_KEY` so CI needs no `.env`, and pins `ODK_URL` and the other `ODK_*` keys to empty so a developer's `.env` with a real server never leaks into the suite. The suite is a smoke layer: the package boots, the host, permission, media and package tables exist, the published package migrations match the package and roll back cleanly, a foreign key is enforced, both panels serve their login pages, the old guest submission route is gone, the four seeded profiles differ in admin panel access, team access, host permissions and notifications, and tenancy sends users to their team or 404s a teamless user and a foreign team. Tests of removed package behaviour are kept as skipped expectations: `restoreIn('<milestone>', ...)` in `tests/Pest.php` names the milestone that restores each, and `retireWithApproval(...)` marks the ones proposed for deletion.
 
 `phpunit.xml` sets `defaultTestSuite="Feature"`. The second suite, `Central`, runs against a real ODK Central, is opt-in and never runs in CI: see [tests/Central/README.md](tests/Central/README.md) for how to run it and for the real-Central runbook with the milestone at which each step becomes an acceptance check.
 
@@ -123,13 +124,21 @@ CI: `.github/workflows/reference-ci.yml`, jobs `reference composer validate`, `r
 
 ## Re-publishing migrations
 
-When the core adds a migration, republish inside `apps/reference` and commit the new file (the core lists none until the C2a schema stage):
+The app holds published copies of the core's 28 migrations. They must stay byte-for-byte equal to the package files and run in the package's order, after the migrations that create `users`, `teams` and `media` (the package tables have foreign keys to the first two).
+
+When the core adds a migration, republish inside `apps/reference` and commit the new file:
 
 ```bash
 php artisan vendor:publish --tag=odk-link-migrations
 ```
 
-Already-published files keep their timestamps; only new ones are added, stamped with the current time, so they sort last. If a new core migration must run before an existing one (a foreign key target, say), rename the published copy by hand so it sorts correctly, then `php artisan migrate:fresh --seed` to prove the order.
+Already-published files keep their timestamps; only new ones are added, stamped with the current time, so they sort last. If a new core migration must run before an existing one, rename the published copy by hand so it sorts correctly.
+
+When the core changes a migration that is already published (allowed until the first release, because the schema is not deployed anywhere), overwrite the copies with `php artisan vendor:publish --tag=odk-link-migrations --force`. Existing copies keep their file names; without `--force` they are skipped.
+
+Prove the result with `vendor/bin/pest tests/Feature/Database`, which checks the copies and runs migrate, rollback and migrate on the test database. Do not use `php artisan migrate:fresh` for that unless your `.env` points at a database you can lose.
+
+Spatie's `create_media_table` migration has no `down()`, so `migrate:reset` and `migrate:refresh` leave `media` behind and then fail to create it again. Use `migrate:fresh`.
 
 ## Known package issues surfaced by this app
 

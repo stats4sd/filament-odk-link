@@ -6,10 +6,10 @@ use Illuminate\Support\Facades\Schema;
 
 // The form-owner ("Team") model is supplied by the host app, not the package.
 // The test suite provides a minimal table so the package migrations that
-// constrain against it (e.g. 002_create_xlsforms_table) can run.
+// constrain against it (002_create_odk_templates_table onwards) can run.
 //
 // Named with a leading-zero prefix so it sorts before the package's
-// `000_`/`001_`/`002_` migrations, which depend on this table existing.
+// `001_` to `028_` migrations, which depend on this table existing.
 return new class extends Migration
 {
     public function up(): void

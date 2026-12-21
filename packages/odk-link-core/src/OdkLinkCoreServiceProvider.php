@@ -63,6 +63,35 @@ class OdkLinkCoreServiceProvider extends PackageServiceProvider
      */
     protected function getMigrations(): array
     {
-        return [];
+        return [
+            '001_create_odk_languages_table',
+            '002_create_odk_templates_table',
+            '003_create_odk_template_revisions_table',
+            '004_create_odk_modules_table',
+            '005_create_odk_module_variants_table',
+            '006_create_odk_choice_lists_table',
+            '007_create_odk_choices_table',
+            '008_create_odk_hidden_choices_table',
+            '009_create_odk_entity_lists_table',
+            '010_create_odk_template_attachments_table',
+            '011_create_odk_survey_rows_table',
+            '012_create_odk_owner_languages_table',
+            '013_create_odk_texts_table',
+            '014_create_odk_forms_table',
+            '015_create_odk_form_modules_table',
+            '016_create_odk_form_builds_table',
+            '017_create_odk_projects_table',
+            '018_create_odk_app_users_table',
+            '019_create_odk_app_user_forms_table',
+            '020_create_odk_operations_table',
+            '021_create_odk_submissions_table',
+            '022_create_odk_submission_attachments_table',
+            '023_create_odk_data_tables_table',
+            '024_create_odk_data_mappings_table',
+            '025_create_odk_variables_table',
+            '026_create_odk_records_table',
+            '027_create_odk_entities_table',
+            '028_add_odk_cyclic_references',
+        ];
     }
 }
