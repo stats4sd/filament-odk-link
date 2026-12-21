@@ -1,211 +1,131 @@
-# Part C: redesign of the ODK Link packages
+# Part C. Redesign of the ODK Link packages
 
 **Status**: Not Started
 
-*   Written 2026-12-01 as the output of part B, round 2, of [2026-11-27-package-review-and-redesign.md](2026-11-27-package-review-and-redesign.md). It replaces the provisional C list in that plan and section 10 of the first target design. Nothing here has started. Before work begins, the open decisions marked as blocking in section 9 of the [target design](2026-11-27-target-design.md) need answers; "Decisions needed first" below lists them per item.
-*   **Why**: [docs/code-reviews/2026-12-01-package-review-round-2.md](../code-reviews/2026-12-01-package-review-round-2.md) (findings F1–F39, P1–P36, U1–U34).
-*   **What**: [2026-11-27-target-design.md](2026-11-27-target-design.md), revised 2026-12-01 (schema, actions, behaviour).
-*   **Must not be lost**: [2026-11-27-hotfix-requirements-ledger.md](2026-11-27-hotfix-requirements-ledger.md) (rows L01–L81).
+Revised 2026-12-21. The [HTML decision record](../ODK%20Link%20Target%20Design.html#decisions) supersedes the original December proposal. Use the [target design](2026-11-27-target-design.md) for behaviour and schema, the [requirements ledger](2026-11-27-hotfix-requirements-ledger.md) for acceptance and the [round-two review](../code-reviews/2026-12-01-package-review-round-2.md) for reproduction evidence. The [parent plan](2026-11-27-package-review-and-redesign.md) preserves the earlier review and Groundswell context. [RESTRUCTURING.md](../../RESTRUCTURING.md) tracks delivery.
 
-## What round 2 changed about the plan
+## Scope and order
 
-| Before | Now |
-| --- | --- |
-| Security fixes were "quick fixes inside C10", at the end | **C0, first, and on the staging line too.** The QR-code token has project-manager rights on the Central version Groundswell staging runs, and submission photos are public. |
-| The post-publish half "mostly needs targeted fixes" | Ingestion, export, lookups and editing each failed in ordinary use. They are four items (C9–C12), not one. |
-| Entity-list sync: "wire it or delete it"; Central user accounts: dead code | Both are in production use on Groundswell. Kept and designed (C10, C12). |
-| Required media stayed as they are | Attachments are resolved per form at build time (C1, C3). The current model blocks template replacement (F26). |
-| Tests were brought in per item | A test harness item comes first (C13a): the suite runs on MySQL with foreign keys on, or the redesign repeats the blind spot. |
-| Schema, models and fresh migrations were three items | One item (C1), as the first target design already proposed. |
-| No host-contract work | Explicit host contract, seeds and model guarding (C1): a fresh host could not get to a deployed form. |
+The first release uses the new MySQL schema, runtime admin plugin and team components. It omits extension variants, locales, the Platform and country models, UI publishing, external form reconciliation, platform submission editing and Central accounts for platform users. Keep ingestion of edits made by staff on Central. No staging code changes or in-place database upgrade.
 
-## Items
+C numbers below replace the old numbering. C13a becomes C1, the fresh schema becomes C2 and the old C12 editing item is deferred. The former 24–28 week estimate covered different work. Re-estimate from the first implementation PRs.
 
-One pull request per item unless stated. Each item names the review findings it closes and the ledger rows it owns. An item is done when every one of its ledger rows names a passing test (the ledger's Status column) and the verification at the end of this file passes.
+| Order | Core and operational work | UI can start when the corresponding actions exist |
+| --- | --- | --- |
+| C0 | Staging containment, tracked separately | None |
+| C1 → C2 | Test harness, then fresh schema, security and operation foundations | Plugin options, authorisation and reference panel wiring |
+| C3 → C4 | Template import, then owner adaptation and resolution | 7a admin workflows and early 7b components |
+| C5 → C6 | Central transport and access, then deploy and publish | 7b draft, publishing and access controls |
+| C7 → C8 | Translation round trip, then entity lists | Finish 7b and start 7c reference data |
+| C9 → C10 | Pull, record processing and archive, then export | Finish 7c and run acceptance |
 
-### C0. Security and safety fixes, now
+Start C0 independently. The [21 December decisions and defaults](2026-11-27-target-design.md#9-decision-record) resolve the outstanding design questions. Proceed with D3, D6, D26–28 and M1 as confirmed. Revisit other defaults only if implementation gives reason to do so.
 
-Small, independent of the redesign, and applied to **both** `dev` and `staging-hotfix-20261026`. This is the one exception to "no port": these are live exposures, not behaviour.
+C3 can use the recorded fake for the Central check behind a narrow interface. C5 must connect it to the real client. C6 exercises static and choice attachments and defines the entity delivery boundary. Unavailable sources must fail clearly until C8 supplies them.
 
-| Change | Closes |
-| --- | --- |
-| App users get the `app-user` role per published form; the project-level `manager` assignment is removed. A command fixes existing projects: remove the role, assign forms, and (D33) replace tokens. | P1 |
-| App-user tokens hidden from serialisation; Groundswell drops `odk_qr_code` from `Team::$appends`. | P6 |
-| Submission attachments and workbooks stored on a private disk; a command moves existing files; nothing served from `/storage`. | P30, P24 |
-| The submission update route gets `web` and `auth` middleware, a signed URL and an authorisation check; a null `updatedAt` and an unknown id are handled. | P2 |
-| Lookup CSVs contain the form owner's records only. | P3 (first part) |
-| `odk:trs`, `odk:test-csv-media-generation` and `odk:get-submissions-quietly` deleted. | Commands table |
-| The template title and ODK's error text are escaped where they are rendered. | U22 |
-| "Replace XLSForm" is refused while an import of that template is queued or running (a plain check on both entry points, until C2 replaces it with a claim). | U4 |
-| The admin panel's resources and custom actions refuse users without the configured admin role (a stop-gap until C7). | U6 |
+### How work lands
 
-Decisions needed first: D33 (rotate tokens), D34 (where attachments live). Verification: a second replace during an import is refused with a message; a title containing markup is shown as text; a user with no role gets 403 on every admin resource; the P1 probe script from round 2 gets 403 on every row of its table except form list, download and submit; `curl` of a media URL without a session is refused; a guest request to the update route is refused with no call to Central (scenario step 12).
+- Aim for one PR per milestone. Split a large milestone into reviewable PRs if necessary. Keep the milestone open until its acceptance checks pass. UI PRs can follow individual core actions.
+- Each ledger row has one owner for **final proof**. Earlier PRs still test their own behaviour. Record the passing test in the ledger when the owning work merges. L70 is retired with its reason. C0 uses operational evidence and C1 proves the harness itself.
+- C2 is a deliberate breaking transition. Inventory callers and tests first. Remove obsolete hooks, resources and jobs or temporarily unregister unavailable workflows across all three projects. Keep a bootable reference app and passing suites. Preserve behavioural tests as executable expectations where possible. Any temporary skip must name its finding or ledger id, owner and restoration milestone. Never skip a failing test for functionality still offered. No compatibility layer or release from an incomplete branch.
+- Every PR updates the roadmap, changes the plan status when appropriate, links its change log here and adds breaking changes to `packages/odk-link-core/UPGRADING.md`. Keep published reference config and migrations and dependent lock files in sync. Follow the repo's per-project Composer commands.
 
-### C13a. Test harness (before C1)
+## C0. Staging containment
 
-*   Core and Filament suites run on MySQL in CI, with foreign keys on; SQLite stays as a fast local option with foreign keys on.
-*   `TestCase` takes its connection from the environment.
-*   A reusable fake ODK Central whose responses match the recorded shapes (started in `packages/odk-link-core/tests/Unit/Scenarios/`).
-*   The reference app gets synthetic fixture workbooks (a feature-complete one, a second version, invalid ones), seeded users for four roles and two teams, and a script that runs the post-publish scenario against a real Central for release checks.
-*   Tests that assert a defect as correct are rewritten to assert the correct behaviour and skipped with the finding id until their item lands.
+**Operational work only.** Revoke old staging app users on Central and verify old QR credentials no longer work. If staging remains reachable, check previously public media and workbook URLs, the guest update route, exposed QR data and previously generated cross-owner CSVs. Restrict access or take the affected service offline until safe. Record the outcome without credentials. Verify actual exposure rather than inferring staging configuration from the reference app.
 
-Closes: F25, U25 (harness part).
+No old-line patches, migration commands or credential replacement project. The new release still needs private storage, authorised actions, escaped output, owner isolation and form-only access. Those checks belong to C2, C5–C6, C8 and step 7. Review P1–P3, P6, P30 and U6.
 
-### C1. Schema, models, host contract, `ResolveFormDefinition`
+## C1. Establish the test harness
 
-The new schema as in section 2 of the target design, as one fresh migration set; thin models with their own guarding; the morph map; the owner contract as methods; a boot-time contract check; language seed command; `ResolveFormDefinition` and `ValidateFormDefinition` as pure reads with tests. No UI, import or deploy yet: this item is proven by building form definitions from fixtures in tests.
+Run the core, Filament and reference suites on MySQL with foreign keys enabled in CI. Use environment-driven test connections, correct teardown order and fix SQLite-specific assertions. Record the known rollback failure (F39) as a C2 regression. Do not require the existing schema to pass its broken rollback before replacing it.
 
-*   Closes: F1 (key), F3 (scope), F4, F5, F9, F13 (scopes removed), F19, F23, F24, F28 (key rule), F29, F31, F36 (owner removal as an action), F39; causes 1, 2, 3.
-*   Ledger: L01–L12, L15–L19, L21, L24–L27, L41, L43, L50, L53, L54, L66, L74.
-*   Decisions needed first: D3, D6, D7, D9, D16, D17. Assumed from evidence: D4.
+Extend the [recorded Central fake](../../packages/odk-link-core/tests/Support/FakeOdkCentral.php) and [executable scenario](../../packages/odk-link-core/tests/Unit/Scenarios/PostPublishIngestionScenarioTest.php). Inventory all 24 steps and the separate real-Central runbook. Replace tests that assert defects as correct. Track deferred cases by milestone. Keep synthetic workbooks for two revisions, malformed input, multilingual text, filters, repeats and media. Seed two teams and four permission profiles. Prepare a repeatable reference-app scenario against disposable Central projects.
 
-### C2. Template import as one job
+**Proof** · All three suites can run independently on MySQL. Demonstrate an enforced foreign key, an executed Filament action and a fake Central response matching the recorded shape. Review F25 and U25.
 
-Section 4 of the target design: inspect, claim, parse once, validate, apply, sweep, sync forms, with a `template_imports` record the UI can poll. Settings sheet imported. Round-trip fidelity: every XLSForm column either has a home or is kept under its original header.
+## C2. Fresh schema, contracts, permissions and operations
 
-*   Closes: F2, F3, F11, F14 (import part), F15, F16, F17, F20 (ids), F26 (a, b, d), F28, F32, F33, F34, F37; U1–U4, U27–U30 (core side); cause 2, 4.
-*   Ledger: L12–L15, L17, L18, L20, L23, L27–L29, L55, L56, L62, L63, L65.
-*   Decisions needed first: D11, D14, D15, D32.
+Implement [design sections 1–3](2026-11-27-target-design.md#2-schema). Introduce all 27 prefixed tables, constraints, generated owner keys, guarded models, morph aliases, language installer, private storage, owner and user contracts, authoriser, operation lifecycle, safe notifications and deletion guards. Replace the reference app's obsolete published schema and seeders. Remove the old guest update route and account hooks. Use an explicit command list. Remove `odk:trs`, `odk:test-csv-media-generation` and `odk:get-submissions-quietly`. Keep submission generation in development tooling only.
 
-### C3. Build, deploy, publish and form state
+**Proof** · Migrate, roll back and migrate again. Boot without global unguarding or manual seeding. Test that a team cannot create a second form from one template and that identically named lists in different templates remain independent. Test missing contract requirements, private template descendants, denied actions, private downloads, route absence, duplicate operation starts, timeout takeover, dispatch failure and stale workers. Test the same protections in each later feature. Review F8, F9, F13, F14, F23, F24, F29, F31, F36, F39, P2, P4, P7, P17, P24, P30, P36 and U5–U7, U31.
 
-Section 5: `form_builds`, the atomic claim, one resumable job per operation, validation before anything is sent, attachments per form, computed staleness, `MarkFormsStale`, `FormState`, events after commit, error classification with the choice-label diagnostics.
+**Ledger** · L53, L54, L74, L82, L83, L84.
 
-*   Closes: F6, F7, F8, F10, F12 (refusal), F14, F18, F21, F22, F26 (c), F27, F30, F35, F38; P18; causes 4, 5.
-*   Ledger: L08, L30–L37, L39, L57–L62, L64, L67, L68, L75, L81.
-*   Decisions needed first: D10, D14.
+## C3. Import, revisions and distribution
 
-### C4. Labels, locales and owner context
+Implement [design section 4](2026-11-27-target-design.md#4-template-import-and-distribution). Use one path for initial import and replacement. Store separate revisions, inspect and parse original headers, validate before applying, warn about unused lists and report blank module cells. Keep admin module settings. Create default tables, variables and mappings, preserve mapping overrides and sync eligible forms. Protect dependent owner content during a sweep.
 
-Section 6: the one label resolver, per-string staleness, owner languages and active locale, locale creation and duplication, inactive owners.
+**Proof** · Import the same file twice with stable content ids, then replace it under three workers. Concurrent replacement is refused. Inject a failure and verify that the last good revision and owner data remain usable. Compare one-worker results. Check cascade filters, renamed or missing choices, unknown languages, headers, zero values and unlinked attachments. Measure a four-language, roughly 400-question workbook against F15. Review F1–F4, F6, F11, F14–F17, F21, F26, F28, F32, F34, F37 and U1–U4, U27–U30.
 
-*   Closes: F12, F13, F33; cause 6.
-*   Ledger: L02, L22, L38, L40, L69–L71.
-*   Assumed from evidence: D19.
+**Ledger** · L12, L13, L14, L15, L16, L17, L18, L19, L20, L22, L26, L27, L55, L56, L63, L65, L85.
 
-### C5. Translation round trip in the core
+## C4. Owner actions and form resolution
 
-Export on natural keys with blank and filled modes, upload inspection, import as a tracked run, completion and failure handling.
+Implement [design section 5](2026-11-27-target-design.md#5-resolve-translate-and-validate) through validation. Include module selection, replacements, owner questions and lists, hidden choices, text and languages. Implement host-managed replacements, discard and changed-base warnings. Expose one pure definition for preview, build and translation. Test ownership and staleness on every mutation.
 
-*   Closes: F20; old item C7.
-*   Ledger: L41–L49, L72, L73, L76, L77.
+**Proof** · Resolve two owners against the same template. Replace a module, reorder, hide and restore choices and add team-only questions. Import version two and verify both resulting definitions. Check inactive owners, duplicate names, missing labels, stale translations and no-op saves. Review F5, F6, F12, F13, F19, F33, F35.
 
-### C6. Owner operations and host contracts
+**Ledger** · L06, L07, L08, L10, L21, L24, L25, L40, L50, L51, L66, L69, L71, L75, L78, L81, L86.
 
-Variants (`UpsertOwnerVariant`, workbook import for one variant, clone as replacement), `SetFormModules`, owner-only modules with row-level actions, `BuildingForm` hook, `DeployOwnerDrafts`, download of a build file, what removing an owner does.
+## C5. Central client and provisioning
 
-*   Closes: F5, F36; the gaps in part 5 of the review.
-*   Ledger: L25, L33, L50–L52, L78, L79.
-*   Decisions needed first: D5, D23.
+Implement transport and access from [design section 6](2026-11-27-target-design.md#6-central-builds-and-publishing). Wire template checks to the shared test project. Provision projects and app users on demand, including per-enumerator assignments and revocation. Separate credentials by endpoint and account. Prevent duplicate creation under simultaneous requests.
 
-### C7. Authorisation and deletion impact
+**Proof** · Exercise session recovery, bounded timeouts, interrupted creation and parallel first requests. On disposable Central verify that credentials only list, download and submit granted forms and that revocation works. Recheck with actual C6 publication. Review P1, P6, P20, P22 and the review's command and service inventory.
 
-`OdkLinkAuthorizer` with named abilities checked by every action and route; `deletionImpact()` queries; refusals where data would be lost.
+**Ledger** · L87, L88.
 
-*   Closes: U5–U7 (core side), F14 (delete part), P17; U31 (what a notification may contain).
-*   Decisions needed first: D18, D27.
+## C6. Build, deploy and publish
 
-### Step 7a and 7b (UI), then the post-publish items
+Implement the remaining [section 6](2026-11-27-target-design.md#6-central-builds-and-publishing) actions. Apply M1 to draft reuse and version identity. Capture mapping and choice history, validate resolved content, persist before remote mutation, resume each step and compare deterministic hashes. Support private build downloads, local state, owner draft batches and after-commit events.
 
-7a (admin runtime clean-up on the new core: U8–U21, U23, U26, U32–U34, and the screens the review lists as missing) and 7b (team components for choices, draft testing, translations, owner forms) come here, because everything they need exists after C7. See section 8 of the target design; decisions D1, D2, D26, D28–D30.
+**Proof** · Use the reference app through actions on MySQL with three workers. Race two starts, edit during upload, kill a worker after remote creation and again after publication, then retry. Verify one live version, correct access and a restored draft. Repeat an unchanged publish. Change only a file, a generated CSV and a mapping in separate tests. Check the first draft after replacement and the stored workbook against the source columns. Review F7, F8, F10–F12, F18, F21, F22, F26, F27, F30, F38 and P18.
 
-### C8. ODK Central client, provisioning, app users
+**Ledger** · L01, L02, L03, L04, L05, L28, L29, L30, L31, L32, L34, L35, L36, L37, L38, L39, L52, L57, L58, L61, L64, L67, L68, L89, L90, L91.
 
-One `request()` with token recovery, timeouts and one exception type; service split into plain classes; `EnsureOdkProject` out of the model hook with a repair path; app-user actions for both modes of D21.
+## C7. Translation round trip
 
-*   Closes: P20, P22, P27, P28, P29 (what is really dead).
-*   The `request()` wrapper alone can land any time after C0.
+Export the resolved form, inspect, confirm and import under a form operation. Test both blank and filled modes, changed source text, reordered language columns, hidden or foreign choices, rejected replacements and retry cleanup. Notify and link to the form. Review F20.
 
-### C9. Ingestion
+**Ledger** · L41, L42, L43, L44, L45, L46, L47, L48, L49, L72, L76, L77, L92.
 
-Section 7 of the target design: discover, store, attachments, project, host, each with its own state; deletions and review state (D12); builds matched by version, with `ReconcileFormBuilds`; the scheduled poll; grouped notifications; a final poll on archive.
+## C8. Entity lists
 
-*   Closes: P4, P5, P8–P16, P19, P21, P25, P26, P34, P35.
-*   Ledger: L62 (pull part), and the scenario steps in `packages/odk-link-core/tests/Unit/Scenarios/`, each of which loses its `skip` here.
-*   Decisions needed first: D35. Assumed from evidence: D22, D25.
+Implement both delivery modes in [design section 7](2026-11-27-target-design.md#7-reference-data-submissions-and-export). Resolve owner-filtered CSVs and link Central lists on every draft. Use CSV for shared lists. Admins maintain shared lists and teams or hosts maintain their own (A7, D31). Exercise concurrent adoption, interrupted push, deletion, duplicate property prevention and the first and subsequent deploys against Central. Review P3, P23, P33.
 
-### C10. Datasets, lookups and entity lists
+**Ledger** · L80, L93.
 
-Lookup CSVs by owner with shared records; joins by variable id; a way to create lookup records; managed entity lists on Central (ensure, push, adopt, lock); explicit linking of entity-list attachments on every draft.
+## C9. Pulls, records, host processing and archive
 
-*   Closes: P3 (second part), P23, P33.
-*   Ledger: L80.
-*   Decisions needed first: D13 (confirm the core owns the managed sync), D31.
+Implement staged ingestion, scheduled and manual pulls, hard deletion, rejected-state handling, idempotent JSON record creation, revision-aware host callbacks and resumable archive. Close collection before the final pull. Unknown build versions are stored and flagged. Staff corrections on Central flow through the poll. Remove obsolete edit-return scenarios only after testing route absence and corrected submissions in a non-UTC host.
 
-### C11. Export
+**Proof** · Run the applicable ingestion scenarios, including concurrent pulls, delayed photos, worker interruption, callback replay, deletion, rejection, archival and an older form version arriving after a new publish. Run the [two-template example](2026-11-27-target-design.md#two-templates-feeding-one-data-table) and check both records in `main_indicators`. Remap one template and publish. Verify that only submissions from its new version follow the new mapping, including when older submissions arrive late or are edited. Check grouped notifications across imports, deploys and pulls. Review P5, P8–P17, P19, P21, P25, P26, P31, P34, P35.
 
-From each submission's own build, with keys, system fields and a heading row always; memory bounded by chunking.
+**Ledger** · L62, L94, L95, L96, L97, L101.
 
-*   Closes: P32, P26 (export part).
-*   Assumed from evidence: D25.
+## C10. Export
 
-### C12. Submission editing
+Write bounded chunks using historical build definitions. Verify a multi-version sheet after a question rename, repeat removal and replacement of a choice. Assert parent links, system columns, headings on empty sheets, rejection filtering and owner isolation. Measure memory at the scenario scale. Review P26 and P32.
 
-The route chosen in D20 (recommended: Enketo with Web Forms switched off per form, signed authenticated return), the edit seen by the normal poll, and per-user Central accounts either tidied or removed.
+**Ledger** · L98, L99.
 
-*   Closes: P31, P36, P16 (with C9).
-*   Decisions needed first: D20 (route).
+## Step 7. Runtime UI alongside Part C
 
-### Step 7c
+Keep `OdkLinkAdmin` and the host-composed team components. Use real panels in the reference app. Test every action with an allowed actor, a denied actor and another team's user. Include direct requests, escaped HTML, safe errors, query counts, translated labels, polling without broadcasting and documented notification setup. Cover U1–U34 across the three slices.
 
-Module editing, picker, forms table with publish and pull, submissions tables, lookup and entity-list screens.
+- **7a · Admin** after C3–C4. Template upload and replacement from list and view, operations and revisions, module settings, distribution, mappings, lists, deletion impact and read-only owner context. Test a host-authorised user without a Stats4SD role. Verify read-only team customisations for authorised platform admins, denial of direct writes and the effect of an explicit host edit grant. Verify Central checks after C5. **Ledger** · L23, L102.
+- **7b · Team forms** after the relevant C4–C7 capabilities. Module picker, replacements, questions, choices, languages, translation confirmation, testing, QR access, publish and viewer guidance. Race deploys from two browsers here. **Ledger** · L09, L11, L33, L59, L60, L73, L79.
+- **7c · Data and operations** after C8–C10. Admin and team entity lists, records, pull, submissions, archive, export and authorised retries. **Ledger** · L100.
 
-## Order
+## Verification and release readiness
 
-```
-C0  →  C13a  →  C1  →  C2  →  C3  →  C4  →  C5, C6, C7  →  7a  →  7b
-                                                         →  C8  →  C9  →  C10, C11, C12  →  7c
-```
+- **Per implementation PR** run the three project suites in their respective directories, Pint and applicable PHPStan checks. Use MySQL from C1 and test fresh install and rollback from C2. Verify schema and provider changes on a clean checkout. No new baseline entries. Restore scenario tests at the milestone that fixes them.
+- **Fresh host** after the UI is available, use only documented setup to reach a published form with no manual SQL, tinker or manual Central provisioning. Verify private media, role restrictions and cross-owner checks.
+- **End to end** run the reference app with four roles, two teams and three queue workers. Upload, replace from both entry points, add and hide choices, replace a module, insert a team-only module, translate, deploy concurrently and publish twice. Submit through Central, edit there, reject, delete, pull and export. Confirm a closed owner's final submissions remain readable.
+- **Real Central** replay the [round-two runbook](../code-reviews/2026-12-01-package-review-round-2.md#part-4-evidence-runs) with superseded steps explicitly accounted for. Pull 2,000 submissions within default per-job limits, demonstrate a metadata-only repeat poll measured in kilobytes and stress at 5,000. Include recovery after worker loss.
+- **Exit** every active ledger row names a passing test. No temporary transition skips remain. Record C0 evidence separately. Review Groundswell against the finished packages before planning its rebuild and cutover. Package acceptance alone does not migrate a host.
 
-*   C0 does not wait for anything.
-*   C8 to C12 depend on C3 (`form_builds`) and not on C4–C7, so they can run alongside the UI work if there are two people.
-*   `dev` is deployable for Groundswell after C7 plus 7a and 7b for the form-definition half, and after C12 for everything it uses today. Until then the staging line remains the only running line (as accepted on 2026-11-27).
+## Implementation change logs
 
-## Size
-
-Rough, for one developer who knows the code; not a commitment.
-
-| Item | Weeks |
-| --- | --- |
-| C0 | 0.5 |
-| C13a | 1 |
-| C1 | 2–3 |
-| C2 | 2 |
-| C3 | 2 |
-| C4 | 1 |
-| C5 | 1 |
-| C6 | 1.5 |
-| C7 | 1 |
-| 7a, 7b | 3–4 |
-| C8 | 1 |
-| C9 | 2–3 |
-| C10 | 1.5–2 |
-| C11 | 1 |
-| C12 | 1–1.5 |
-| 7c | 2 |
-
-About 24 to 28 weeks in total. The original plan's "one week covers B and the start of C" still holds for C0 and C13a; it does not hold for more.
-
-## If time is short
-
-In order of what protects users most for least work:
-
-1.  C0 on both lines.
-2.  On the staging line only, as hotfixes with ledger rows: run the import chain on a queue with a single worker, and schedule the poll. The two-worker failure was measured on `dev`; check it on the staging line before changing anything there.
-3.  C1–C3: the form-definition half is where real users are today, and where the three critical defects are.
-4.  C9 in its smaller form (delete-then-project in a transaction, per-entry try/catch, a unique lock), accepting that late attachments, deletions and review state wait.
-
-## Housekeeping
-
-*   `UPGRADING.md` entry for each breaking change; a change log per pull request, linked from this plan.
-*   A hotfix made on the staging line while C is in progress adds a ledger row in the same week and is not ported as code (C0 excepted).
-*   `RESTRUCTURING.md`: step "6b" is this plan; its checkboxes follow the items above.
-
-## Verification
-
-*   **Per item**: its ledger rows each name a passing test; core, Filament and reference suites green on MySQL with foreign keys on; fresh-clone PHPStan for schema and provider changes; `migrate:fresh` and `migrate:rollback` both succeed on MySQL.
-*   **C1–C3 together**, in the reference app on MySQL with **three** queue workers: upload the feature-complete workbook; import it twice and compare every id; give a team a private choice, a hidden choice, a text override, an extension and a team-only module; replace with the second version; check nothing of the team's changed and the new module is in the first draft; deploy the same form from two browsers at once; publish; press publish again and see no new version on Central.
-*   **Fresh host**: on an empty database with only the documented setup steps, an admin reaches a published form through the UI with no tinker, no manual SQL and nothing done by hand on Central. Each missing precondition produces a message that names it.
-*   **End of C12**: the scenario against a real ODK Central (the round 2 runbook, kept as a script in the reference app) passes every step, including 2,000 submissions pulled inside default worker limits and a second poll that downloads kilobytes, not megabytes.
-*   **Security**: the checks under C0 are part of the release script.
-*   **End of C**: the ledger has no open rows; by hand in the reference app as four different users: upload, replace from list and view, add a team entry, hide an entry, upload a translation, deploy twice at once, publish, submit, edit, reject, delete, export.
+No implementation PRs yet. Link each change log here when it lands.
