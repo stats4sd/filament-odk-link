@@ -19,6 +19,10 @@ class TestCase extends Orchestra
     {
         parent::setUp();
 
+        // Static state of the owner double: every test starts with teams that receive every template.
+        Team::$receives = null;
+        Team::$askedToReceive = [];
+
         Factory::guessFactoryNamesUsing(
             static fn (string $modelName) => 'Stats4sd\\OdkLink\\Core\\Database\\Factories\\' . class_basename($modelName) . 'Factory'
         );

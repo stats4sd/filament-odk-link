@@ -25,8 +25,8 @@ use Stats4sd\OdkLink\Core\Contracts\SubmissionProcessor;
 use Stats4sd\OdkLink\Core\Events\OperationFailed;
 use Stats4sd\OdkLink\Core\Events\TemplateImportCompleted;
 use Stats4sd\OdkLink\Core\Host\HostConfiguration;
+use Stats4sd\OdkLink\Core\Imports\Template\DatabaseFormModuleSynchroniser;
 use Stats4sd\OdkLink\Core\Imports\Template\FormModuleSynchroniser;
-use Stats4sd\OdkLink\Core\Imports\Template\NullFormModuleSynchroniser;
 use Stats4sd\OdkLink\Core\Listeners\AnnounceTemplateImportFailure;
 use Stats4sd\OdkLink\Core\Listeners\SendOperationFailureNotification;
 use Stats4sd\OdkLink\Core\Listeners\SendTemplateImportCompletedNotification;
@@ -71,8 +71,7 @@ class OdkLinkCoreServiceProvider extends PackageServiceProvider
         $this->app->singleton(AccessGate::class);
         // Until C5 binds the checker of the rebuilt ODK Central client, nothing checks a workbook with Central.
         $this->app->singleton(WorkbookChecker::class, UnavailableWorkbookChecker::class);
-        // C3c replaces this with the synchroniser that gives forms their new modules.
-        $this->app->bind(FormModuleSynchroniser::class, NullFormModuleSynchroniser::class);
+        $this->app->bind(FormModuleSynchroniser::class, DatabaseFormModuleSynchroniser::class);
 
         $this->app->singleton(OdkLinkService::class, fn () => new OdkLinkService(rtrim((string) config('odk-link.odk.url'), '/') . '/v1'));
     }

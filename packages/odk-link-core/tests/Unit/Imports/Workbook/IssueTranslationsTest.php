@@ -6,6 +6,8 @@
  */
 
 use Stats4sd\OdkLink\Core\Exceptions\InvalidWorkbookUpload;
+use Stats4sd\OdkLink\Core\Exceptions\ModuleSettingsRefused;
+use Stats4sd\OdkLink\Core\Exceptions\TemplateNotAvailable;
 use Stats4sd\OdkLink\Core\Imports\Workbook\IssueBag;
 use Stats4sd\OdkLink\Core\Imports\Workbook\IssueCode;
 use Stats4sd\OdkLink\Core\Imports\Workbook\IssueSeverity;
@@ -121,4 +123,23 @@ it('orders a bag by sheet, row and code, whole-file issues first, and separates 
         ->and($bag->hasErrors())->toBeTrue()
         ->and((new IssueBag([IssueCode::LabelMissing->issue()]))->hasErrors())->toBeFalse()
         ->and((new IssueBag)->isEmpty())->toBeTrue();
+});
+
+it('has a sentence for every reason a template or a module setting is refused, and none that names no reason', function () {
+    $reasons = [
+        TemplateNotAvailable::WITHDRAWN => TemplateNotAvailable::because(TemplateNotAvailable::WITHDRAWN),
+        TemplateNotAvailable::NOT_IMPORTED => TemplateNotAvailable::because(TemplateNotAvailable::NOT_IMPORTED),
+        TemplateNotAvailable::NOT_ELIGIBLE => TemplateNotAvailable::because(TemplateNotAvailable::NOT_ELIGIBLE),
+        ModuleSettingsRefused::OWNER_MODULE => ModuleSettingsRefused::because(ModuleSettingsRefused::OWNER_MODULE),
+        ModuleSettingsRefused::REPLACEMENTS_EXIST => ModuleSettingsRefused::because(ModuleSettingsRefused::REPLACEMENTS_EXIST, [4]),
+    ];
+
+    expect(array_keys(trans('odk-link::import.refusals')))->toEqualCanonicalizing(array_keys($reasons));
+
+    foreach ($reasons as $reason => $refusal) {
+        expect($refusal->reason())->toBe($reason)
+            ->and($refusal->getMessage())->not->toContain('odk-link::', ':count', '|');
+    }
+
+    expect($reasons[ModuleSettingsRefused::REPLACEMENTS_EXIST]->getMessage())->toBe('One owner has replaced this module, so it must stay replaceable.');
 });

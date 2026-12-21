@@ -5,6 +5,7 @@
  * and checks outside any write, applies everything in one, and touches nothing but the template.
  */
 
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
@@ -71,7 +72,7 @@ it('completes with one event after its transaction, and starts nothing else', fu
     $form = Form::factory()->ownedBy(Team::factory()->create())->create(['template_id' => $template->id]);
     $build = FormBuild::factory()->deployed()->create(['form_id' => $form->id, 'template_revision_id' => $template->current_revision_id]);
     $form->forceFill(['draft_build_id' => $build->id, 'published_build_id' => $build->id])->save();
-    $formBefore = $form->fresh()->getAttributes();
+    $formBefore = Arr::except($form->fresh()->getAttributes(), ['stale_since', 'stale_reason']);
 
     $operation = queuedImport($template, workbookPath('template-v2.xlsx'));
     Event::fake([TemplateImportCompleted::class, TemplateImportFailed::class]);
@@ -91,7 +92,10 @@ it('completes with one event after its transaction, and starts nothing else', fu
     Http::assertNothingSent();
 
     expect(Operation::query()->where('id', '>', $operation->id)->count())->toBe(0)
-        ->and($form->fresh()->getAttributes())->toBe($formBefore)
+        // The form is marked as possibly out of date, and nothing else about it moves: no build, no pointer.
+        ->and(Arr::except($form->fresh()->getAttributes(), ['stale_since', 'stale_reason']))->toBe($formBefore)
+        ->and($form->fresh()->stale_reason)->toBe('template_import')
+        ->and(FormBuild::query()->count())->toBe(1)
         ->and($build->fresh()->template_revision_id)->not->toBe($template->current_revision_id);
 });
 

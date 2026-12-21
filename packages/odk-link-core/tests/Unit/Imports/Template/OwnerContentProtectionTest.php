@@ -42,19 +42,24 @@ function v1WithoutClosingAndCropList(Template $template, Team $team): string
 it('leaves every owner row as it was through a replacement, and through the loss of what it was built on', function () {
     $template = importedTemplate();
     $team = Team::factory()->create();
-    DeletionScenarios::teamFormOn($template, $team);
-    $before = ownerContent();
+    $form = DeletionScenarios::teamFormOn($template, $team);
+    $before = ownerContentAnImportLeaves();
+    $chosen = selectionsOf($form);
 
     $this->travel(5)->minutes();
     $second = importWorkbook($template, workbookPath('template-v2.xlsx'));
 
+    // The import gives the form the template modules it lacked. What the team had chosen stays, in its order.
     expect($second->status)->toBe(OperationStatus::Succeeded)
-        ->and(ownerContent())->toBe($before);
+        ->and(ownerContentAnImportLeaves())->toBe($before)
+        ->and($chosen)->toHaveCount(2)
+        ->and(selectionsWithout(selectionsOf($form), 'household', 'assets', 'crops', 'livelihoods'))->toBe($chosen);
 
     $third = importWorkbook($template, v1WithoutClosingAndCropList($template, $team));
 
     expect($third->status)->toBe(OperationStatus::Succeeded, json_encode($third->context['issues']))
-        ->and(ownerContent())->toBe($before)
+        ->and(ownerContentAnImportLeaves())->toBe($before)
+        ->and(selectionsWithout(selectionsOf($form), 'household', 'assets', 'crops', 'livelihoods'))->toBe($chosen)
         ->and(array_sum(array_map(count(...), $before)))->toBeGreaterThan(12);
 });
 

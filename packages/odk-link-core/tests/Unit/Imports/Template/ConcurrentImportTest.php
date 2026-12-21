@@ -5,7 +5,9 @@
  * The rest of the suite proves the rules with sequential calls inside one transaction. This file proves what
  * only two connections can: that a second request is refused whatever the interleaving and leaves nothing
  * behind, that nobody sees a half-applied import, and that an import holds the template against every
- * other writer until it commits.
+ * other writer until it commits. The last two tests are the contract of `TemplateLock::shared()`: an action
+ * that writes owner content under a template takes it first, so it and an import exclude each other while two
+ * owners do not.
  *
  * It runs outside the suite's wrapping transaction and deletes every row it commits. No threads, no child
  * processes and no sleeps: the second connection acts from inside a hook of the first, and the only wait is
@@ -18,98 +20,28 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Spatie\MediaLibrary\MediaCollections\Events\MediaHasBeenAddedEvent;
+use Stats4sd\OdkLink\Core\Actions\CreateForm;
 use Stats4sd\OdkLink\Core\Actions\ImportTemplate;
+use Stats4sd\OdkLink\Core\Actions\SyncFormWithTemplate;
 use Stats4sd\OdkLink\Core\Authorization\Actor;
 use Stats4sd\OdkLink\Core\Exceptions\OperationAlreadyRunning;
-use Stats4sd\OdkLink\Core\Imports\Template\ExistingTemplateContent;
-use Stats4sd\OdkLink\Core\Imports\Template\TemplateContentWriter;
-use Stats4sd\OdkLink\Core\Imports\Template\TemplateImportReport;
-use Stats4sd\OdkLink\Core\Imports\Template\WrittenContent;
-use Stats4sd\OdkLink\Core\Imports\Workbook\ParsedWorkbook;
+use Stats4sd\OdkLink\Core\Models\Form;
 use Stats4sd\OdkLink\Core\Models\Operation;
 use Stats4sd\OdkLink\Core\Models\Template;
 use Stats4sd\OdkLink\Core\Operations\OperationStatus;
 use Stats4sd\OdkLink\Core\Support\TemplateLock;
+use Stats4sd\OdkLink\Core\Tests\Models\Team;
 use Stats4sd\OdkLink\Core\Tests\Support\WithoutWrappingTransaction;
 use Stats4sd\OdkLink\Core\Tests\Support\WorkbookEditor;
 
 uses(WithoutWrappingTransaction::class);
 
-const IMPORT_SECOND_CONNECTION = 'mysql_second_import';
-
 beforeEach(function () {
-    $this->firstConnection = config('database.default');
-
-    config()->set('database.connections.' . IMPORT_SECOND_CONNECTION, config("database.connections.{$this->firstConnection}"));
-    DB::connection(IMPORT_SECOND_CONNECTION)->statement('set session innodb_lock_wait_timeout = 1');
-
+    openSecondConnection();
     prepareImports();
 });
 
-afterEach(function () {
-    DB::setDefaultConnection($this->firstConnection);
-
-    while (DB::transactionLevel() > 0) {
-        DB::rollBack();
-    }
-
-    DB::purge(IMPORT_SECOND_CONNECTION);
-
-    // Nothing else commits to this database, so everything in these tables was committed by this file.
-    $tables = [...odkTables(), 'media'];
-    DB::statement('set foreign_key_checks = 0');
-
-    try {
-        foreach ($tables as $table) {
-            DB::table($table)->delete();
-        }
-    } finally {
-        DB::statement('set foreign_key_checks = 1');
-    }
-
-    foreach ($tables as $table) {
-        expect(DB::table($table)->count())->toBe(0, "{$table} still holds rows");
-    }
-});
-
-/**
- * Runs the closure as a second request would: on the other connection, with its one-second lock wait. A model
- * remembers the connection it was loaded on, so the closure is handed the template as that request would
- * have loaded it.
- *
- * @param  Closure(Template): mixed  $work
- */
-function onSecondConnection(Template $template, Closure $work): mixed
-{
-    DB::setDefaultConnection(IMPORT_SECOND_CONNECTION);
-
-    try {
-        return $work(Template::query()->findOrFail($template->getKey()));
-    } finally {
-        DB::setDefaultConnection(test()->firstConnection);
-    }
-}
-
-/** Binds a content writer that calls the closure once, after it has written and before the import commits. */
-function pauseAfterWriting(Closure $whilePaused): void
-{
-    app()->instance(TemplateContentWriter::class, new class($whilePaused) extends TemplateContentWriter
-    {
-        public function __construct(private ?Closure $whilePaused) {}
-
-        public function write(Template $template, ParsedWorkbook $workbook, ExistingTemplateContent $existing, TemplateImportReport $report): WrittenContent
-        {
-            $written = parent::write($template, $workbook, $existing, $report);
-
-            if ($this->whilePaused !== null) {
-                [$whilePaused, $this->whilePaused] = [$this->whilePaused, null];
-                $whilePaused();
-            }
-
-            return $written;
-        }
-    });
-}
+afterEach(fn () => deleteCommittedRows());
 
 function uploadsStored(): array
 {
@@ -242,4 +174,90 @@ it('cannot be taken over while its write is open, even after its run has expired
 
     expect($second->status)->toBe(OperationStatus::Succeeded)
         ->and(DB::table('odk_survey_rows')->where('name', 'n_under5')->exists())->toBeFalse();
+});
+
+it('makes every writer of owner content under the template wait for the import, and gives them the new modules after it', function () {
+    $template = importedTemplate();
+    $team = Team::factory()->create();
+    $otherTeam = Team::factory()->create();
+    $form = app(CreateForm::class)->handle(Actor::system('package test'), $template, $team);
+    $seen = [];
+
+    // Each of these takes the template's shared lock first. The import holds it exclusively until it commits,
+    // so each waits its one second and gives up, having written nothing.
+    $attempt = function (Closure $write): int | string {
+        try {
+            $write();
+
+            return 'written';
+        } catch (QueryException $exception) {
+            return $exception->errorInfo[1];
+        }
+    };
+
+    pauseAfterWriting(function () use ($template, $form, $otherTeam, $attempt, &$seen) {
+        onSecondConnection($template, function (Template $template) use ($form, $otherTeam, $attempt, &$seen) {
+            $seen['create form'] = $attempt(fn () => app(CreateForm::class)->handle(Actor::system('package test'), $template, Team::query()->findOrFail($otherTeam->id)));
+            $seen['sync form'] = $attempt(fn () => app(SyncFormWithTemplate::class)->handle(Actor::system('package test'), Form::query()->findOrFail($form->id)));
+            $seen['forms'] = DB::table('odk_forms')->count();
+            $seen['selections'] = DB::table('odk_form_modules')->count();
+        });
+    });
+
+    $operation = importWorkbook($template, workbookPath('template-v2.xlsx'));
+
+    expect($operation->status)->toBe(OperationStatus::Succeeded)
+        ->and($seen)->toBe(['create form' => 1205, 'sync form' => 1205, 'forms' => 1, 'selections' => 4])
+        ->and(selectionsOf($form))->toBe(['household', 'assets', 'crops', 'livelihoods', 'closing']);
+
+    // The import has committed: the same request now goes through, and is seeded from the new revision.
+    $late = onSecondConnection($template, fn (Template $template) => app(CreateForm::class)->handle(Actor::system('package test'), $template, Team::query()->findOrFail($otherTeam->id)));
+
+    expect(selectionsOf($late))->toBe(['household', 'assets', 'crops', 'livelihoods', 'closing'])
+        ->and(DB::table('odk_forms')->count())->toBe(2);
+});
+
+it('lets two owners\' forms be made at the same time, and makes an import wait for them', function () {
+    $template = importedTemplate();
+    $team = Team::factory()->create();
+    $otherTeam = Team::factory()->create();
+    $seen = [];
+
+    // A stand-in for the lock that, once it holds the shared lock for the first request, lets a second request
+    // and an import try theirs.
+    app()->instance(TemplateLock::class, new class($seen, $otherTeam) extends TemplateLock
+    {
+        private bool $raced = false;
+
+        public function __construct(private array &$seen, private Team $otherTeam) {}
+
+        public function shared(Template $template): void
+        {
+            parent::shared($template);
+
+            if ($this->raced) {
+                return;
+            }
+
+            $this->raced = true;
+
+            onSecondConnection($template, function (Template $template) {
+                $this->seen['other owner'] = app(CreateForm::class)->handle(Actor::system('package test'), $template, Team::query()->findOrFail($this->otherTeam->id))->owner_id;
+
+                try {
+                    app(ImportTemplate::class)->handle(Actor::system('package test'), $template, workbookUpload(workbookPath('template-v2.xlsx')));
+                    $this->seen['import'] = 'started';
+                } catch (OperationAlreadyRunning $refusal) {
+                    $this->seen['import'] = 'refused';
+                }
+            });
+        }
+    });
+
+    $form = app(CreateForm::class)->handle(Actor::system('package test'), $template, $team);
+
+    expect($seen)->toBe(['other owner' => $otherTeam->id, 'import' => 'refused'])
+        ->and($form->owner_id)->toBe($team->id)
+        ->and(DB::table('odk_forms')->count())->toBe(2)
+        ->and(uploadsStored())->toBe(['revisions' => 1, 'media' => 1, 'files' => 1]);
 });
