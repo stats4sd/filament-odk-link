@@ -74,6 +74,13 @@ PHPStan passes in both packages with empty baselines. Pint passes in all three. 
 - `notified_at` is not set when there are no recipients.
 - The delete actions return the `DeletionImpact`. `GuardsOwnerDeletion` also refuses a soft delete.
 
+## Clean-up after review of C2
+
+Two approved removals, each its own commit on this branch.
+
+- **Retired tests deleted.** 33 test definitions (49 cases with their datasets) in 17 files tested implementation details or defects of code removed in C2a. No file was left empty, so none was deleted. Skipped counts fall to 99 (core), 1 (Filament) and 8 (reference); passing counts are unchanged.
+- **Unused dependencies removed.** Core: `kirschbaum-development/eloquent-power-joins`, `shiftonelabs/laravel-cascade-deletes`, `staudenmeir/belongs-to-through`, `staudenmeir/eloquent-has-many-deep`. Filament: `filament/spatie-laravel-media-library-plugin`, `simplesoftwareio/simple-qrcode`. All four lock files are refreshed for these packages only.
+
 ## Left for later milestones
 
 - An archive job (C9) needs a way past the inactive-owner check, since its owner is going inactive on purpose.
