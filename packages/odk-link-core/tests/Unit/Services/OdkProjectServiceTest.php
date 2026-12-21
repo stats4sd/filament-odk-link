@@ -5,6 +5,7 @@ use Illuminate\Support\Facades\Http;
 use Stats4sd\OdkLink\Core\Models\OdkLink\OdkProject;
 use Stats4sd\OdkLink\Core\Services\OdkLinkService;
 use Stats4sd\OdkLink\Core\Tests\Models\Team;
+use Stats4sd\OdkLink\Core\Tests\Support\FakeOdkCentral;
 
 // Each test owns its own Http::fake() to prevent stub-merging issues.
 // Only the cache is cleared globally so no test leaks a token.
@@ -98,7 +99,10 @@ it('createProject limits the name to 57 characters when squish alone is insuffic
 
 // ─── createProjectAppUser ─────────────────────────────────────────────────────
 
-it('createProjectAppUser POSTs to app-users then to the manager assignment', function () {
+// Target design, section 6: an app user gets the `app-user` role on named published forms only,
+// never a role on the project. Review P1: today it is made a project manager, and its token is in
+// the QR code.
+it('createProjectAppUser creates the app user without giving it a role on the project', function () {
     $team = Team::factory()->create();
     $odkProject = OdkProject::create([
         'id' => 99,
@@ -106,23 +110,13 @@ it('createProjectAppUser POSTs to app-users then to the manager assignment', fun
         'owner_type' => get_class($team),
         'owner_id' => $team->id,
     ]);
+    $central = (new FakeOdkCentral(projectId: 99))->fake();
 
-    Http::fake([
-        'https://odk.test/v1/sessions' => Http::response(['token' => 'fake'], 200),
-        'https://odk.test/v1/projects/99/app-users' => Http::response([
-            'id' => 42,
-            'displayName' => 'All Test Project 1',
-            'token' => 'app-user-token',
-        ], 200),
-        'https://odk.test/v1/projects/99/assignments/manager/42' => Http::response([], 200),
-    ]);
+    $appUser = app(OdkLinkService::class)->createProjectAppUser($odkProject);
 
-    $result = app(OdkLinkService::class)->createProjectAppUser($odkProject);
-
-    expect($result['id'])->toBe(42);
-    Http::assertSent(fn ($req) => str_contains($req->url(), '/projects/99/app-users'));
-    Http::assertSent(fn ($req) => str_contains($req->url(), '/projects/99/assignments/manager/42'));
-});
+    expect($central->requests('POST', '/projects/99/app-users'))->toHaveCount(1)
+        ->and($central->projectRolesOf(99, $appUser['id']))->toBe([]);
+})->skip(fn () => knownDefect('P1'), 'P1 / L91 – restore in C5: the app user is assigned the project manager role (form-level access is proved in C6).');
 
 // ─── updateProject ────────────────────────────────────────────────────────────
 

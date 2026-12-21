@@ -1,0 +1,24 @@
+{
+  "source": "documented in the ODK Central API reference, not recorded; datasetExists reflects the link behaviour that is recorded on ODK Central v2026.3.1 (review round 2, 2026-12-01)",
+  "request": "GET /v1/projects/7/forms/synthetic_household_survey/draft/attachments",
+  "body": [
+    {
+      "name": "farms.csv",
+      "type": "file",
+      "exists": true,
+      "blobExists": false,
+      "datasetExists": true,
+      "hash": null,
+      "updatedAt": null
+    },
+    {
+      "name": "logo.png",
+      "type": "image",
+      "exists": false,
+      "blobExists": false,
+      "datasetExists": false,
+      "hash": null,
+      "updatedAt": null
+    }
+  ]
+}

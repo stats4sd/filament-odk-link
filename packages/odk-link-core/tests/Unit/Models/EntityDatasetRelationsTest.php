@@ -52,16 +52,49 @@ function addEntityValue(Entity $entity, string $variableName, string $value): vo
     ]);
 }
 
-it('Entity::datasetVariables joins entity_values.dataset_variable_name to dataset_variables.name', function () {
+/** A second dataset, of another team, that happens to use the variable name `cows` too. */
+function addAnotherTeamsDatasetWithCows(): Entity
+{
+    $otherTeam = Team::factory()->create();
+
+    $otherDatasetId = DB::table('datasets')->insertGetId([
+        'name' => 'livestock',
+        'owner_id' => $otherTeam->id,
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+
+    DB::table('dataset_variables')->insert([
+        'dataset_id' => $otherDatasetId,
+        'name' => 'cows',
+        'label' => 'Cows',
+        'type' => 'integer',
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+
+    $otherEntityId = DB::table('entities')->insertGetId([
+        'dataset_id' => $otherDatasetId,
+        'owner_id' => $otherTeam->id,
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+
+    return Entity::find($otherEntityId);
+}
+
+it('Entity::datasetVariables returns the variables of the entity\'s own dataset with their values', function () {
     addEntityValue($this->entity, 'cows', '4');
     addEntityValue($this->entity, 'goats', '7');
+    addEntityValue(addAnotherTeamsDatasetWithCows(), 'cows', '40');
 
     $variables = $this->entity->datasetVariables;
 
     expect($variables->pluck('name')->sort()->values()->all())->toBe(['cows', 'goats'])
+        ->and($variables->pluck('dataset_id')->unique()->all())->toBe([$this->entity->dataset_id])
         ->and($variables->firstWhere('name', 'cows')->pivot->value)->toBe('4')
         ->and($variables->firstWhere('name', 'goats')->pivot->value)->toBe('7');
-});
+})->skip(fn () => knownDefect('P3'), 'P3 / L93 – restore in C8: variables are joined on name only, so another dataset\'s variable of the same name is returned too.');
 
 it('Entity::datasetVariables excludes variables the entity has no value for', function () {
     addEntityValue($this->entity, 'cows', '4');
@@ -69,7 +102,7 @@ it('Entity::datasetVariables excludes variables the entity has no value for', fu
     expect($this->entity->datasetVariables->pluck('name')->all())->toBe(['cows']);
 });
 
-it('DatasetVariable::values returns the entity values keyed by the variable name', function () {
+it('DatasetVariable::values returns the values of entities in the variable\'s own dataset only', function () {
     $secondEntityId = DB::table('entities')->insertGetId([
         'dataset_id' => $this->entity->dataset_id,
         'owner_id' => $this->team->id,
@@ -80,11 +113,12 @@ it('DatasetVariable::values returns the entity values keyed by the variable name
     addEntityValue($this->entity, 'cows', '4');
     addEntityValue(Entity::find($secondEntityId), 'cows', '9');
     addEntityValue($this->entity, 'goats', '7');
+    addEntityValue(addAnotherTeamsDatasetWithCows(), 'cows', '40');
 
-    $cows = DatasetVariable::firstWhere('name', 'cows');
+    $cows = DatasetVariable::query()->where('dataset_id', $this->entity->dataset_id)->where('name', 'cows')->sole();
 
     expect($cows->values->pluck('value')->sort()->values()->all())->toBe(['4', '9']);
-});
+})->skip(fn () => knownDefect('P3'), 'P3 / L93 – restore in C8: values are joined on variable name only, across datasets and owners.');
 
 it('addValues suffixes repeated variable names sequentially from the base name', function () {
     $this->entity->addValues(collect([

@@ -1,0 +1,25 @@
+{
+  "source": "recorded on ODK Central v2026.3.1 (review round 2, 2026-12-01); no paging, no attachment counts, no form version, updatedAt null until an edit or review",
+  "request": "GET /v1/projects/7/forms/synthetic_household_survey/submissions",
+  "body": [
+    {
+      "instanceId": "uuid:hh-1",
+      "submitterId": 5,
+      "deviceId": "collect:synthetic-device",
+      "createdAt": "2026-06-01T10:01:00.000Z",
+      "updatedAt": null,
+      "reviewState": null,
+      "userAgent": "synthetic-collect/1.0",
+      "deletedAt": null,
+      "currentVersion": {
+        "submitterId": 5,
+        "createdAt": "2026-06-01T10:01:00.000Z",
+        "instanceName": null,
+        "instanceId": "uuid:hh-1",
+        "current": true,
+        "deviceId": "collect:synthetic-device",
+        "userAgent": "synthetic-collect/1.0"
+      }
+    }
+  ]
+}

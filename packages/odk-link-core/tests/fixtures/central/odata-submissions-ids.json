@@ -1,0 +1,28 @@
+{
+  "source": "recorded on ODK Central v2026.3.1 (review round 2, 2026-12-01); the $skiptoken inside the next link is opaque and its format is not recorded",
+  "request": "GET /v1/projects/7/forms/synthetic_household_survey.svc/Submissions?$select=__id,__system&$top=1&$count=true",
+  "body": {
+    "@odata.context": "https://central.test/v1/projects/7/forms/synthetic_household_survey.svc/$metadata#Submissions",
+    "@odata.count": 2,
+    "@odata.nextLink": "https://central.test/v1/projects/7/forms/synthetic_household_survey.svc/Submissions?%24select=__id%2C__system&%24top=1&%24count=true&%24skiptoken=opaque",
+    "value": [
+      {
+        "__id": "uuid:hh-2",
+        "__system": {
+          "submissionDate": "2026-06-01T10:01:00.000Z",
+          "updatedAt": null,
+          "submitterId": "5",
+          "submitterName": "Field Worker",
+          "attachmentsPresent": 0,
+          "attachmentsExpected": 1,
+          "status": null,
+          "reviewState": null,
+          "deviceId": "collect:synthetic-device",
+          "edits": 0,
+          "formVersion": "2026010101",
+          "deletedAt": null
+        }
+      }
+    ]
+  }
+}
