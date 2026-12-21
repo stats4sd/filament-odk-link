@@ -1,12 +1,22 @@
 # Part C, milestone C3: implementation design
 
-**Status**: Not Started
+**Status**: In Progress
+
+C3a (workbook reading, parsing and validation) is being built. C3b (import) and C3c (distribution) remain.
 
 Implementation design for [C3 of the Part C plan](2026-12-01-part-c-redesign.md#c3-import-revisions-and-distribution). It turns [section 4 of the target design](2026-11-27-target-design.md#4-template-import-and-distribution) into classes, signatures, write order and tests, on the schema and services built by [C2](2026-12-21-part-c-c2-implementation.md). Acceptance is in the [requirements ledger](2026-11-27-hotfix-requirements-ledger.md) (L12–L20, L22, L26, L27, L55, L56, L63, L65, L85). The findings it closes are in the [round-two review](../code-reviews/2026-12-01-package-review-round-2.md) (F1–F4, F6, F11, F14–F17, F21, F26, F28, F32, F34, F37, U1–U4, U27–U30).
 
 Out of scope: owner adaptation and form resolution (C4), the real Central client (C5), build and deploy (C6), any Filament UI (step 7a). Each seam they use is named where it appears and collected in [section 13](#13-open-questions-and-risks).
 
 **No migration is needed.** Every rule of section 4 fits the built schema. The places where the schema leaves a rule to convention instead of a column are listed in [section 13](#schema-fit).
+
+**Decisions on 2026-12-21.** These override the text below wherever they differ.
+
+- **Renames (question 1)**: report only. The import reports `possible_rename`, retires the old item with its owner content, and the limitation is documented. No resolving action.
+- **Central check until C5 (question 4)**: always skip. There is no `import.central_check` config key, no `ODK_LINK_CENTRAL_CHECK` variable and no `HostConfiguration` check for it. The `WorkbookChecker` contract and its unavailable default stay; when the checker is unavailable the import proceeds and records the warning that the workbook was not checked by Central. C5 binds the real checker, and from then an unavailable Central is a failure.
+- **Success notification (question 6)**: one non-persistent notification to the requester, or to the administrators when there is none.
+- **Folders (question 14)**: `src/Jobs` and `src/Central` are approved.
+- **Legacy tests**: deleting `SheetWiringTest`, `XlsImportTest` and the `validateTypeOrOther` test with the four legacy classes is approved, once each case has a named replacement.
 
 Conventions used below:
 
