@@ -12,6 +12,7 @@ use Stats4sd\OdkLink\Core\Tests\TestCase;
 require_once __DIR__ . '/Support/GuardedActionExpectations.php';
 require_once __DIR__ . '/Support/OperationHelpers.php';
 require_once __DIR__ . '/Support/WorkbookHelpers.php';
+require_once __DIR__ . '/Support/ImportHelpers.php';
 
 uses(TestCase::class)->in('Unit', 'Smoke', 'Schema', 'Architecture', 'ArchTest.php', 'ExampleTest.php');
 uses(HeadlessTestCase::class)->in('Headless');

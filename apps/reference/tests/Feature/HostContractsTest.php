@@ -6,18 +6,21 @@ use App\Models\Team;
 use App\Models\User;
 use App\OdkLink\ReferenceAdministrators;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Storage;
 use Spatie\Permission\Models\Role;
+use Stats4sd\OdkLink\Core\Actions\CreateTemplate;
+use Stats4sd\OdkLink\Core\Actions\ImportTemplate;
+use Stats4sd\OdkLink\Core\Authorization\Actor;
 use Stats4sd\OdkLink\Core\Contracts\AdministratorResolver;
 use Stats4sd\OdkLink\Core\Contracts\OperationNotifier;
 use Stats4sd\OdkLink\Core\Contracts\SubmissionProcessor;
-use Stats4sd\OdkLink\Core\Events\XlsformModuleVersionWasImported;
-use Stats4sd\OdkLink\Core\Jobs\FinishXlsformTemplateImport;
+use Stats4sd\OdkLink\Core\Imports\Workbook\WorkbookUpload;
 use Stats4sd\OdkLink\Core\Jobs\OdkSubmissions\ProcessOdkSubmission;
+use Stats4sd\OdkLink\Core\Models\Language;
 use Stats4sd\OdkLink\Core\Models\OdkLink\Submission;
-use Stats4sd\OdkLink\Core\Models\OdkLink\XlsformModuleVersion;
 use Stats4sd\OdkLink\Core\Models\OdkLink\XlsformVersion;
+use Stats4sd\OdkLink\Core\Models\SurveyRow;
+use Stats4sd\OdkLink\Core\Operations\OperationStatus;
 use Stats4sd\OdkLink\Core\Services\OdkLinkService;
 use Stats4sd\OdkLink\Core\Support\ConfiguredModels;
 use Stats4sd\OdkLink\Core\Support\OperationNotification;
@@ -51,24 +54,29 @@ it('selects no recipients before the host administrator role exists', function (
     expect(app(AdministratorResolver::class)->administrators())->toBeEmpty();
 });
 
-it('finishes an imported module and routes its notification through the hosts administrator policy', function () {
+it('imports a workbook and routes its notification through the hosts administrator policy', function () {
+    Storage::fake(config('odk-link.storage.disk'));
+    Language::query()->create(['tag' => 'en', 'name' => 'English']);
+    Language::query()->create(['tag' => 'fr', 'name' => 'French']);
     $admin = User::factory()->create();
     $admin->assignRole(Role::findOrCreate('Super Admin', 'web'));
     User::factory()->create();
     $notifier = Mockery::mock(OperationNotifier::class);
-    $notifier->shouldReceive('send')->once()->withArgs(fn (OperationNotification $notification, Collection $recipients) => $notification->id === 'xlsform_module_version_imported' && ! $notification->database && $notification->broadcast && $recipients->pluck('id')->all() === [$admin->id]);
+    $notifier->shouldReceive('send')->once()->withArgs(fn (OperationNotification $notification, Collection $recipients) => $notification->id === 'template_import_completed' && ! $notification->database && $notification->broadcast && $recipients->pluck('id')->all() === [$admin->id]);
     app()->instance(OperationNotifier::class, $notifier);
-    Event::fake([XlsformModuleVersionWasImported::class]);
-    $templateId = DB::table('xlsform_templates')->insertGetId(['title' => 'Imported fixture']);
-    $moduleId = DB::table('xlsform_modules')->insertGetId(['xlsform_template_id' => $templateId, 'name' => 'module', 'label' => 'Module']);
-    $versionId = DB::table('xlsform_module_versions')->insertGetId(['xlsform_module_id' => $moduleId, 'name' => 'Questions', 'processing' => true]);
-    $version = XlsformModuleVersion::findOrFail($versionId);
 
-    (new FinishXlsformTemplateImport($version))->handle();
+    $template = app(CreateTemplate::class)->handle(Actor::system('reference test'), 'Imported fixture');
+    $operation = app(ImportTemplate::class)->handle(
+        Actor::system('reference test'),
+        $template,
+        new WorkbookUpload(base_path('vendor/stats4sd/odk-link-core/tests/fixtures/multilang-form.xlsx'), 'multilang-form.xlsx'),
+    );
 
-    expect((bool) $version->fresh()->processing)->toBeFalse();
-    Event::assertDispatched(XlsformModuleVersionWasImported::class);
-})->skip(restoreIn('C3', 'L62', 'FinishXlsformTemplateImport was removed; import notifications go through the host administrator policy'));
+    expect($operation->refresh()->status)->toBe(OperationStatus::Succeeded)
+        ->and($template->refresh()->current_revision_id)->toBe($operation->context['revision_id'])
+        ->and($template->modules()->count())->toBe(1)
+        ->and(SurveyRow::query()->count())->toBe(2);
+});
 
 it('resolves a container injected processor after the core has processed the submission', function () {
     $recorder = new ReferenceSubmissionRecorder;

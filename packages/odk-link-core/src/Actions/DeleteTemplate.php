@@ -15,8 +15,8 @@ use Stats4sd\OdkLink\Core\Models\Template;
 
 /**
  * Deletes a template and everything that exists only as part of it: revisions, attachments, modules,
- * variants, survey rows, lists, choices, their text, its mappings, its finished operations and the stored
- * files. Refused while a form exists, while any owner has content under it and while an operation is active.
+ * variants, survey rows, lists, choices, their text, its mappings, the data tables and variables nothing else
+ * uses, its finished operations and the stored files. Refused while a form exists, while any owner has content under it and while an operation is active.
  *
  * Local only. C6 inserts the ODK Central step after the local checks and before the local delete.
  */
@@ -47,6 +47,8 @@ class DeleteTemplate
             }
 
             $content = TemplateContent::of($template);
+            // Read before the mappings go: they are what makes a table this template's own.
+            $dataTableIds = $content->exclusiveDataTables()->pluck('id')->all();
 
             // The current revision is referenced by the template itself, which MySQL would refuse to break.
             $database->table('odk_templates')->where('id', $template->getKey())->update(['current_revision_id' => null]);
@@ -62,6 +64,8 @@ class DeleteTemplate
             $content->choices()->delete();
             $content->choiceLists()->delete();
             $content->dataMappings()->delete();
+            $database->table('odk_variables')->whereIn('data_table_id', $dataTableIds)->delete();
+            $database->table('odk_data_tables')->whereIn('id', $dataTableIds)->delete();
             $content->revisions()->delete();
             $content->operations()->delete();
 

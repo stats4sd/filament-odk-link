@@ -13,6 +13,8 @@ use Spatie\LaravelPackageTools\Package;
 use Spatie\LaravelPackageTools\PackageServiceProvider;
 use Stats4sd\OdkLink\Core\Authorization\AccessGate;
 use Stats4sd\OdkLink\Core\Authorization\DenyAllAuthorizer;
+use Stats4sd\OdkLink\Core\Central\UnavailableWorkbookChecker;
+use Stats4sd\OdkLink\Core\Central\WorkbookChecker;
 use Stats4sd\OdkLink\Core\Commands\CheckCommand;
 use Stats4sd\OdkLink\Core\Commands\CloseExpiredOperationsCommand;
 use Stats4sd\OdkLink\Core\Commands\InstallLanguagesCommand;
@@ -21,8 +23,13 @@ use Stats4sd\OdkLink\Core\Contracts\OdkLinkAuthorizer;
 use Stats4sd\OdkLink\Core\Contracts\OperationNotifier;
 use Stats4sd\OdkLink\Core\Contracts\SubmissionProcessor;
 use Stats4sd\OdkLink\Core\Events\OperationFailed;
+use Stats4sd\OdkLink\Core\Events\TemplateImportCompleted;
 use Stats4sd\OdkLink\Core\Host\HostConfiguration;
+use Stats4sd\OdkLink\Core\Imports\Template\FormModuleSynchroniser;
+use Stats4sd\OdkLink\Core\Imports\Template\NullFormModuleSynchroniser;
+use Stats4sd\OdkLink\Core\Listeners\AnnounceTemplateImportFailure;
 use Stats4sd\OdkLink\Core\Listeners\SendOperationFailureNotification;
+use Stats4sd\OdkLink\Core\Listeners\SendTemplateImportCompletedNotification;
 use Stats4sd\OdkLink\Core\Services\OdkLinkService;
 use Stats4sd\OdkLink\Core\Support\ConfiguredContracts;
 use Stats4sd\OdkLink\Core\Support\MorphAliases;
@@ -62,6 +69,10 @@ class OdkLinkCoreServiceProvider extends PackageServiceProvider
         }
 
         $this->app->singleton(AccessGate::class);
+        // Until C5 binds the checker of the rebuilt ODK Central client, nothing checks a workbook with Central.
+        $this->app->singleton(WorkbookChecker::class, UnavailableWorkbookChecker::class);
+        // C3c replaces this with the synchroniser that gives forms their new modules.
+        $this->app->bind(FormModuleSynchroniser::class, NullFormModuleSynchroniser::class);
 
         $this->app->singleton(OdkLinkService::class, fn () => new OdkLinkService(rtrim((string) config('odk-link.odk.url'), '/') . '/v1'));
     }
@@ -84,6 +95,8 @@ class OdkLinkCoreServiceProvider extends PackageServiceProvider
         }
 
         Event::listen(OperationFailed::class, SendOperationFailureNotification::class);
+        Event::listen(OperationFailed::class, AnnounceTemplateImportFailure::class);
+        Event::listen(TemplateImportCompleted::class, SendTemplateImportCompletedNotification::class);
 
         $this->registerRoutes();
         $this->scheduleExpirySweeper();

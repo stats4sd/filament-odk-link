@@ -2,12 +2,16 @@
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Auth\User as Authenticatable;
+use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Collection;
-use Spatie\MediaLibrary\MediaCollections\Models\Media;
+use Stats4sd\OdkLink\Core\Actions\ImportTemplate;
+use Stats4sd\OdkLink\Core\Authorization\Ability;
+use Stats4sd\OdkLink\Core\Authorization\Access;
+use Stats4sd\OdkLink\Core\Authorization\Actor;
 use Stats4sd\OdkLink\Core\Contracts\AdministratorResolver;
 use Stats4sd\OdkLink\Core\Contracts\FormOwner;
+use Stats4sd\OdkLink\Core\Contracts\PlatformUser;
 use Stats4sd\OdkLink\Core\Contracts\SubmissionProcessor;
-use Stats4sd\OdkLink\Core\Events\MediaHasBeenAddedEvent;
 use Stats4sd\OdkLink\Core\Exceptions\HostNotConfigured;
 use Stats4sd\OdkLink\Core\Host\HostConfiguration;
 use Stats4sd\OdkLink\Core\Models\Template;
@@ -15,6 +19,7 @@ use Stats4sd\OdkLink\Core\Support\ConfiguredModels;
 use Stats4sd\OdkLink\Core\Support\NotificationRecipients;
 use Stats4sd\OdkLink\Core\Tests\Models\Team;
 use Stats4sd\OdkLink\Core\Tests\Models\User;
+use Stats4sd\OdkLink\Core\Tests\Support\GrantTable;
 
 class OtherFormOwner extends Model implements FormOwner
 {
@@ -34,7 +39,10 @@ class OtherFormOwner extends Model implements FormOwner
     }
 }
 
-class IncompatibleImporter extends Authenticatable {}
+class IncompatibleImporter extends Authenticatable implements PlatformUser
+{
+    use Notifiable;
+}
 
 class SameTeamTable extends Model
 {
@@ -120,20 +128,25 @@ it('validates and deduplicates recipients while preserving actor precedence', fu
     expect(fn () => $recipients->validate(collect([new Team])))->toThrow(InvalidArgumentException::class, 'models.user_model');
 });
 
-it('records the configured platform user as the media importer', function () {
-    $importer = new User;
+// F14: the import action records who uploaded, and that user must be of the configured class. The same two
+// cases, with the stored-nothing half, are in Unit/Actions/ImportTemplateTest.php.
+it('records the configured platform user as the importer', function () {
+    prepareImports();
+    $importer = User::create(['name' => 'Importer']);
+    GrantTable::install()->grant($importer, Ability::TemplatesManage, Access::Change);
+    $template = Template::factory()->create();
 
-    $explicit = new MediaHasBeenAddedEvent(new Media, $importer);
+    $operation = importWorkbook($template, workbookPath('template-v1.xlsx'), $importer);
 
-    $this->actingAs($importer);
-    $fromAuth = new MediaHasBeenAddedEvent(new Media);
+    expect($operation->requested_by)->toBe($importer->id)
+        ->and($template->refresh()->currentRevision->created_by)->toBe($importer->id);
+});
 
-    expect($explicit->importedBy)->toBe($importer)
-        ->and($fromAuth->importedBy)->toBe($importer);
-})->skip(restoreIn('C3', 'F14', 'MediaHasBeenAddedEvent was removed; the C3 import action records the importer, who must be the configured platform user'));
+it('rejects an importer that is not the configured platform user', function () {
+    prepareImports();
+    $template = Template::factory()->create();
 
-it('rejects a logged-in importer that is not the configured platform user', function () {
-    $this->actingAs(new IncompatibleImporter);
-
-    expect(fn () => new MediaHasBeenAddedEvent(new Media))->toThrow(InvalidArgumentException::class, 'models.user_model');
-})->skip(restoreIn('C3', 'F14', 'MediaHasBeenAddedEvent was removed; the C3 import action records the importer, who must be the configured platform user'));
+    expect(fn () => app(ImportTemplate::class)->handle(Actor::user(new IncompatibleImporter), $template, workbookUpload(workbookPath('template-v1.xlsx'))))
+        ->toThrow(InvalidArgumentException::class, 'models.user_model')
+        ->and($template->revisions()->count())->toBe(0);
+});

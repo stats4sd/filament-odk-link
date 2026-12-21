@@ -70,6 +70,8 @@ return [
         // together. Both are checked before the workbook is loaded.
         'max_file_kilobytes' => 10240,
         'max_rows' => 20000,
+        // The most issues (errors first, then warnings) kept on the operation of one import. The rest are counted.
+        'max_stored_issues' => 500,
     ],
 
     'notifications' => [

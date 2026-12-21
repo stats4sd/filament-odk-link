@@ -301,3 +301,42 @@ Both are warnings: the check still exits 0. With a value that is too low the que
 2. Add the `import` block to your published config if you want to change a limit.
 3. Check your workbooks with `InspectTemplateWorkbook` before the import that follows starts refusing them.
 
+## Part C, milestone C3b: template import
+
+Nothing is renamed or removed. No migration is added.
+
+### New actions
+
+- `Actions\CreateTemplate::handle(Actor $by, string $title, $owner = null): Template` creates an empty template with a generated ODK Central form id.
+- `Actions\ImportTemplate::handle(Actor $by, Template $template, WorkbookUpload $file): Operation` stores a workbook as a revision and queues `Jobs\ImportTemplateJob`. It replaces the old behaviour of importing when a file was attached to a template: nothing imports on a media event any more.
+
+Both need `templates.manage` with `Access::Change`. See "Templates and imports" in the README for what an import does and reports.
+
+### Behaviour to know about
+
+- An import is one job and one transaction. It needs a queue worker on `operations.connection`, with `retry_after` above the job timeout (see C3a).
+- A renamed question, choice or module is not followed: it is a removal and an addition, reported as `possible_rename`.
+- ODK Central does not check a workbook until C5. Every import records the warning `central_check_skipped` and its notification says so.
+- A successful import notifies the person who uploaded (or the administrators) once, with a notification that is not stored. Its `id` is `template_import_completed`.
+- `DeleteTemplate` now also deletes the data tables and variables that exist only for the template: a table no other template maps to and that holds no record. Its `DeletionImpact` lists them as `data_tables` and `variables`, and an owner's variable in such a table is an `owner_content_exists` blocker.
+
+### New config key
+
+| Key | Default | Purpose |
+| --- | --- | --- |
+| `import.max_stored_issues` | `500` | Most issues kept on the operation of one import; the rest are counted |
+
+### New events and bindings
+
+`Events\TemplateImportCompleted`, `Events\TemplateImportFailed`. `Central\WorkbookChecker` is bound to a checker that never answers until C5 binds the real one; do not bind your own.
+
+### New translations
+
+`odk-link::operations.failures.workbook_invalid`, `workbook_rejected_by_central`, `central_check_unavailable`, `revision_missing`, and `odk-link::operations.notifications.import_completed_title`, `import_completed_body`, `import_completed_unchanged`, `import_completed_warnings`, `import_completed_unchecked`.
+
+### Steps
+
+1. Add `import.max_stored_issues` to your published config if you want another limit.
+2. Replace any code that attached a workbook to a template with a call to `ImportTemplate`.
+3. Make sure a queue worker runs for operation jobs.
+

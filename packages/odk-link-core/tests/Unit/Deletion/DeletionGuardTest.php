@@ -294,20 +294,61 @@ it('deletes a template with exactly its own content and leaves no orphan', funct
         'choices' => 2,
         'texts' => 4,
         'data_mappings' => 1,
+        'data_tables' => 1,
+        'variables' => 1,
         'operations' => 1,
         'media' => 3,
     ]);
 
-    // Data tables and variables are shared between templates and stay; each text brought its own language.
+    // The table existed only for this template and held no record, so it went too. Each text brought its own language.
     expect(DeletionScenarios::counts())->toBe([
         ...$before,
         'odk_languages' => $before['odk_languages'] + 4,
-        'odk_data_tables' => $before['odk_data_tables'] + 1,
-        'odk_variables' => $before['odk_variables'] + 1,
     ])
         ->and(DeletionScenarios::orphans())->toBe(['texts' => 0, 'media' => 0, 'operations' => 0])
         ->and(Template::query()->pluck('id')->all())->toBe([$other->id])
+        ->and(DataTable::query()->find($dataTableId))->toBeNull();
+});
+
+it('keeps a data table another template feeds or that holds records, and its variables', function (Closure $keep) {
+    $template = DeletionScenarios::importedTemplate();
+    $dataTableId = DataMapping::query()->where('template_id', $template->id)->value('data_table_id');
+    $keep($dataTableId);
+
+    $impact = app(DeleteTemplate::class)->handle(Actor::system('test'), $template);
+    $removed = collect($impact->toArray()['removes'])->pluck('count', 'kind');
+
+    expect($removed->has('data_tables'))->toBeFalse()
+        ->and($removed->has('variables'))->toBeFalse()
+        ->and(DataTable::query()->find($dataTableId))->not->toBeNull()
+        ->and(Variable::query()->where('data_table_id', $dataTableId)->count())->toBe(1)
         ->and(Variable::query()->where('data_table_id', $dataTableId)->value('choice_list_id'))->toBeNull();
+})->with([
+    'another template maps to it' => [fn (int $dataTableId) => DataMapping::factory()->create(['data_table_id' => $dataTableId])],
+    'it holds a record' => [fn (int $dataTableId) => Record::factory()->create(['data_table_id' => $dataTableId])],
+]);
+
+it('refuses to delete a template while an owner has a variable in one of its tables', function () {
+    $template = DeletionScenarios::importedTemplate();
+    $team = Team::factory()->create();
+    Variable::factory()->ownedBy($team)->create(['data_table_id' => DataMapping::query()->where('template_id', $template->id)->value('data_table_id')]);
+
+    expect(fn () => app(DeleteTemplate::class)->handle(Actor::system('test'), $template))
+        ->toThrow(fn (DeletionRefused $refusal) => expect($refusal->blockerCodes())->toBe(['owner_content_exists']));
+});
+
+it('deletes a really imported template with everything its imports created', function () {
+    Storage::fake('local');
+    installImportLanguages();
+    $before = DeletionScenarios::counts();
+    $template = importedTemplate();
+    importWorkbook($template, workbookPath('template-v2.xlsx'));
+    importWorkbook($template, workbookPath('malformed/duplicate-choices.xlsx'));
+
+    app(DeleteTemplate::class)->handle(Actor::system('test'), $template);
+
+    expect(DeletionScenarios::counts())->toBe($before)
+        ->and(DeletionScenarios::orphans())->toBe(['texts' => 0, 'media' => 0, 'operations' => 0]);
 });
 
 it('refuses to delete a template through the action while a form exists, and removes nothing', function () {

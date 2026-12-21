@@ -2,10 +2,12 @@
 
 /** The bodies document the expected behaviour of code removed in C2a; each is re-pointed at the new models at the milestone its skip names. */
 
-use PhpOffice\PhpSpreadsheet\Exception;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use Stats4sd\OdkLink\Core\Models\OdkLink\Xlsform;
+use Stats4sd\OdkLink\Core\Models\Template;
+use Stats4sd\OdkLink\Core\Operations\OperationStatus;
 use Stats4sd\OdkLink\Core\Services\UpdateXlsformTitleInFile;
+use Stats4sd\OdkLink\Core\Tests\Support\WorkbookBuilder;
 
 function arrangeTitleInFile(object $test): void
 {
@@ -48,11 +50,18 @@ it('keeps the deployed odk_id as the form_id', function () {
     expect(readSettingsSheet($this->filePath)['form_id'])->toBe('existing-odk-id');
 })->skip(restoreIn('C6', 'L27, L28, L29', 'UpdateXlsformTitleInFile was removed; settings come from the stored Central form id'));
 
-it('rejects a workbook without a settings sheet', function () {
-    arrangeTitleInFile($this);
-    $spreadsheet = IOFactory::load($this->filePath);
-    $spreadsheet->removeSheetByIndex($spreadsheet->getIndex($spreadsheet->getSheetByName('settings')));
-    IOFactory::createWriter($spreadsheet, 'Xlsx')->save($this->filePath);
+// L27, changed in C3: a workbook with no settings sheet is not rejected. It imports with a warning and the
+// template keeps the settings it had. The other settings cases are in Unit/Imports/Template/SettingsTest.php.
+it('imports a workbook without a settings sheet and keeps the stored settings', function () {
+    prepareImports();
+    $template = Template::factory()->create();
+    importWorkbook($template, WorkbookBuilder::small()->path());
+    $settings = $template->refresh()->settings;
 
-    UpdateXlsformTitleInFile::process(new Xlsform(['title' => 'X']), $this->filePath);
-})->throws(Exception::class, 'The file requires a "settings" worksheet.')->skip(restoreIn('C3', 'L27', 'UpdateXlsformTitleInFile was removed; settings-sheet validation moves to the import'));
+    $operation = importWorkbook($template, WorkbookBuilder::small()->withoutSheet('settings')->path());
+
+    expect($operation->status)->toBe(OperationStatus::Succeeded)
+        ->and(importIssues($operation, 'settings_sheet_missing'))->toHaveCount(1)
+        ->and($settings)->not->toBe([])
+        ->and($template->refresh()->settings)->toBe($settings);
+});

@@ -274,8 +274,8 @@ No delete removes content somebody depends on.
 
 ## What is in the package today
 
-- **Operations and deletion safeguards.** See above. No feature starts an operation yet.
-- **Workbook inspection.** `Actions\InspectTemplateWorkbook` reads an XLSForm workbook and reports every problem in it without storing anything. See "Templates and imports".
+- **Operations and deletion safeguards.** See above. The template import is the first feature that starts an operation.
+- **Template import.** `Actions\CreateTemplate` creates an empty template, `Actions\InspectTemplateWorkbook` reports every problem in a workbook without storing anything, and `Actions\ImportTemplate` stores a workbook as a revision and applies it in one queued job. See "Templates and imports".
 
 - **Schema and models.** 27 models in `Stats4sd\OdkLink\Core\Models`, with factories in `Stats4sd\OdkLink\Core\Database\Factories`. They work with Eloquent's default mass-assignment guard; do not call `Model::unguard()` globally.
 - **Shared and owned rows.** Templates, data tables and entity lists with no owner are shared with every owner; with an owner they are private to it (`Template::visibleTo($owner)`). A row's owner cannot be changed after it is created.
@@ -286,13 +286,14 @@ No delete removes content somebody depends on.
 
 Tracked in the [Part C plan](../../docs/plans/2026-12-01-part-c-redesign.md):
 
-- Storing an imported template (revisions, stable ids, distribution), per-owner form configuration, translation, deployment and publishing to ODK Central. A workbook can be inspected, not yet imported.
+- Distributing a template to owners, creating forms on it and keeping them in step with it (the last step of C3), per-owner form configuration, translation, deployment and publishing to ODK Central. A workbook can be imported; nothing can be built from it yet.
+- The check of a workbook by ODK Central itself, which arrives with the rebuilt client in C5. Until then every import records the warning `central_check_skipped`.
 - App users, entity lists, pulling submissions, data tables and exports.
-- Most actions that use the gate: today the file download, the two delete actions and the workbook inspection do.
+- Most actions that use the gate: today the file download, the two delete actions, the workbook inspection, `CreateTemplate` and `ImportTemplate` do.
 
 ## Templates and imports
 
-Milestone C3 rebuilds the template import in three steps. The first is in the package: reading a workbook and saying what is wrong with it. Storing its content, revisions and distribution follow.
+Milestone C3 rebuilds the template import in three steps. Two are in the package: reading a workbook and saying what is wrong with it, and storing it. Distribution and forms follow.
 
 ### Inspecting a workbook
 
@@ -344,6 +345,48 @@ Errors stop an import; warnings do not. The codes:
 | `choice_list_name_missing`, `choice_name_missing`, `duplicate_choice` | `choice_label_missing` |
 
 A workbook with no `settings` sheet is accepted with a warning, so that a replacement can keep the stored settings.
+
+### Creating a template and importing a workbook
+
+```php
+use Stats4sd\OdkLink\Core\Actions\CreateTemplate;
+use Stats4sd\OdkLink\Core\Actions\ImportTemplate;
+
+$template = app(CreateTemplate::class)->handle($actor, 'Household survey');          // shared with every owner
+$template = app(CreateTemplate::class)->handle($actor, 'Household survey', $team);   // private to one owner
+
+$operation = app(ImportTemplate::class)->handle($actor, $template, WorkbookUpload::fromUploadedFile($file));
+```
+
+Both ask the gate for `templates.manage` with `Access::Change`. A new template is empty; its title is free text and need not be unique, and its ODK Central form id is generated (`tpl_` and a ULID), never taken from the title or from the workbook's `form_id`.
+
+`ImportTemplate` is the one entry point for a first upload and for every replacement. It refuses a bad file exactly as the inspection does, stores the workbook as a new revision on the package disk, and returns the queued operation (`context.revision_id` names the revision). It throws `OperationAlreadyRunning` while another import of the same template is queued or running, and stores nothing for the refused upload. The user must be an instance of the configured `models.user_model`.
+
+The job then reads and checks the stored workbook and applies it in one database transaction. Either the template has the workbook's content and the revision is current, or nothing changed: a failed import leaves the template, its current revision and every owner's content exactly as they were, and needs no clean-up. Run a queue worker for the `operations.connection`; with the `sync` driver the import has finished when `handle()` returns.
+
+What an import does:
+
+- **Stable ids.** A module is matched on its key, a question on its name (in whichever module it now is), a list on its name and a choice on its name and cascade filter. A matched row keeps its id and is written only when it differs, so importing the same content twice writes no content row. An upload whose bytes equal the current revision adds a revision and changes nothing else.
+- **Renames are not followed.** A workbook has no stable identifier, so a renamed question, choice or module is a removal and an addition. The import reports `possible_rename` when it looks like one (`owner_content` is true when an owner had text or a hide on the old item); that content stays with the old item. Rename with care once owners have translated a template.
+- **Removal.** Content that left the workbook is removed, unless an owner depends on it: a question an owner has text on, a choice an owner hides or has text on, a list an owner added a choice to or uses, a module a form selects or an owner replaced. Such a row is retired (`retired_at`) and kept, reported as `content_retained`, and comes back with its id if a later workbook has it again. An import never changes or removes a row that belongs to an owner.
+- **Settings.** `settings` and the default language follow the settings sheet when the workbook has one. The title, the Central form id, a module's label and its optional and replaceable flags, and a list's permissions are never touched.
+- **Attachments.** Each file a question names (`select_one_from_file villages.csv`, an image in a `media::image` column) becomes an attachment definition of the template, unlinked until an administrator chooses its source (`attachment_unlinked`, a warning). A linked definition is never changed by an import.
+- **Data tables.** The root and each repeat get a data table, a mapping and one variable per question that holds an answer. Table names start with the workbook's `form_id` and never collide: a taken name gets a numeric suffix. A mapping an administrator changed is left alone. A variable whose question left is retired.
+- **Nothing else.** No form is deployed, republished or sent to ODK Central, and no other operation is started.
+
+The issues of a run (local ones and, from C5, ODK Central's) are in the operation's `context.issues`, errors first, as arrays for `WorkbookIssue::fromArray()`. At most `import.max_stored_issues` (500) are kept; `context.issues_omitted` counts the rest. `counts` holds what was created, updated, removed and retired, and `context.report` says whether anything `changed`, whether the upload was `identical` and whether ODK Central checked it (`central_checked`). Beside the codes above an import can raise:
+
+| Errors | Warnings |
+| --- | --- |
+| `variable_type_conflict` (a question would change the type of a variable that another template also feeds) | `attachment_unlinked`, `attachment_unreferenced`, `possible_rename`, `owner_collision`, `content_retained`, `source_text_removed`, `mapping_path_absent`, `central_check_skipped` |
+
+`owner_collision` means the import created a template question, choice, list or module with the name of one an owner already has under the template. Both rows are kept. Building a form will ask that owner to rename theirs.
+
+A run fails with one of these codes (`odk-link::operations.failures.{code}`): `workbook_invalid`, `workbook_rejected_by_central`, `revision_missing` (the stored file is gone or is not the file that was uploaded), or one of the general operation codes. `central_check_unavailable` is reserved for C5.
+
+Events: `Events\TemplateImportCompleted` (after the import commits) and `Events\TemplateImportFailed`. A completed import sends one notification that is not kept (`id` `template_import_completed`) to the person who uploaded, or to the administrators when the system did; a failed one sends the usual failure notification. `TemplateRevision::state()` gives `current`, `imported`, `pending`, `failed` or `abandoned`. Every revision keeps its workbook, served by the download route.
+
+`DeleteTemplate` also removes the data tables and variables an import created for the template, unless another template maps to the table or it holds records.
 
 ## Testing
 

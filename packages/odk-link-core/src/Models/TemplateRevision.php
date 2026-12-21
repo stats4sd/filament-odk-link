@@ -14,9 +14,12 @@ use Stats4sd\OdkLink\Core\Database\Factories\TemplateRevisionFactory;
 use Stats4sd\OdkLink\Core\Deletion\DeletionImpact;
 use Stats4sd\OdkLink\Core\Deletion\DeletionImpactBuilder;
 use Stats4sd\OdkLink\Core\Deletion\ReportsDeletionImpact;
+use Stats4sd\OdkLink\Core\Enums\RevisionState;
 use Stats4sd\OdkLink\Core\Models\Concerns\GuardsDeletion;
 use Stats4sd\OdkLink\Core\Models\Contracts\Owned;
+use Stats4sd\OdkLink\Core\Operations\OperationType;
 use Stats4sd\OdkLink\Core\Support\ConfiguredModels;
+use Stats4sd\OdkLink\Core\Support\MorphAliases;
 use Stats4sd\OdkLink\Core\Support\OdkLinkStorage;
 
 /** One uploaded workbook of a template. `imported_at` stays empty until its import succeeds. */
@@ -77,6 +80,37 @@ class TemplateRevision extends Model implements HasMedia, Owned, ReportsDeletion
     public function builds(): HasMany
     {
         return $this->hasMany(FormBuild::class);
+    }
+
+    /**
+     * Where the revision stands. Derived, never stored: a revision's outcome is its operation's, which names
+     * the revision in its context.
+     */
+    public function state(): RevisionState
+    {
+        $database = $this->getConnection();
+
+        if ($database->table('odk_templates')->where('id', $this->template_id)->where('current_revision_id', $this->getKey())->exists()) {
+            return RevisionState::Current;
+        }
+
+        if ($this->imported_at !== null) {
+            return RevisionState::Imported;
+        }
+
+        $operation = $database->table('odk_operations')
+            ->where('subject_type', MorphAliases::aliasFor(Template::class))
+            ->where('subject_id', $this->template_id)
+            ->where('type', OperationType::TemplateImport->value)
+            ->where('context->revision_id', $this->getKey())
+            ->orderByDesc('id')
+            ->first(['finished_at']);
+
+        return match (true) {
+            $operation === null => RevisionState::Abandoned,
+            $operation->finished_at === null => RevisionState::Pending,
+            default => RevisionState::Failed,
+        };
     }
 
     /** Refused while it is its template's current revision and while a form build was made from it. */

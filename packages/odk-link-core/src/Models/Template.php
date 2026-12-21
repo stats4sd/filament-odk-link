@@ -129,7 +129,7 @@ class Template extends Model implements Owned, ReportsDeletionImpact
             ->blockPerOwner('owner_content_exists', $content->hiddenChoices())
             ->block('operation_active', $content->operations()->whereNotNull('active_lock')->count());
 
-        foreach ([$content->modules(), $content->variants(), $content->choiceLists(), $content->choices(), $content->texts(), $content->dataMappings()] as $ownerContent) {
+        foreach ([$content->modules(), $content->variants(), $content->choiceLists(), $content->choices(), $content->texts(), $content->dataMappings(), $content->exclusiveVariables()] as $ownerContent) {
             $impact->blockPerOwner('owner_content_exists', $ownerContent->whereNotNull('owner_id'));
         }
 
@@ -143,6 +143,8 @@ class Template extends Model implements Owned, ReportsDeletionImpact
             ->remove('choices', $content->choices()->count())
             ->remove('texts', $content->texts()->count())
             ->remove('data_mappings', $content->dataMappings()->count())
+            ->remove('data_tables', $content->exclusiveDataTables()->count())
+            ->remove('variables', $content->exclusiveVariables()->count())
             ->remove('operations', $content->operations()->count())
             ->remove('media', $content->media()->count())
             ->build();
