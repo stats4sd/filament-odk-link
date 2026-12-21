@@ -44,7 +44,7 @@ it('keeps forms submissions and shared choices scoped across sequential owner co
     }
     foreach ([[$first, 'first'], [$second, 'second'], [$first, 'first']] as [$owner, $choice]) {
         $resolver->owner = $owner;
-        expect(Xlsform::pluck('owner_id')->all())->toBe([$owner->id])->and(Submission::pluck('odk_id')->all())->toBe(["owner-{$owner->id}"])->and(ChoiceListEntry::pluck('name')->all())->toBe(['shared', $choice]);
+        expect(Xlsform::pluck('owner_id')->all())->toBe([$owner->id])->and(Submission::pluck('odk_id')->all())->toBe(["owner-{$owner->id}"])->and(ChoiceListEntry::orderBy('id')->pluck('name')->all())->toBe(['shared', $choice]);
     }
     $resolver->owner = null;
     expect(Xlsform::count())->toBe(2)->and(Submission::count())->toBe(2)->and(ChoiceListEntry::count())->toBe(3);

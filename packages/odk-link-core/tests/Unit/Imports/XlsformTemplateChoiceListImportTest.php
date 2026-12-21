@@ -44,15 +44,19 @@ it('marks the choice list localisable when the localisable column is truthy', fu
     ['', false],
 ]);
 
-// select_from_file rows take the RequiredMedia branch. This currently throws on
-// sqlite because the importer's updateOrCreate omits the NOT-NULL `type` column.
+// select_from_file rows take the RequiredMedia branch. This currently throws
+// because the importer's updateOrCreate omits the NOT-NULL `type` column. The
+// wording of the error differs by driver, so only the failing insert is asserted.
 // Documented in docs/issues.md. The from_file branch resolves the template from
 // the model directly, so use the template as the import target here.
 it('throws when recording RequiredMedia for select_from_file rows because type is never set', function () {
     $import = new XlsformTemplateChoiceListImport($this->template);
 
     expect(fn () => $import->model(['type' => 'select_one_from_file households.csv', 'name' => 'household']))
-        ->toThrow(QueryException::class, 'required_media.type');
+        ->toThrow(function (QueryException $exception) {
+            expect($exception->getSql())->toContain('insert into `required_media`')
+                ->and($exception->getMessage())->toContain('type');
+        });
 });
 
 it('declares the composite upsert key and empty-row rule', function () {

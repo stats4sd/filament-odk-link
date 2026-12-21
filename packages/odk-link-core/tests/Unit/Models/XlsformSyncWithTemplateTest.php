@@ -73,7 +73,7 @@ it('attaches a local version if exists when can_be_replaced is true, and falls b
     expect($versions->first()->pivot->order)->toBe(1);
 
     XlsformModuleVersion::create([
-        'xlsform_module_id' => $globalVersion->id,
+        'xlsform_module_id' => $globalVersion->xlsform_module_id,
         'name' => 'Local locations',
         'owner_id' => $this->team->id,
     ]);

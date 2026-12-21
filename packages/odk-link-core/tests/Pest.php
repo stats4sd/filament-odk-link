@@ -14,9 +14,10 @@ use Stats4sd\OdkLink\Core\Tests\TestCase;
 uses(TestCase::class)->in('Unit', 'Smoke', 'Architecture', 'ArchTest.php', 'ExampleTest.php');
 uses(HeadlessTestCase::class)->in('Headless');
 
-// Run package + test migrations for every test that touches the database.
-// ArchTest and other pure tests are unaffected (no DB queries = no migration cost beyond setup).
-uses(RefreshDatabase::class)->in('Unit', 'Smoke', 'Architecture', 'ArchTest.php', 'ExampleTest.php');
+// One `migrate:fresh` per process on the env-driven connection (see
+// RegistersTestMigrationPaths), then a transaction around each test. Tests that
+// issue DDL opt out of the shared schema with the ChangesSchema trait.
+uses(RefreshDatabase::class)->in('Unit', 'Smoke', 'Architecture', 'Headless', 'ArchTest.php', 'ExampleTest.php');
 
 /*
  * Shared fixture builders for the import/export tests.
