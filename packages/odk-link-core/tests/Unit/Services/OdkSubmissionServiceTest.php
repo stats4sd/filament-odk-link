@@ -1,5 +1,7 @@
 <?php
 
+/** The bodies document the expected behaviour of code removed in C2a; each is re-pointed at the new models at the milestone its skip names. */
+
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -13,7 +15,8 @@ use Stats4sd\OdkLink\Core\Models\OdkLink\Xlsform;
 use Stats4sd\OdkLink\Core\Services\OdkLinkService;
 use Stats4sd\OdkLink\Core\Tests\Models\Team;
 
-beforeEach(function () {
+function arrangeSubmissionService(object $test): void
+{
     Cache::flush();
     Queue::fake();
 
@@ -55,12 +58,13 @@ beforeEach(function () {
         'updated_at' => now(),
     ]);
 
-    $this->xlsform = Xlsform::find($xlsformId);
-});
+    $test->xlsform = Xlsform::find($xlsformId);
+}
 
 // ─── getSubmissionCount ───────────────────────────────────────────────────────
 
 it('getSubmissionCount returns the count of submissions returned by ODK Central', function () {
+    arrangeSubmissionService($this);
     Http::fake([
         'https://odk.test/v1/sessions' => Http::response(['token' => 'fake'], 200),
         'https://odk.test/v1/projects/99/forms/test-form-001/submissions' => Http::response([
@@ -73,9 +77,10 @@ it('getSubmissionCount returns the count of submissions returned by ODK Central'
     $count = app(OdkLinkService::class)->getSubmissionCount($this->xlsform);
 
     expect($count)->toBe(3);
-});
+})->skip(restoreIn('C9', 'F22 / L94', 'OdkSubmissionService was removed; submission count from Central'));
 
 it('getSubmissionCount returns null when ODK Central responds with a non-200 status', function () {
+    arrangeSubmissionService($this);
     Http::fake([
         'https://odk.test/v1/sessions' => Http::response(['token' => 'fake'], 200),
         'https://odk.test/v1/projects/99/forms/test-form-001/submissions' => Http::response([], 503),
@@ -84,9 +89,10 @@ it('getSubmissionCount returns null when ODK Central responds with a non-200 sta
     $count = app(OdkLinkService::class)->getSubmissionCount($this->xlsform);
 
     expect($count)->toBeNull();
-});
+})->skip(restoreIn('C9', 'F22 / L94', 'OdkSubmissionService was removed; submission count from Central'));
 
 it('getSubmissionCount returns 0 when the form has no submissions', function () {
+    arrangeSubmissionService($this);
     Http::fake([
         'https://odk.test/v1/sessions' => Http::response(['token' => 'fake'], 200),
         'https://odk.test/v1/projects/99/forms/test-form-001/submissions' => Http::response([], 200),
@@ -95,27 +101,29 @@ it('getSubmissionCount returns 0 when the form has no submissions', function () 
     $count = app(OdkLinkService::class)->getSubmissionCount($this->xlsform);
 
     expect($count)->toBe(0);
-});
+})->skip(restoreIn('C9', 'F22 / L94', 'OdkSubmissionService was removed; submission count from Central'));
 
 // ─── makeMultiSelectBooleans ──────────────────────────────────────────────────
 
 it('makeMultiSelectBooleans returns an empty array for a non-select_multiple schema item', function () {
+    arrangeSubmissionService($this);
     $entity = new Entity;
     $schemaItem = ['name' => 'age', 'value_type' => 'integer'];
 
     $result = app(OdkLinkService::class)->makeMultiSelectBooleans($entity, $schemaItem, new EloquentCollection, '25');
 
     expect($result)->toBe([]);
-});
+})->skip(retireWithApproval('P32', 'detail of the removed EAV projection'));
 
 it('makeMultiSelectBooleans returns an empty array when value_type key is absent', function () {
+    arrangeSubmissionService($this);
     $entity = new Entity;
     $schemaItem = ['name' => 'notes'];
 
     $result = app(OdkLinkService::class)->makeMultiSelectBooleans($entity, $schemaItem, new EloquentCollection, 'some text');
 
     expect($result)->toBe([]);
-});
+})->skip(retireWithApproval('P32', 'detail of the removed EAV projection'));
 
 // ─── getSubmissions ───────────────────────────────────────────────────────────
 
@@ -146,6 +154,7 @@ function fakeOdkSubmissions(string $instanceId, string $version): void
 }
 
 it('getSubmissions persists a new submission and dispatches ProcessOdkSubmission', function () {
+    arrangeSubmissionService($this);
     fakeOdkSubmissions('uuid-new-1', '2026010101');
 
     $added = app(OdkLinkService::class)->getSubmissions($this->xlsform);
@@ -157,9 +166,10 @@ it('getSubmissions persists a new submission and dispatches ProcessOdkSubmission
         ->and($submission->submitted_by)->toBe('Field Worker');
 
     Queue::assertPushed(ProcessOdkSubmission::class, 1);
-});
+})->skip(restoreIn('C9', 'L94', 'OdkSubmissionService was removed; re-point at the C9 pull'));
 
 it('getSubmissions skips submissions already ingested', function () {
+    arrangeSubmissionService($this);
     // Seed an existing submission with the same odk_id ODK Central will return.
     DB::table('submissions')->insert([
         'odk_id' => 'uuid-existing-1',
@@ -179,11 +189,12 @@ it('getSubmissions skips submissions already ingested', function () {
 
     expect($added)->toBe(0);
     Queue::assertNotPushed(ProcessOdkSubmission::class);
-});
+})->skip(restoreIn('C9', 'L94', 'OdkSubmissionService was removed; re-point at the C9 pull'));
 
 // Target design, section 7 (Store): an unknown version is stored and flagged, and the pull carries
 // on with the other rows. The feed is newest first, so the good submission here is the older one.
 it('getSubmissions stores a submission whose form version is unknown and still ingests the others', function () {
+    arrangeSubmissionService($this);
     $row = fn (string $instanceId, string $version) => [
         '__id' => $instanceId,
         '__system' => ['formVersion' => $version, 'submissionDate' => '2026-06-01T10:00:00.000Z', 'submitterName' => 'Field Worker', 'attachmentsPresent' => 0],
@@ -205,4 +216,4 @@ it('getSubmissions stores a submission whose form version is unknown and still i
 
     expect(Submission::withoutGlobalScopes()->pluck('odk_id')->all())
         ->toEqualCanonicalizing(['uuid-unknown-version', 'uuid-older']);
-})->skip(fn () => knownDefect('P13'), 'P13 / L94 – restore in C9: an unknown form version throws and blocks every older submission in the feed.');
+})->skip(restoreIn('C9', 'P13 / L94', 'an unknown form version throws and blocks every older submission in the feed.'));

@@ -15,7 +15,7 @@ it('resolves the XlsformTranslationHelper as a singleton', function () {
     expect(app(XlsformTranslationHelper::class))
         ->toBeInstanceOf(XlsformTranslationHelper::class)
         ->toBe(app(XlsformTranslationHelper::class));
-});
+})->skip(retireWithApproval('F23', 'the singleton queried two removed tables in its constructor and is deleted; C3 header parsing replaces it'));
 
 it('auto-registers every console command in src/Commands', function (string $signature) {
     expect(array_keys(Artisan::all()))->toContain($signature);
@@ -26,8 +26,8 @@ it('auto-registers every console command in src/Commands', function (string $sig
     'app:update-xlsform-drafts',
     'app:generate-submissions',
     'odk:trs',
-]);
+])->skip(retireWithApproval('L84', 'all six commands are removed and the directory scan is gone; superseded by tests/Unit/Console/CommandListTest.php'));
 
 it('registers the submission update route', function () {
     expect(Route::has('submission.update'))->toBeTrue();
-});
+})->skip(retireWithApproval('P2 / L84', 'asserts the guest update route exists; superseded by tests/Unit/Http/RemovedRoutesTest.php'));

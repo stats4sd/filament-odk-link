@@ -20,4 +20,4 @@ it('migrates, rolls back and migrates again', function () {
 
     artisan('migrate')->assertSuccessful();
     expect(Schema::hasTable('xlsforms'))->toBeTrue();
-})->skip('F39 – restore in C2: the existing down() methods drop the wrong tables, so rollback fails on MySQL.');
+})->skip(restoreIn('C2a schema stage', 'F39 / L54', 'no package migrations exist between the removal and the new schema; assert odk_forms'));

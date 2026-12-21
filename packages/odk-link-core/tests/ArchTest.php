@@ -26,7 +26,7 @@ it('enforces the boundary across every shipping PHP file including executable cl
     $root = dirname(__DIR__);
     $violations = [];
 
-    foreach (['src', 'database', 'config', 'routes'] as $directory) {
+    foreach (['src', 'database', 'config'] as $directory) {
         $files = new RecursiveIteratorIterator(new RecursiveDirectoryIterator("{$root}/{$directory}"));
 
         foreach ($files as $file) {
@@ -41,11 +41,6 @@ it('enforces the boundary across every shipping PHP file including executable cl
             }
         }
     }
-
-    // The step 6 class-name migration must name the pre-rename prefix to rewrite it.
-    $violations = array_values(array_diff($violations, [
-        'database/migrations/035_rename_odk_link_class_names.php: Stats4sd\\FilamentOdkLink\\',
-    ]));
 
     expect($violations)->toBe([]);
 });

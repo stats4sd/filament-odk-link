@@ -2,14 +2,12 @@
 
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Facades\Schema;
-use Stats4sd\OdkLink\Core\Contracts\CurrentOwnerResolver;
 use Stats4sd\OdkLink\Core\Contracts\OperationNotifier;
 use Stats4sd\OdkLink\Core\Contracts\RoleResolver;
 use Stats4sd\OdkLink\Core\Contracts\SubmissionProcessor;
 use Stats4sd\OdkLink\Core\OdkLinkCoreServiceProvider;
 use Stats4sd\OdkLink\Core\Support\ConfiguredModels;
 use Stats4sd\OdkLink\Core\Support\EmptyRoleResolver;
-use Stats4sd\OdkLink\Core\Support\NullCurrentOwnerResolver;
 use Stats4sd\OdkLink\Core\Support\NullOperationNotifier;
 use Stats4sd\OdkLink\Core\Support\NullSubmissionProcessor;
 use Symfony\Component\Process\Process;
@@ -19,9 +17,7 @@ it('boots core without UI or role providers and resolves disabled integration de
     foreach ($providers as $provider) {
         expect($provider)->not->toStartWith('Filament\\')->not->toStartWith('Livewire\\')->not->toStartWith('Spatie\\Permission\\');
     }
-    expect(app(CurrentOwnerResolver::class))->toBeInstanceOf(NullCurrentOwnerResolver::class)
-        ->and(app(CurrentOwnerResolver::class)->current())->toBeNull()
-        ->and(app(OperationNotifier::class))->toBeInstanceOf(NullOperationNotifier::class)
+    expect(app(OperationNotifier::class))->toBeInstanceOf(NullOperationNotifier::class)
         ->and(app(RoleResolver::class))->toBeInstanceOf(EmptyRoleResolver::class)
         ->and(app(SubmissionProcessor::class))->toBeInstanceOf(NullSubmissionProcessor::class)
         ->and(Schema::hasTable('roles'))->toBeFalse();
@@ -30,8 +26,7 @@ it('boots core without UI or role providers and resolves disabled integration de
 it('defers required model validation until the configured class is used', function () {
     config()->set('odk-link.models.form_owner', null);
     config()->set('odk-link.models.user_model', null);
-    expect(app(CurrentOwnerResolver::class)->current())->toBeNull()
-        ->and(app(OperationNotifier::class))->toBeInstanceOf(NullOperationNotifier::class);
+    expect(app(OperationNotifier::class))->toBeInstanceOf(NullOperationNotifier::class);
     expect(fn () => app(ConfiguredModels::class)->formOwnerClass())->toThrow(InvalidArgumentException::class, 'models.form_owner');
     expect(fn () => app(ConfiguredModels::class)->userClass())->toThrow(InvalidArgumentException::class, 'models.user_model');
 });

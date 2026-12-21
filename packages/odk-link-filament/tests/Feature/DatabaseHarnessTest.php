@@ -14,4 +14,4 @@ it('enforces the foreign key from a core table to the host team table', function
 
     expect(fn () => Dataset::create(['name' => 'farms', 'owner_id' => $missingTeamId]))
         ->toThrow(QueryException::class);
-});
+})->skip(restoreIn('C2a models stage', 'C2a', 'harness proof: retarget from Dataset to a new model with an owner foreign key'));

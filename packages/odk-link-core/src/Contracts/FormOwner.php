@@ -2,76 +2,18 @@
 
 namespace Stats4sd\OdkLink\Core\Contracts;
 
-use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\BelongsToMany;
-use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Database\Eloquent\Relations\MorphMany;
-use Illuminate\Database\Eloquent\Relations\MorphOne;
-use Stats4sd\OdkLink\Core\Models\Country;
-use Stats4sd\OdkLink\Core\Models\OdkLink\ChoiceList;
-use Stats4sd\OdkLink\Core\Models\OdkLink\ChoiceListEntry;
-use Stats4sd\OdkLink\Core\Models\OdkLink\OdkProject;
-use Stats4sd\OdkLink\Core\Models\OdkLink\Xlsform;
-use Stats4sd\OdkLink\Core\Models\OdkLink\XlsformLanguages\Language;
-use Stats4sd\OdkLink\Core\Models\OdkLink\XlsformLanguages\Locale;
-use Stats4sd\OdkLink\Core\Models\OdkLink\XlsformModuleVersion;
-use Stats4sd\OdkLink\Core\Models\OdkLink\XlsformTemplate;
-use Stats4sd\OdkLink\Core\Services\OdkLinkService;
+use Stats4sd\OdkLink\Core\Models\Template;
 
-/**
- * @phpstan-require-extends Model
- *
- * @property bool $should_receive_all_xlsform_templates
- * @property string $name
- * @property Collection<int, Xlsform> $xlsforms
- * @property Collection<int, Language> $languages
- * @property Collection<int, Locale> $locales
- * @property Collection<int, Locale> $createdLocales
- * @property Collection<int, ChoiceList> $choiceLists
- * @property Collection<int, ChoiceListEntry> $choiceListEntries
- * @property Collection<int, ChoiceListEntry> $choiceListEntriesRemovedFromContext
- * @property Country $country
- * @property Collection<int, XlsformModuleVersion> $xlsformModuleVersions
- * @property Collection<int, XlsformTemplate> $xlsformTemplates
- * @property OdkProject $odkProject
- */
+/** @phpstan-require-extends Model */
 interface FormOwner
 {
-    public function getName(): string;
+    /** False once the owner must no longer change, deploy or be polled. */
+    public function isActiveOwner(): bool;
 
-    public function xlsforms(): HasMany;
+    /** Whether DistributeTemplate should create a form for this owner. Privacy is checked by the core first. */
+    public function receivesTemplate(Template $template): bool;
 
-    public function datasets(): HasMany;
-
-    public function languages(): BelongsToMany;
-
-    public function locales(): BelongsToMany;
-
-    public function createdLocales(): HasMany;
-
-    public function choiceLists(): BelongsToMany;
-
-    public function choiceListEntries(): HasMany;
-
-    public function choiceListEntriesRemovedFromContext(): BelongsToMany;
-
-    public function markLookupListAsComplete(ChoiceList $choiceList): ?bool;
-
-    public function markLookupListAsInComplete(ChoiceList $choiceList): ?bool;
-
-    public function hasCompletedLookupList(ChoiceList $choiceList): ?bool;
-
-    public function country(): BelongsTo;
-
-    public function xlsformModuleVersions(): HasMany;
-
-    // ******** WITH XLSFORM TEMPLATES TOO
-
-    public function xlsformTemplates(): MorphMany;
-
-    public function odkProject(): MorphOne;
-
-    public function createLinkedOdkProject(OdkLinkService $odkLinkService): void;
+    /** The name shown in notifications and on admin screens. */
+    public function ownerName(): string;
 }

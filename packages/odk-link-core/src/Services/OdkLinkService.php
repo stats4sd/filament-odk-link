@@ -2,28 +2,17 @@
 
 namespace Stats4sd\OdkLink\Core\Services;
 
-use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
-use Stats4sd\OdkLink\Core\Services\OdkLinkServices\OdkDatasetService;
-use Stats4sd\OdkLink\Core\Services\OdkLinkServices\OdkFormMediaService;
-use Stats4sd\OdkLink\Core\Services\OdkLinkServices\OdkFormService;
 use Stats4sd\OdkLink\Core\Services\OdkLinkServices\OdkProjectService;
-use Stats4sd\OdkLink\Core\Services\OdkLinkServices\OdkSubmissionService;
-use Stats4sd\OdkLink\Core\Services\OdkLinkServices\OdkUserService;
 
 /**
- * All ODK Aggregation services should be able to handle ODK forms, so this interface should always be used.
+ * The ODK Central session and the project calls that take scalars. C5 rebuilds the rest of the client.
  */
 class OdkLinkService
 {
-    use OdkDatasetService;
-    use OdkFormMediaService;
-    use OdkFormService;
     use OdkProjectService;
-    use OdkSubmissionService;
-    use OdkUserService;
 
     private string $tokenCacheKey = 'odk-token';
 
@@ -68,11 +57,5 @@ class OdkLinkService
     public function forgetToken(): void
     {
         Cache::forget($this->tokenCacheKey);
-    }
-
-    public function authenticateAsUser($data): Response
-    {
-        return Http::post("{$this->endpoint}/sessions", $data)
-            ->throw();
     }
 }

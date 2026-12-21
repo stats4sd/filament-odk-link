@@ -116,25 +116,17 @@ it('createProjectAppUser creates the app user without giving it a role on the pr
 
     expect($central->requests('POST', '/projects/99/app-users'))->toHaveCount(1)
         ->and($central->projectRolesOf(99, $appUser['id']))->toBe([]);
-})->skip(fn () => knownDefect('P1'), 'P1 / L91 – restore in C5: the app user is assigned the project manager role (form-level access is proved in C6).');
+})->skip(restoreIn('C5', 'P1 / L91', 'the app user is assigned the project manager role (form-level access is proved in C6).'));
 
 // ─── updateProject ────────────────────────────────────────────────────────────
 
 it('updateProject POSTs to the correct URL with the new name', function () {
-    $team = Team::factory()->create();
-    $odkProject = OdkProject::create([
-        'id' => 7,
-        'name' => 'Old Name',
-        'owner_type' => get_class($team),
-        'owner_id' => $team->id,
-    ]);
-
     Http::fake([
         'https://odk.test/v1/sessions' => Http::response(['token' => 'fake'], 200),
         'https://odk.test/v1/projects/7' => Http::response(['id' => 7, 'name' => 'New Name'], 200),
     ]);
 
-    app(OdkLinkService::class)->updateProject($odkProject, 'New Name');
+    app(OdkLinkService::class)->updateProject(7, 'New Name');
 
     Http::assertSent(
         fn ($req) => $req->url() === 'https://odk.test/v1/projects/7'
@@ -145,20 +137,12 @@ it('updateProject POSTs to the correct URL with the new name', function () {
 // ─── archiveProject ───────────────────────────────────────────────────────────
 
 it('archiveProject POSTs archived=true to the project URL', function () {
-    $team = Team::factory()->create();
-    $odkProject = OdkProject::create([
-        'id' => 5,
-        'name' => 'To Archive',
-        'owner_type' => get_class($team),
-        'owner_id' => $team->id,
-    ]);
-
     Http::fake([
         'https://odk.test/v1/sessions' => Http::response(['token' => 'fake'], 200),
         'https://odk.test/v1/projects/5' => Http::response(['id' => 5, 'name' => 'To Archive', 'archived' => true], 200),
     ]);
 
-    app(OdkLinkService::class)->archiveProject($odkProject);
+    app(OdkLinkService::class)->archiveProject(5, 'To Archive');
 
     Http::assertSent(
         fn ($req) => $req->url() === 'https://odk.test/v1/projects/5'

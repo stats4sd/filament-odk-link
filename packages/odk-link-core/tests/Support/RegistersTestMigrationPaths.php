@@ -14,8 +14,7 @@ use Illuminate\Foundation\Application;
  * builds the schema once per process with `migrate:fresh` and wraps each test
  * in a transaction. `migrate:fresh` drops every table with foreign key checks
  * off, so no teardown has to drop tables in dependency order. Migrations sort
- * by file name across both paths: the host `0001_`/`0002_` files run after
- * `0000_create_media_table` and before the package's `000_` files.
+ * by file name across both paths.
  *
  * A test that issues DDL (which MySQL commits implicitly) must use
  * ChangesSchema so the next test rebuilds the schema.

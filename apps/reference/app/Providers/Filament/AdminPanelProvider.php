@@ -20,7 +20,7 @@ use Illuminate\View\Middleware\ShareErrorsFromSession;
 use Stats4sd\OdkLink\Filament\OdkLinkAdmin;
 
 /**
- * Platform-admin panel. Loads the package's admin plugin (templates, modules, datasets, choice lists).
+ * Platform-admin panel. Loads the package's admin plugin, which registers no resources until Part C step 7a.
  */
 class AdminPanelProvider extends PanelProvider
 {

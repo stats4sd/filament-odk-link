@@ -21,7 +21,7 @@ it('rejects a row whose foreign key points at a missing parent', function () {
         fn (QueryException $exception) => expect($exception->getCode())->toBe('23000')
     );
     expect(DB::table('xlsform_modules')->count())->toBe(0);
-});
+})->skip(restoreIn('C2a schema stage', 'C2a', 'harness proof: retarget from xlsform_modules and datasets to the new odk_ tables'));
 
 it('rejects deleting a parent row that a restricting foreign key still references', function () {
     $owner = Team::createQuietly(['name' => 'Referenced owner']);
@@ -33,4 +33,4 @@ it('rejects deleting a parent row that a restricting foreign key still reference
         fn (QueryException $exception) => expect($exception->getCode())->toBe('23000')
     );
     expect(DB::table('teams')->where('id', $owner->id)->exists())->toBeTrue();
-});
+})->skip(restoreIn('C2a schema stage', 'C2a', 'harness proof: retarget from xlsform_modules and datasets to the new odk_ tables'));

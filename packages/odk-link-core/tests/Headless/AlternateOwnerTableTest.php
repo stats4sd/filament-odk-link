@@ -22,4 +22,4 @@ it('creates foreign keys against an alternate configured owner table', function 
     (require __DIR__ . '/../../database/migrations/002_create_xlsforms_table.php')->up();
     $ownerKey = collect(Schema::getForeignKeys('xlsforms'))->first(fn (array $key) => $key['columns'] === ['owner_id']);
     expect($ownerKey['foreign_table'])->toBe('organisations');
-});
+})->skip(restoreIn('C2a schema stage', 'C2a', 'L53, L82: retarget from xlsforms to odk_forms once the new migrations exist'));

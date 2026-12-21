@@ -1,5 +1,7 @@
 <?php
 
+/** The bodies document the expected behaviour of code removed in C2a; each is re-pointed at the new models at the milestone its skip names. */
+
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Stats4sd\OdkLink\Core\Contracts\SubmissionProcessor;
@@ -16,7 +18,8 @@ class PersistedSubmissionEvidence
     public function __construct(public int $submissionId, public int $ownerId) {}
 }
 
-class PersistedSubmissionProcessor implements SubmissionProcessor
+/** Implements SubmissionProcessor again at C9: the contract now takes a SubmissionChange. */
+class PersistedSubmissionProcessor
 {
     public function __construct(private PersistedSubmissionEvidence $evidence) {}
 
@@ -76,4 +79,4 @@ it('invokes an injected processor after real submission entities and values are 
     expect($evidence->calls)->toBe(1)
         ->and(Entity::where('submission_id', $submissionId)->count())->toBe(1);
     Http::assertNothingSent();
-});
+})->skip(restoreIn('C9', 'L96', 'ProcessOdkSubmission was removed; the host processor must run after records are persisted'));

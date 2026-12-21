@@ -9,32 +9,21 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\HtmlString;
-use Spatie\MediaLibrary\MediaCollections\Events\MediaHasBeenAddedEvent;
-use Stats4sd\OdkLink\Core\Commands\PollForOdkData;
-use Stats4sd\OdkLink\Core\Contracts\CurrentOwnerResolver;
 use Stats4sd\OdkLink\Core\Contracts\OperationNotifier;
-use Stats4sd\OdkLink\Core\Listeners\HandleXlsformTemplateAdded;
 use Stats4sd\OdkLink\Core\OdkLinkCoreServiceProvider;
-use Stats4sd\OdkLink\Core\OdkLinkEventServiceProvider;
 use Stats4sd\OdkLink\Core\Support\CurrentOwner;
-use Stats4sd\OdkLink\Core\Support\NullCurrentOwnerResolver;
 use Stats4sd\OdkLink\Core\Support\NullOperationNotifier;
 use Stats4sd\OdkLink\Core\Support\OperationNotification;
 use Stats4sd\OdkLink\Core\Support\OperationNotifications;
 use Stats4sd\OdkLink\Filament\OdkLinkFilamentServiceProvider;
-use Stats4sd\OdkLink\Filament\Support\FilamentCurrentOwnerResolver;
 use Stats4sd\OdkLink\Filament\Support\FilamentOperationNotifier;
 use Stats4sd\OdkLink\Filament\Tests\Models\Team;
 use Stats4sd\OdkLink\Filament\Tests\Models\User;
 
-it('provides lazy Filament defaults in workers and respects explicit overrides', function () {
-    expect(app(CurrentOwnerResolver::class))->toBeInstanceOf(FilamentCurrentOwnerResolver::class)
-        ->and(app(CurrentOwner::class)->current())->toBeNull()
-        ->and(app(OperationNotifier::class))->toBeInstanceOf(FilamentOperationNotifier::class);
-    config()->set('odk-link.contracts.current_owner_resolver', NullCurrentOwnerResolver::class);
+it('provides the lazy Filament notifier default in workers and respects an explicit override', function () {
+    expect(app(OperationNotifier::class))->toBeInstanceOf(FilamentOperationNotifier::class);
     config()->set('odk-link.contracts.operation_notifier', NullOperationNotifier::class);
-    expect(app(CurrentOwnerResolver::class))->toBeInstanceOf(NullCurrentOwnerResolver::class)
-        ->and(app(OperationNotifier::class))->toBeInstanceOf(NullOperationNotifier::class);
+    expect(app(OperationNotifier::class))->toBeInstanceOf(NullOperationNotifier::class);
 });
 
 it('reads each selected tenant afresh and rejects incompatible selected tenants', function () {
@@ -50,7 +39,7 @@ it('reads each selected tenant afresh and rejects incompatible selected tenants'
     expect($owner->current())->toBeNull();
     Filament::setTenant(new User, isQuiet: true);
     expect(fn () => $owner->current())->toThrow(InvalidArgumentException::class, 'models.form_owner');
-});
+})->skip(retireWithApproval('P4', 'FilamentCurrentOwnerResolver is removed: the core has no ambient tenant; 7b passes the owner explicitly'));
 
 it('renders a success broadcast with no database notification', function () {
     Notification::fake();
@@ -93,16 +82,13 @@ it('ignores a retained tenant when switching to an administrative panel', functi
     expect(app(CurrentOwner::class)->current()->is($team))->toBeTrue();
     Filament::setCurrentPanel(Panel::make()->id('admin'));
     expect(app(CurrentOwner::class)->current())->toBeNull();
-});
+})->skip(retireWithApproval('P4', 'FilamentCurrentOwnerResolver is removed: the core has no ambient tenant; 7b passes the owner explicitly'));
 
-it('registers package event listeners and console commands once when both providers are registered again', function () {
+it('registers the core provider and its console command once when both providers are registered again', function () {
     app()->register(OdkLinkCoreServiceProvider::class);
     app()->register(OdkLinkFilamentServiceProvider::class);
-    $listeners = Event::getRawListeners()[MediaHasBeenAddedEvent::class];
-    expect(collect($listeners)->filter(fn ($listener) => $listener === HandleXlsformTemplateAdded::class))->toHaveCount(1);
-    $commands = Artisan::all();
-    expect(collect($commands)->filter(fn ($command) => $command instanceof PollForOdkData))->toHaveCount(1)
-        ->and($commands)->toHaveKey('odk-link:install')
+
+    expect(Artisan::all())->toHaveKey('odk-link:install')
         ->and(app()->getProviders(OdkLinkCoreServiceProvider::class))->toHaveCount(1)
-        ->and(app()->getProviders(OdkLinkEventServiceProvider::class))->toHaveCount(1);
+        ->and(app()->getProviders(OdkLinkFilamentServiceProvider::class))->toHaveCount(1);
 });

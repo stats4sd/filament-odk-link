@@ -55,9 +55,8 @@ class TestCase extends Orchestra
 
     /**
      * Registers the paths with the migrator instead of calling loadMigrationsFrom(). Once RefreshDatabase has
-     * migrated, loadMigrationsFrom() rolls every migration back after each test, which fails on MySQL because the
-     * core migrations cannot be rolled back in order (F39). RefreshDatabase migrates once and wraps each test in a
-     * transaction.
+     * migrated, loadMigrationsFrom() rolls every migration back after each test. RefreshDatabase migrates once and
+     * wraps each test in a transaction.
      */
     protected function defineDatabaseMigrations(): void
     {

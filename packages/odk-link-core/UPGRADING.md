@@ -47,3 +47,46 @@ composer require stats4sd/odk-link-filament        # Filament UI; pulls in the c
 5. `php artisan filament:assets` to publish the stylesheet under its new key. Delete the old `public/css/stats4sd/filament-odk-link/` directory.
 6. Front-end listeners for the package's broadcast events must use the new names, with a leading dot in Echo: `.OdkLink.XlsformTemplateWasImported`.
 7. `php artisan optimize:clear`.
+
+## Part C, milestone C2a: the old schema and everything bound to it is removed
+
+A fresh database is required. There is no in-place upgrade: drop the old package tables (or `migrate:fresh`) and delete the published copies of the old package migrations, including `create_media_table` and `rename_odk_link_class_names`. The replacement schema and features land in the following C2 to C10 milestones.
+
+### Removed
+
+| Group | Removed |
+| --- | --- |
+| Migrations | All 35 (`000_create_datasets_table` to `035_rename_odk_link_class_names`, and `0000_create_media_table`). The core no longer ships a `media` migration |
+| Models | Everything under `Models\OdkLink\` (models, `Abstracts`, `Interfaces`, `Traits`, `XlsformLanguages`), and `Models\Continent`, `Country`, `Region` |
+| Owner and user traits | `HasXlsforms`, `HasXlsformTemplates`, `HasSubmissions`, `HasOdkCentralAccount` and the other traits in `Models\OdkLink\Traits` |
+| Jobs | Everything under `Jobs\` |
+| Imports | Everything under `Imports\XlsformTemplate\` except `XlsformTemplateValidator` |
+| Exports | Everything under `Exports\` |
+| Events and listeners | Everything under `Events\` and `Listeners\`, `OdkLinkEventServiceProvider`, the public `xlsforms` broadcast channel |
+| Concerns | `NotifiesOnJobFailure`, `ResetsProcessingOnFailure` |
+| Commands | `odk:trs`, `odk:test-csv-media-generation`, `odk:get-submissions-quietly`, `odk:poll-for-odk-data`, `app:update-xlsform-drafts`, `app:generate-submissions`. Only `odk-link:install` remains |
+| Route and controller | `GET /odk/submissions/{submission}/update` (`submission.update`), `Http\Controllers\SubmissionController`, `routes/web.php` |
+| Central client | Traits `OdkUserService`, `OdkDatasetService`, `OdkFormService`, `OdkFormMediaService`, `OdkSubmissionService`; `OdkLinkService::authenticateAsUser()`; `OdkProjectService::createProjectAppUser()` |
+| Services | `UpdateXlsformTitleInFile`, `XlsformTranslationHelper` (and its singleton), `XlsformValidationHelper::validateColumnHeadersWithLanguageString()`, `HelperService::getModels()`, `getModelByTablename()`, `getCurrentOwner()`, `createCsvLookupFile()` |
+| Current owner | `Contracts\CurrentOwnerResolver`, `Support\CurrentOwner`, `Support\NullCurrentOwnerResolver`. No replacement: the core has no ambient tenant |
+| Model registry | `Support\ConfiguredModelRegistry` |
+| Seeder and factory | `Database\Seeders\PlatformSeeder`, `Database\Factories\ModelFactory` |
+| Config keys | `models.registry`, `contracts.current_owner_resolver`, `owners.main_type` (`MAIN_OWNER_TYPE`), `odk.aggregator` (`ODK_SERVICE`), `odk.project-password` (`ODK_PROJECT_PASSWORD`) |
+| Filament package | Every resource under `OdkAdmin\Resources`, both widgets, `Forms\Components\*`, `Traits\RedirectsToListAfterSave`, `Support\FilamentCurrentOwnerResolver` and all 15 views. `OdkLinkAdmin` registers nothing and no longer discovers directories |
+
+### Changed contracts
+
+| Contract | Before | After |
+| --- | --- | --- |
+| `FormOwner` | `getName()` and sixteen relation and lookup-list methods, normally through `HasXlsforms` | `isActiveOwner(): bool`, `receivesTemplate(Template $template): bool`, `ownerName(): string`. Implement them on the owner model; no trait |
+| `SubmissionProcessor` | `process(Models\OdkLink\Submission $submission)` | `process(Support\SubmissionChange $change)`: a readonly value with `formId`, `ownerId`, `centralId`, `submissionId`, `revision` and `outcome` (`Support\SubmissionOutcome`: `New`, `Revised`, `Removed`). Nothing calls it until C9 |
+| `OdkLinkService::updateProject()` | `(OdkProject $odkProject, string $newName)` | `(int $projectId, string $newName)`, the Central project id |
+| `OdkLinkService::archiveProject()` | `(OdkProject $odkProject)` | `(int $projectId, string $name)` |
+
+### Steps
+
+1. Remove `use HasXlsforms` (and any other package trait) from the owner and user models and implement the three `FormOwner` methods.
+2. Re-publish the config or delete the removed keys from your copy. A copy that still lists `models.registry` loads, but names classes that no longer exist.
+3. Remove calls to the removed commands from your scheduler and to `PlatformSeeder` from your seeders.
+4. Rewrite a host `SubmissionProcessor` against `SubmissionChange`.
+

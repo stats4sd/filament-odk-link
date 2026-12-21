@@ -49,7 +49,7 @@ it('instantiates each model and resolves an existing table', function (string $m
     XlsformModule::class,
     XlsformModuleVersion::class,
     XlsformTemplate::class,
-]);
+])->skip(restoreIn('C2a models stage', 'C2a', 'replace the 19 old models with the 27 new ones'));
 
 it('persists a team via its factory', function () {
     $team = Team::factory()->create();

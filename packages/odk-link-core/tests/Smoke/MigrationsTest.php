@@ -40,4 +40,4 @@ it('runs all package migrations on the test connection', function (string $table
     'language_owner',
     'locale_owner',
     'dataset_parents',
-]);
+])->skip(restoreIn('C2a schema stage', 'C2a', 'L53: replace the 35 old tables with the 27 odk_ tables'));
