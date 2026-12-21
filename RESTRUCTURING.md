@@ -82,7 +82,7 @@ Use milestone PRs off `dev`. Step 6b and step 7 share the [Part C verification r
 - [ ] **6b. Review and redesign both packages.** Follow the [target design](docs/plans/2026-11-27-target-design.md), [Part C plan](docs/plans/2026-12-01-part-c-redesign.md) and [requirements ledger](docs/plans/2026-11-27-hotfix-requirements-ledger.md). The [original plan](docs/plans/2026-11-27-package-review-and-redesign.md) records the earlier scope.
   - [x] Part B. Requirements inventory and [measured review](docs/code-reviews/2026-12-01-package-review-round-2.md) using MySQL, Central and a browser.
   - [x] Align planning documents with the HTML decisions and subsequent review. Record D3, D6, D26–28 and M1 as confirmed. Use the remaining defaults unless implementation warrants reassessment.
-  - [ ] C0. Revoke staging app users and verify remaining exposure. Operational work only.
+  - C0. Staging containment. Handled in the existing live systems by their owners, outside this roadmap. Not a blocker for C1 onwards. The security requirements of the new design are unchanged (C2, C5–C6, C8, step 7).
   - [ ] C1. MySQL test harness, recorded fake, fixtures and real-Central scenario.
   - [ ] C2. Fresh schema, host contracts, permissions, private media and operations.
   - [ ] C3. Import revisions, automatic data mappings, distribution and form sync.
@@ -102,7 +102,7 @@ Use milestone PRs off `dev`. Step 6b and step 7 share the [Part C verification r
 
 ## Notes for whoever picks this up
 
-- **Groundswell staging.** `staging-hotfix-20261026` forked from `dev` on 2026-08-03 before the restructure. The review covered 19 non-merge commits through `b436265` and the pinned Groundswell submodule. Preserve requirements and tests in the ledger. No code is ported and no further old-line development is planned. C0 records operational containment separately. After joint package acceptance, review `stats4sd/groundswell_platform` against the new contracts and plan its database rebuild, panel integration and cutover (parent plan E). Retire the old line at cutover.
+- **Groundswell staging.** `staging-hotfix-20261026` forked from `dev` on 2026-08-03 before the restructure. The review covered 19 non-merge commits through `b436265` and the pinned Groundswell submodule. Preserve requirements and tests in the ledger. No code is ported and no further old-line development is planned. Containment of the live systems (C0) is handled in those systems and does not block this work. After joint package acceptance, review `stats4sd/groundswell_platform` against the new contracts and plan its database rebuild, panel integration and cutover (parent plan E). Retire the old line at cutover.
 - The move happened on branch `restructure`, merged to `dev` as PR #149 on 2026-09-08 (roadmap step 2 complete).
 - Root `.gitignore` patterns for `vendor` and `node_modules` are unanchored, so they cover nested package directories. `docs/` became tracked in PR #153. `composer.lock` is no longer ignored anywhere.
 - The core's `post-autoload-dump` runs `testbench package:discover`. That only fires when the core is the Composer root, which is why tests must run inside `packages/odk-link-core` and not against the root vendor.

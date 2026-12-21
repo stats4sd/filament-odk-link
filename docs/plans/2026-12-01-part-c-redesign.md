@@ -12,29 +12,29 @@ C numbers below replace the old numbering. C13a becomes C1, the fresh schema bec
 
 | Order | Core and operational work | UI can start when the corresponding actions exist |
 | --- | --- | --- |
-| C0 | Staging containment, tracked separately | None |
+| C0 | Staging containment. Handled in the existing live systems, outside this plan. Not a blocker | None |
 | C1 → C2 | Test harness, then fresh schema, security and operation foundations | Plugin options, authorisation and reference panel wiring |
 | C3 → C4 | Template import, then owner adaptation and resolution | 7a admin workflows and early 7b components |
 | C5 → C6 | Central transport and access, then deploy and publish | 7b draft, publishing and access controls |
 | C7 → C8 | Translation round trip, then entity lists | Finish 7b and start 7c reference data |
 | C9 → C10 | Pull, record processing and archive, then export | Finish 7c and run acceptance |
 
-Start C0 independently. The [21 December decisions and defaults](2026-11-27-target-design.md#9-decision-record) resolve the outstanding design questions. Proceed with D3, D6, D26–28 and M1 as confirmed. Revisit other defaults only if implementation gives reason to do so.
+C0 is not part of this work and does not gate it: start C1 now. The [21 December decisions and defaults](2026-11-27-target-design.md#9-decision-record) resolve the outstanding design questions. Proceed with D3, D6, D26–28 and M1 as confirmed. Revisit other defaults only if implementation gives reason to do so.
 
 C3 can use the recorded fake for the Central check behind a narrow interface. C5 must connect it to the real client. C6 exercises static and choice attachments and defines the entity delivery boundary. Unavailable sources must fail clearly until C8 supplies them.
 
 ### How work lands
 
 - Aim for one PR per milestone. Split a large milestone into reviewable PRs if necessary. Keep the milestone open until its acceptance checks pass. UI PRs can follow individual core actions.
-- Each ledger row has one owner for **final proof**. Earlier PRs still test their own behaviour. Record the passing test in the ledger when the owning work merges. L70 is retired with its reason. C0 uses operational evidence and C1 proves the harness itself.
+- Each ledger row has one owner for **final proof**. Earlier PRs still test their own behaviour. Record the passing test in the ledger when the owning work merges. L70 is retired with its reason. C1 proves the harness itself.
 - C2 is a deliberate breaking transition. Inventory callers and tests first. Remove obsolete hooks, resources and jobs or temporarily unregister unavailable workflows across all three projects. Keep a bootable reference app and passing suites. Preserve behavioural tests as executable expectations where possible. Any temporary skip must name its finding or ledger id, owner and restoration milestone. Never skip a failing test for functionality still offered. No compatibility layer or release from an incomplete branch.
 - Every PR updates the roadmap, changes the plan status when appropriate, links its change log here and adds breaking changes to `packages/odk-link-core/UPGRADING.md`. Keep published reference config and migrations and dependent lock files in sync. Follow the repo's per-project Composer commands.
 
 ## C0. Staging containment
 
-**Operational work only.** Revoke old staging app users on Central and verify old QR credentials no longer work. If staging remains reachable, check previously public media and workbook URLs, the guest update route, exposed QR data and previously generated cross-owner CSVs. Restrict access or take the affected service offline until safe. Record the outcome without credentials. Verify actual exposure rather than inferring staging configuration from the reference app.
+**Handled outside this plan. Not a blocker.** Containment of the existing live systems (old staging app users on Central, old QR credentials, previously public media and workbook URLs, the guest update route, cross-owner CSVs) is being dealt with in those systems by their owners. This plan does not track, verify or record it, and no milestone or release check here waits on it.
 
-No old-line patches, migration commands or credential replacement project. The new release still needs private storage, authorised actions, escaped output, owner isolation and form-only access. Those checks belong to C2, C5–C6, C8 and step 7. Review P1–P3, P6, P30 and U6.
+No old-line patches, migration commands or credential replacement project in this repo. The security requirements for the new design are unchanged: the new release still needs private storage, authorised actions, escaped output, owner isolation and form-only access. Those checks belong to C2, C5–C6, C8 and step 7. Review P1–P3, P6, P30 and U6.
 
 ## C1. Establish the test harness
 
@@ -124,7 +124,7 @@ Keep `OdkLinkAdmin` and the host-composed team components. Use real panels in th
 - **Fresh host** after the UI is available, use only documented setup to reach a published form with no manual SQL, tinker or manual Central provisioning. Verify private media, role restrictions and cross-owner checks.
 - **End to end** run the reference app with four roles, two teams and three queue workers. Upload, replace from both entry points, add and hide choices, replace a module, insert a team-only module, translate, deploy concurrently and publish twice. Submit through Central, edit there, reject, delete, pull and export. Confirm a closed owner's final submissions remain readable.
 - **Real Central** replay the [round-two runbook](../code-reviews/2026-12-01-package-review-round-2.md#part-4-evidence-runs) with superseded steps explicitly accounted for. Pull 2,000 submissions within default per-job limits, demonstrate a metadata-only repeat poll measured in kilobytes and stress at 5,000. Include recovery after worker loss.
-- **Exit** every active ledger row names a passing test. No temporary transition skips remain. Record C0 evidence separately. Review Groundswell against the finished packages before planning its rebuild and cutover. Package acceptance alone does not migrate a host.
+- **Exit** every active ledger row names a passing test. No temporary transition skips remain. Review Groundswell against the finished packages before planning its rebuild and cutover. Package acceptance alone does not migrate a host.
 
 ## Implementation change logs
 
