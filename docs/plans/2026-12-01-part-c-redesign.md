@@ -2,7 +2,7 @@
 
 **Status**: In Progress
 
-C1 is done: the three suites run on MySQL with foreign keys on, the recorded Central fake, scenario inventory, synthetic workbooks, seeded profiles and the real-Central scaffold are in place. C2a is done: the fresh schema, the 27 models and the removal of all code bound to the old schema. C2b is done: boot validation, the access gate, the language installer and private downloads. C2c is done: the operation lifecycle, failure notifications and deletion guards. C2 is complete. C3 is in progress under [its implementation design](2026-12-21-part-c-c3-implementation.md): C3a (workbook reading, parsing and validation) and C3b (template creation and import) are done. C3c, C4 to C10 and step 7 remain. The real-Central suite has not yet run against a live Central.
+C1 is done: the three suites run on MySQL with foreign keys on, the recorded Central fake, scenario inventory, synthetic workbooks, seeded profiles and the real-Central scaffold are in place. C2a is done: the fresh schema, the 27 models and the removal of all code bound to the old schema. C2b is done: boot validation, the access gate, the language installer and private downloads. C2c is done: the operation lifecycle, failure notifications and deletion guards. C2 is complete. C3 is done under [its implementation design](2026-12-21-part-c-c3-implementation.md): workbook validation, template import with revisions, distribution and form sync. C4 to C10 and step 7 remain. The real-Central suite has not yet run against a live Central.
 
 Revised 2026-12-21. The [HTML decision record](../ODK%20Link%20Target%20Design.html#decisions) supersedes the original December proposal. Use the [target design](2026-11-27-target-design.md) for behaviour and schema, the [requirements ledger](2026-11-27-hotfix-requirements-ledger.md) for acceptance and the [round-two review](../code-reviews/2026-12-01-package-review-round-2.md) for reproduction evidence. The [parent plan](2026-11-27-package-review-and-redesign.md) preserves the earlier review and Groundswell context. [RESTRUCTURING.md](../../RESTRUCTURING.md) tracks delivery.
 
@@ -134,3 +134,4 @@ Keep `OdkLinkAdmin` and the host-composed team components. Use real panels in th
 - C2a: [2026-12-21-part-c-c2a-schema-and-models.md](../change-logs/2026-12-21-part-c-c2a-schema-and-models.md)
 - C2b: [2026-12-21-part-c-c2b-host-api.md](../change-logs/2026-12-21-part-c-c2b-host-api.md)
 - C2c: [2026-12-21-part-c-c2c-operations.md](../change-logs/2026-12-21-part-c-c2c-operations.md)
+- C3: [2026-12-21-part-c-c3-template-import.md](../change-logs/2026-12-21-part-c-c3-template-import.md)
