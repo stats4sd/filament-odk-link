@@ -9,3 +9,5 @@ packages/*/phpunit.xml
 phpstan.neon
 vendor
 .phpunit.cache
+*temp.temp
+.playwright-mcp
