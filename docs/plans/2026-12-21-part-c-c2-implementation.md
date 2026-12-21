@@ -1,6 +1,8 @@
 # Part C, milestone C2: implementation design
 
-**Status**: Not Started
+**Status**: In Progress
+
+C2a is done ([change log](../change-logs/2026-12-21-part-c-c2a-schema-and-models.md)). C2b and C2c remain.
 
 Implementation design for [C2 of the Part C plan](2026-12-01-part-c-redesign.md#c2-fresh-schema-contracts-permissions-and-operations). It turns [sections 1–3 of the target design](2026-11-27-target-design.md#2-schema) into columns, signatures and tests. Acceptance is in the [requirements ledger](2026-11-27-hotfix-requirements-ledger.md) (L53, L54, L74, L82, L83, L84). The findings it closes are in the [round-two review](../code-reviews/2026-12-01-package-review-round-2.md). The [HTML decision record](../ODK%20Link%20Target%20Design.html#data-model) supplied column hints; where it differs from the target design the target design wins ([section 9](#9-conflicts-between-the-html-record-and-the-target-design)).
 
