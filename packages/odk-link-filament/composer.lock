@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "4706646fb90d15df4feb74b4aaeb9114",
+    "content-hash": "65ee74f4178fd7c122b401d1ecc2eb17",
     "packages": [
         {
             "name": "anourvalar/eloquent-serialize",
@@ -71,61 +71,6 @@
             },
             "time": "2026-09-13T06:25:37+00:00",
             "published-time": "2026-09-13T06:26:57+00:00"
-        },
-        {
-            "name": "bacon/bacon-qr-code",
-            "version": "2.0.8",
-            "source": {
-                "type": "git",
-                "url": "https://github.com/Bacon/BaconQrCode.git",
-                "reference": "8674e51bb65af933a5ffaf1c308a660387c35c22"
-            },
-            "dist": {
-                "type": "zip",
-                "url": "https://api.github.com/repos/Bacon/BaconQrCode/zipball/8674e51bb65af933a5ffaf1c308a660387c35c22",
-                "reference": "8674e51bb65af933a5ffaf1c308a660387c35c22",
-                "shasum": ""
-            },
-            "require": {
-                "dasprid/enum": "^1.0.3",
-                "ext-iconv": "*",
-                "php": "^7.1 || ^8.0"
-            },
-            "require-dev": {
-                "phly/keep-a-changelog": "^2.1",
-                "phpunit/phpunit": "^7 | ^8 | ^9",
-                "spatie/phpunit-snapshot-assertions": "^4.2.9",
-                "squizlabs/php_codesniffer": "^3.4"
-            },
-            "suggest": {
-                "ext-imagick": "to generate QR code images"
-            },
-            "type": "library",
-            "autoload": {
-                "psr-4": {
-                    "BaconQrCode\\": "src/"
-                }
-            },
-            "notification-url": "https://packagist.org/downloads/",
-            "license": [
-                "BSD-2-Clause"
-            ],
-            "authors": [
-                {
-                    "name": "Ben Scholzen 'DASPRiD'",
-                    "email": "mail@dasprids.de",
-                    "homepage": "https://dasprids.de/",
-                    "role": "Developer"
-                }
-            ],
-            "description": "BaconQrCode is a QR code generator for PHP.",
-            "homepage": "https://github.com/Bacon/BaconQrCode",
-            "support": {
-                "issues": "https://github.com/Bacon/BaconQrCode/issues",
-                "source": "https://github.com/Bacon/BaconQrCode/tree/2.0.8"
-            },
-            "time": "2022-12-07T17:46:57+00:00",
-            "published-time": "2022-12-07T17:56:46+00:00"
         },
         {
             "name": "blade-ui-kit/blade-heroicons",
@@ -912,57 +857,6 @@
             "published-time": "2026-09-18T08:03:27+00:00"
         },
         {
-            "name": "dasprid/enum",
-            "version": "1.0.7",
-            "source": {
-                "type": "git",
-                "url": "https://github.com/DASPRiD/Enum.git",
-                "reference": "b5874fa9ed0043116c72162ec7f4fb50e02e7cce"
-            },
-            "dist": {
-                "type": "zip",
-                "url": "https://api.github.com/repos/DASPRiD/Enum/zipball/b5874fa9ed0043116c72162ec7f4fb50e02e7cce",
-                "reference": "b5874fa9ed0043116c72162ec7f4fb50e02e7cce",
-                "shasum": ""
-            },
-            "require": {
-                "php": ">=7.1 <9.0"
-            },
-            "require-dev": {
-                "phpunit/phpunit": "^7 || ^8 || ^9 || ^10 || ^11",
-                "squizlabs/php_codesniffer": "*"
-            },
-            "type": "library",
-            "autoload": {
-                "psr-4": {
-                    "DASPRiD\\Enum\\": "src/"
-                }
-            },
-            "notification-url": "https://packagist.org/downloads/",
-            "license": [
-                "BSD-2-Clause"
-            ],
-            "authors": [
-                {
-                    "name": "Ben Scholzen 'DASPRiD'",
-                    "email": "mail@dasprids.de",
-                    "homepage": "https://dasprids.de/",
-                    "role": "Developer"
-                }
-            ],
-            "description": "PHP 7.1 enum implementation",
-            "keywords": [
-                "enum",
-                "map"
-            ],
-            "support": {
-                "issues": "https://github.com/DASPRiD/Enum/issues",
-                "source": "https://github.com/DASPRiD/Enum/tree/1.0.7"
-            },
-            "time": "2025-09-16T12:23:56+00:00",
-            "published-time": "2025-09-16T12:25:04+00:00"
-        },
-        {
             "name": "dflydev/dot-access-data",
             "version": "v3.0.3",
             "source": {
@@ -1687,44 +1581,6 @@
             },
             "time": "2026-11-21T23:22:36+00:00",
             "published-time": "2026-11-21T23:22:41+00:00"
-        },
-        {
-            "name": "filament/spatie-laravel-media-library-plugin",
-            "version": "v5.12.0",
-            "source": {
-                "type": "git",
-                "url": "https://github.com/filamentphp/spatie-laravel-media-library-plugin.git",
-                "reference": "9af32801065f024cdb2795aa84a5e10425e89670"
-            },
-            "dist": {
-                "type": "zip",
-                "url": "https://api.github.com/repos/filamentphp/spatie-laravel-media-library-plugin/zipball/9af32801065f024cdb2795aa84a5e10425e89670",
-                "reference": "9af32801065f024cdb2795aa84a5e10425e89670",
-                "shasum": ""
-            },
-            "require": {
-                "filament/support": "self.version",
-                "php": "^8.2",
-                "spatie/laravel-medialibrary": "^11.0"
-            },
-            "type": "library",
-            "autoload": {
-                "psr-4": {
-                    "Filament\\": "src"
-                }
-            },
-            "notification-url": "https://packagist.org/downloads/",
-            "license": [
-                "MIT"
-            ],
-            "description": "Filament support for `spatie/laravel-medialibrary`.",
-            "homepage": "https://github.com/filamentphp/filament",
-            "support": {
-                "issues": "https://github.com/filamentphp/filament/issues",
-                "source": "https://github.com/filamentphp/filament"
-            },
-            "time": "2026-11-13T13:22:50+00:00",
-            "published-time": "2026-11-21T23:21:48+00:00"
         },
         {
             "name": "filament/support",
@@ -5767,133 +5623,6 @@
             "published-time": "2022-12-17T21:54:17+00:00"
         },
         {
-            "name": "shiftonelabs/laravel-cascade-deletes",
-            "version": "2.0.2",
-            "source": {
-                "type": "git",
-                "url": "https://github.com/shiftonelabs/laravel-cascade-deletes.git",
-                "reference": "bf1eeb195513b41a98bbcd0f598f601b0e006bc2"
-            },
-            "dist": {
-                "type": "zip",
-                "url": "https://api.github.com/repos/shiftonelabs/laravel-cascade-deletes/zipball/bf1eeb195513b41a98bbcd0f598f601b0e006bc2",
-                "reference": "bf1eeb195513b41a98bbcd0f598f601b0e006bc2",
-                "shasum": ""
-            },
-            "require": {
-                "illuminate/database": ">=9.0",
-                "illuminate/events": ">=9.0",
-                "php": ">=8.0.2"
-            },
-            "require-dev": {
-                "mockery/mockery": "~1.3",
-                "phpunit/phpunit": "~9.3 || ~10.0",
-                "shiftonelabs/codesniffer-standard": "0.*",
-                "squizlabs/php_codesniffer": "3.*"
-            },
-            "type": "library",
-            "autoload": {
-                "psr-4": {
-                    "ShiftOneLabs\\LaravelCascadeDeletes\\": "src/"
-                }
-            },
-            "notification-url": "https://packagist.org/downloads/",
-            "license": [
-                "MIT"
-            ],
-            "authors": [
-                {
-                    "name": "Patrick Carlo-Hickman",
-                    "email": "patrick@shiftonelabs.com"
-                }
-            ],
-            "description": "Adds application level cascading deletes to Eloquent Models.",
-            "homepage": "https://github.com/shiftonelabs/laravel-cascade-deletes",
-            "keywords": [
-                "cascade",
-                "deletes",
-                "eloquent",
-                "laravel",
-                "lumen",
-                "model"
-            ],
-            "support": {
-                "issues": "https://github.com/shiftonelabs/laravel-cascade-deletes/issues",
-                "source": "https://github.com/shiftonelabs/laravel-cascade-deletes"
-            },
-            "time": "2024-12-14T18:36:46+00:00",
-            "published-time": "2024-12-14T18:38:59+00:00"
-        },
-        {
-            "name": "simplesoftwareio/simple-qrcode",
-            "version": "4.2.0",
-            "source": {
-                "type": "git",
-                "url": "https://github.com/SimpleSoftwareIO/simple-qrcode.git",
-                "reference": "916db7948ca6772d54bb617259c768c9cdc8d537"
-            },
-            "dist": {
-                "type": "zip",
-                "url": "https://api.github.com/repos/SimpleSoftwareIO/simple-qrcode/zipball/916db7948ca6772d54bb617259c768c9cdc8d537",
-                "reference": "916db7948ca6772d54bb617259c768c9cdc8d537",
-                "shasum": ""
-            },
-            "require": {
-                "bacon/bacon-qr-code": "^2.0",
-                "ext-gd": "*",
-                "php": ">=7.2|^8.0"
-            },
-            "require-dev": {
-                "mockery/mockery": "~1",
-                "phpunit/phpunit": "~9"
-            },
-            "suggest": {
-                "ext-imagick": "Allows the generation of PNG QrCodes.",
-                "illuminate/support": "Allows for use within Laravel."
-            },
-            "type": "library",
-            "extra": {
-                "laravel": {
-                    "aliases": {
-                        "QrCode": "SimpleSoftwareIO\\QrCode\\Facades\\QrCode"
-                    },
-                    "providers": [
-                        "SimpleSoftwareIO\\QrCode\\QrCodeServiceProvider"
-                    ]
-                }
-            },
-            "autoload": {
-                "psr-4": {
-                    "SimpleSoftwareIO\\QrCode\\": "src"
-                }
-            },
-            "notification-url": "https://packagist.org/downloads/",
-            "license": [
-                "MIT"
-            ],
-            "authors": [
-                {
-                    "name": "Simple Software LLC",
-                    "email": "support@simplesoftware.io"
-                }
-            ],
-            "description": "Simple QrCode is a QR code generator made for Laravel.",
-            "homepage": "https://www.simplesoftware.io/#/docs/simple-qrcode",
-            "keywords": [
-                "Simple",
-                "generator",
-                "laravel",
-                "qrcode",
-                "wrapper"
-            ],
-            "support": {
-                "issues": "https://github.com/SimpleSoftwareIO/simple-qrcode/issues",
-                "source": "https://github.com/SimpleSoftwareIO/simple-qrcode/tree/4.2.0"
-            },
-            "time": "2021-02-08T20:43:55+00:00",
-            "published-time": "2021-02-08T20:45:55+00:00"
-        },
-        {
             "name": "spatie/image",
             "version": "3.9.10",
             "source": {
@@ -6400,18 +6129,14 @@
             "dist": {
                 "type": "path",
                 "url": "../odk-link-core",
-                "reference": "ec92494ac736f4493191b456a3a7b027620009bc"
+                "reference": "4368847b99d6b653d224b5ea43edfbd9d526e8a8"
             },
             "require": {
                 "illuminate/contracts": "^13.0",
-                "kirschbaum-development/eloquent-power-joins": "^4.0",
                 "maatwebsite/excel": "^4.0",
                 "php": "^8.4",
-                "shiftonelabs/laravel-cascade-deletes": "^2.0",
                 "spatie/laravel-medialibrary": "^11.0",
-                "spatie/laravel-package-tools": "^1.15.0",
-                "staudenmeir/belongs-to-through": "^2.18",
-                "staudenmeir/eloquent-has-many-deep": "^1.22"
+                "spatie/laravel-package-tools": "^1.15.0"
             },
             "require-dev": {
                 "larastan/larastan": "^3.0",
@@ -6487,183 +6212,6 @@
                 "symlink": true,
                 "relative": true
             }
-        },
-        {
-            "name": "staudenmeir/belongs-to-through",
-            "version": "v2.18",
-            "source": {
-                "type": "git",
-                "url": "https://github.com/staudenmeir/belongs-to-through.git",
-                "reference": "accb37643cf4829319617923877d11b55558a099"
-            },
-            "dist": {
-                "type": "zip",
-                "url": "https://api.github.com/repos/staudenmeir/belongs-to-through/zipball/accb37643cf4829319617923877d11b55558a099",
-                "reference": "accb37643cf4829319617923877d11b55558a099",
-                "shasum": ""
-            },
-            "require": {
-                "illuminate/database": "^13.0",
-                "php": "^8.3"
-            },
-            "require-dev": {
-                "barryvdh/laravel-ide-helper": "^3.0",
-                "larastan/larastan": "^3.0",
-                "laravel/framework": "^13.0",
-                "mockery/mockery": "^1.5.1",
-                "orchestra/testbench-core": "^11.0",
-                "phpunit/phpunit": "^12.5"
-            },
-            "type": "library",
-            "extra": {
-                "laravel": {
-                    "providers": [
-                        "Staudenmeir\\BelongsToThrough\\IdeHelperServiceProvider"
-                    ]
-                }
-            },
-            "autoload": {
-                "psr-4": {
-                    "Znck\\Eloquent\\": "src/",
-                    "Staudenmeir\\BelongsToThrough\\": "src/"
-                }
-            },
-            "notification-url": "https://packagist.org/downloads/",
-            "license": [
-                "MIT"
-            ],
-            "authors": [
-                {
-                    "name": "Rahul Kadyan",
-                    "email": "hi@znck.me"
-                },
-                {
-                    "name": "Jonas Staudenmeir",
-                    "email": "mail@jonas-staudenmeir.de"
-                }
-            ],
-            "description": "Laravel Eloquent BelongsToThrough relationships",
-            "support": {
-                "issues": "https://github.com/staudenmeir/belongs-to-through/issues",
-                "source": "https://github.com/staudenmeir/belongs-to-through/tree/v2.18"
-            },
-            "funding": [
-                {
-                    "url": "https://paypal.me/JonasStaudenmeir",
-                    "type": "custom"
-                }
-            ],
-            "time": "2026-02-28T16:25:30+00:00",
-            "published-time": "2026-02-28T16:27:07+00:00"
-        },
-        {
-            "name": "staudenmeir/eloquent-has-many-deep",
-            "version": "v1.22.1",
-            "source": {
-                "type": "git",
-                "url": "https://github.com/staudenmeir/eloquent-has-many-deep.git",
-                "reference": "e4fe26fd2acaab05cc283bb916d813425f960947"
-            },
-            "dist": {
-                "type": "zip",
-                "url": "https://api.github.com/repos/staudenmeir/eloquent-has-many-deep/zipball/e4fe26fd2acaab05cc283bb916d813425f960947",
-                "reference": "e4fe26fd2acaab05cc283bb916d813425f960947",
-                "shasum": ""
-            },
-            "require": {
-                "illuminate/database": "^13.0",
-                "php": "^8.3",
-                "staudenmeir/eloquent-has-many-deep-contracts": "^1.4"
-            },
-            "require-dev": {
-                "awobaz/compoships": "^2.5.5",
-                "barryvdh/laravel-ide-helper": "^3.0",
-                "larastan/larastan": "^3.0",
-                "laravel/framework": "^13.0",
-                "mockery/mockery": "^1.6",
-                "orchestra/testbench-core": "^11.0",
-                "phpunit/phpunit": "^12.5",
-                "staudenmeir/eloquent-json-relations": "v1.15",
-                "staudenmeir/laravel-adjacency-list": "v1.26"
-            },
-            "type": "library",
-            "extra": {
-                "laravel": {
-                    "providers": [
-                        "Staudenmeir\\EloquentHasManyDeep\\IdeHelperServiceProvider"
-                    ]
-                }
-            },
-            "autoload": {
-                "psr-4": {
-                    "Staudenmeir\\EloquentHasManyDeep\\": "src/"
-                }
-            },
-            "notification-url": "https://packagist.org/downloads/",
-            "license": [
-                "MIT"
-            ],
-            "authors": [
-                {
-                    "name": "Jonas Staudenmeir",
-                    "email": "mail@jonas-staudenmeir.de"
-                }
-            ],
-            "description": "Laravel Eloquent HasManyThrough relationships with unlimited levels",
-            "support": {
-                "issues": "https://github.com/staudenmeir/eloquent-has-many-deep/issues",
-                "source": "https://github.com/staudenmeir/eloquent-has-many-deep/tree/v1.22.1"
-            },
-            "funding": [
-                {
-                    "url": "https://paypal.me/JonasStaudenmeir",
-                    "type": "custom"
-                }
-            ],
-            "time": "2026-03-14T10:53:06+00:00",
-            "published-time": "2026-03-14T10:55:08+00:00"
-        },
-        {
-            "name": "staudenmeir/eloquent-has-many-deep-contracts",
-            "version": "v1.4",
-            "source": {
-                "type": "git",
-                "url": "https://github.com/staudenmeir/eloquent-has-many-deep-contracts.git",
-                "reference": "6eadbd6904c057e9439f86f8de185f56693fa537"
-            },
-            "dist": {
-                "type": "zip",
-                "url": "https://api.github.com/repos/staudenmeir/eloquent-has-many-deep-contracts/zipball/6eadbd6904c057e9439f86f8de185f56693fa537",
-                "reference": "6eadbd6904c057e9439f86f8de185f56693fa537",
-                "shasum": ""
-            },
-            "require": {
-                "illuminate/database": "^13.0",
-                "php": "^8.3"
-            },
-            "type": "library",
-            "autoload": {
-                "psr-4": {
-                    "Staudenmeir\\EloquentHasManyDeepContracts\\": "src/"
-                }
-            },
-            "notification-url": "https://packagist.org/downloads/",
-            "license": [
-                "MIT"
-            ],
-            "authors": [
-                {
-                    "name": "Jonas Staudenmeir",
-                    "email": "mail@jonas-staudenmeir.de"
-                }
-            ],
-            "description": "Contracts for staudenmeir/eloquent-has-many-deep",
-            "support": {
-                "issues": "https://github.com/staudenmeir/eloquent-has-many-deep-contracts/issues",
-                "source": "https://github.com/staudenmeir/eloquent-has-many-deep-contracts/tree/v1.4"
-            },
-            "time": "2026-02-28T21:33:50+00:00",
-            "published-time": "2026-02-28T21:35:14+00:00"
         },
         {
             "name": "symfony/clock",

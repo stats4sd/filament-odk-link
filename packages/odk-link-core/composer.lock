@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "cb34f5c7dac463419539741f60a63d4c",
+    "content-hash": "d3ddaa8c9509778f103728df5ae69a9e",
     "packages": [
         {
             "name": "brick/math",
@@ -1214,69 +1214,6 @@
                 }
             ],
             "time": "2026-08-24T17:13:02+00:00"
-        },
-        {
-            "name": "kirschbaum-development/eloquent-power-joins",
-            "version": "4.3.7",
-            "source": {
-                "type": "git",
-                "url": "https://github.com/kirschbaum-development/eloquent-power-joins.git",
-                "reference": "301e36dda863d8e5a0959fa112edc4cc6a327b96"
-            },
-            "dist": {
-                "type": "zip",
-                "url": "https://api.github.com/repos/kirschbaum-development/eloquent-power-joins/zipball/301e36dda863d8e5a0959fa112edc4cc6a327b96",
-                "reference": "301e36dda863d8e5a0959fa112edc4cc6a327b96",
-                "shasum": ""
-            },
-            "require": {
-                "illuminate/database": "^11.42|^12.0|^13.0",
-                "illuminate/support": "^11.42|^12.0|^13.0",
-                "php": "^8.2"
-            },
-            "require-dev": {
-                "friendsofphp/php-cs-fixer": "dev-master",
-                "laravel/legacy-factories": "^1.0@dev|dev-master",
-                "orchestra/testbench": "^9.0|^10.0|^11.0",
-                "phpunit/phpunit": "^10.0|^11.0|^12.0"
-            },
-            "type": "library",
-            "extra": {
-                "laravel": {
-                    "providers": [
-                        "Kirschbaum\\PowerJoins\\PowerJoinsServiceProvider"
-                    ]
-                }
-            },
-            "autoload": {
-                "psr-4": {
-                    "Kirschbaum\\PowerJoins\\": "src"
-                }
-            },
-            "notification-url": "https://packagist.org/downloads/",
-            "license": [
-                "MIT"
-            ],
-            "authors": [
-                {
-                    "name": "Luis Dalmolin",
-                    "email": "luis.nh@gmail.com",
-                    "role": "Developer"
-                }
-            ],
-            "description": "The Laravel magic applied to joins.",
-            "homepage": "https://github.com/kirschbaum-development/eloquent-power-joins",
-            "keywords": [
-                "eloquent",
-                "join",
-                "laravel",
-                "mysql"
-            ],
-            "support": {
-                "issues": "https://github.com/kirschbaum-development/eloquent-power-joins/issues",
-                "source": "https://github.com/kirschbaum-development/eloquent-power-joins/tree/4.3.7"
-            },
-            "time": "2026-12-17T19:44:18+00:00"
         },
         {
             "name": "laravel/framework",
@@ -3719,63 +3656,6 @@
             "time": "2026-11-14T23:23:20+00:00"
         },
         {
-            "name": "shiftonelabs/laravel-cascade-deletes",
-            "version": "2.0.2",
-            "source": {
-                "type": "git",
-                "url": "https://github.com/shiftonelabs/laravel-cascade-deletes.git",
-                "reference": "bf1eeb195513b41a98bbcd0f598f601b0e006bc2"
-            },
-            "dist": {
-                "type": "zip",
-                "url": "https://api.github.com/repos/shiftonelabs/laravel-cascade-deletes/zipball/bf1eeb195513b41a98bbcd0f598f601b0e006bc2",
-                "reference": "bf1eeb195513b41a98bbcd0f598f601b0e006bc2",
-                "shasum": ""
-            },
-            "require": {
-                "illuminate/database": ">=9.0",
-                "illuminate/events": ">=9.0",
-                "php": ">=8.0.2"
-            },
-            "require-dev": {
-                "mockery/mockery": "~1.3",
-                "phpunit/phpunit": "~9.3 || ~10.0",
-                "shiftonelabs/codesniffer-standard": "0.*",
-                "squizlabs/php_codesniffer": "3.*"
-            },
-            "type": "library",
-            "autoload": {
-                "psr-4": {
-                    "ShiftOneLabs\\LaravelCascadeDeletes\\": "src/"
-                }
-            },
-            "notification-url": "https://packagist.org/downloads/",
-            "license": [
-                "MIT"
-            ],
-            "authors": [
-                {
-                    "name": "Patrick Carlo-Hickman",
-                    "email": "patrick@shiftonelabs.com"
-                }
-            ],
-            "description": "Adds application level cascading deletes to Eloquent Models.",
-            "homepage": "https://github.com/shiftonelabs/laravel-cascade-deletes",
-            "keywords": [
-                "cascade",
-                "deletes",
-                "eloquent",
-                "laravel",
-                "lumen",
-                "model"
-            ],
-            "support": {
-                "issues": "https://github.com/shiftonelabs/laravel-cascade-deletes/issues",
-                "source": "https://github.com/shiftonelabs/laravel-cascade-deletes"
-            },
-            "time": "2024-12-14T18:36:46+00:00"
-        },
-        {
             "name": "spatie/image",
             "version": "3.9.12",
             "source": {
@@ -4136,180 +4016,6 @@
                 }
             ],
             "time": "2026-12-16T10:29:14+00:00"
-        },
-        {
-            "name": "staudenmeir/belongs-to-through",
-            "version": "v2.18",
-            "source": {
-                "type": "git",
-                "url": "https://github.com/staudenmeir/belongs-to-through.git",
-                "reference": "accb37643cf4829319617923877d11b55558a099"
-            },
-            "dist": {
-                "type": "zip",
-                "url": "https://api.github.com/repos/staudenmeir/belongs-to-through/zipball/accb37643cf4829319617923877d11b55558a099",
-                "reference": "accb37643cf4829319617923877d11b55558a099",
-                "shasum": ""
-            },
-            "require": {
-                "illuminate/database": "^13.0",
-                "php": "^8.3"
-            },
-            "require-dev": {
-                "barryvdh/laravel-ide-helper": "^3.0",
-                "larastan/larastan": "^3.0",
-                "laravel/framework": "^13.0",
-                "mockery/mockery": "^1.5.1",
-                "orchestra/testbench-core": "^11.0",
-                "phpunit/phpunit": "^12.5"
-            },
-            "type": "library",
-            "extra": {
-                "laravel": {
-                    "providers": [
-                        "Staudenmeir\\BelongsToThrough\\IdeHelperServiceProvider"
-                    ]
-                }
-            },
-            "autoload": {
-                "psr-4": {
-                    "Znck\\Eloquent\\": "src/",
-                    "Staudenmeir\\BelongsToThrough\\": "src/"
-                }
-            },
-            "notification-url": "https://packagist.org/downloads/",
-            "license": [
-                "MIT"
-            ],
-            "authors": [
-                {
-                    "name": "Rahul Kadyan",
-                    "email": "hi@znck.me"
-                },
-                {
-                    "name": "Jonas Staudenmeir",
-                    "email": "mail@jonas-staudenmeir.de"
-                }
-            ],
-            "description": "Laravel Eloquent BelongsToThrough relationships",
-            "support": {
-                "issues": "https://github.com/staudenmeir/belongs-to-through/issues",
-                "source": "https://github.com/staudenmeir/belongs-to-through/tree/v2.18"
-            },
-            "funding": [
-                {
-                    "url": "https://paypal.me/JonasStaudenmeir",
-                    "type": "custom"
-                }
-            ],
-            "time": "2026-02-28T16:25:30+00:00"
-        },
-        {
-            "name": "staudenmeir/eloquent-has-many-deep",
-            "version": "v1.22.1",
-            "source": {
-                "type": "git",
-                "url": "https://github.com/staudenmeir/eloquent-has-many-deep.git",
-                "reference": "e4fe26fd2acaab05cc283bb916d813425f960947"
-            },
-            "dist": {
-                "type": "zip",
-                "url": "https://api.github.com/repos/staudenmeir/eloquent-has-many-deep/zipball/e4fe26fd2acaab05cc283bb916d813425f960947",
-                "reference": "e4fe26fd2acaab05cc283bb916d813425f960947",
-                "shasum": ""
-            },
-            "require": {
-                "illuminate/database": "^13.0",
-                "php": "^8.3",
-                "staudenmeir/eloquent-has-many-deep-contracts": "^1.4"
-            },
-            "require-dev": {
-                "awobaz/compoships": "^2.5.5",
-                "barryvdh/laravel-ide-helper": "^3.0",
-                "larastan/larastan": "^3.0",
-                "laravel/framework": "^13.0",
-                "mockery/mockery": "^1.6",
-                "orchestra/testbench-core": "^11.0",
-                "phpunit/phpunit": "^12.5",
-                "staudenmeir/eloquent-json-relations": "v1.15",
-                "staudenmeir/laravel-adjacency-list": "v1.26"
-            },
-            "type": "library",
-            "extra": {
-                "laravel": {
-                    "providers": [
-                        "Staudenmeir\\EloquentHasManyDeep\\IdeHelperServiceProvider"
-                    ]
-                }
-            },
-            "autoload": {
-                "psr-4": {
-                    "Staudenmeir\\EloquentHasManyDeep\\": "src/"
-                }
-            },
-            "notification-url": "https://packagist.org/downloads/",
-            "license": [
-                "MIT"
-            ],
-            "authors": [
-                {
-                    "name": "Jonas Staudenmeir",
-                    "email": "mail@jonas-staudenmeir.de"
-                }
-            ],
-            "description": "Laravel Eloquent HasManyThrough relationships with unlimited levels",
-            "support": {
-                "issues": "https://github.com/staudenmeir/eloquent-has-many-deep/issues",
-                "source": "https://github.com/staudenmeir/eloquent-has-many-deep/tree/v1.22.1"
-            },
-            "funding": [
-                {
-                    "url": "https://paypal.me/JonasStaudenmeir",
-                    "type": "custom"
-                }
-            ],
-            "time": "2026-03-14T10:53:06+00:00"
-        },
-        {
-            "name": "staudenmeir/eloquent-has-many-deep-contracts",
-            "version": "v1.4",
-            "source": {
-                "type": "git",
-                "url": "https://github.com/staudenmeir/eloquent-has-many-deep-contracts.git",
-                "reference": "6eadbd6904c057e9439f86f8de185f56693fa537"
-            },
-            "dist": {
-                "type": "zip",
-                "url": "https://api.github.com/repos/staudenmeir/eloquent-has-many-deep-contracts/zipball/6eadbd6904c057e9439f86f8de185f56693fa537",
-                "reference": "6eadbd6904c057e9439f86f8de185f56693fa537",
-                "shasum": ""
-            },
-            "require": {
-                "illuminate/database": "^13.0",
-                "php": "^8.3"
-            },
-            "type": "library",
-            "autoload": {
-                "psr-4": {
-                    "Staudenmeir\\EloquentHasManyDeepContracts\\": "src/"
-                }
-            },
-            "notification-url": "https://packagist.org/downloads/",
-            "license": [
-                "MIT"
-            ],
-            "authors": [
-                {
-                    "name": "Jonas Staudenmeir",
-                    "email": "mail@jonas-staudenmeir.de"
-                }
-            ],
-            "description": "Contracts for staudenmeir/eloquent-has-many-deep",
-            "support": {
-                "issues": "https://github.com/staudenmeir/eloquent-has-many-deep-contracts/issues",
-                "source": "https://github.com/staudenmeir/eloquent-has-many-deep-contracts/tree/v1.4"
-            },
-            "time": "2026-02-28T21:33:50+00:00"
         },
         {
             "name": "symfony/clock",
@@ -11640,5 +11346,5 @@
         "php": "^8.4"
     },
     "platform-dev": {},
-    "plugin-api-version": "2.9.0"
+    "plugin-api-version": "2.11.0"
 }
