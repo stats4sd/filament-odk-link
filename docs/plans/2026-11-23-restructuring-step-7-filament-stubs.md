@@ -1,6 +1,8 @@
 # Restructuring Step 7: Filament UI as stubs plus an install command
 
-**Status:** Not Started
+**Status:** Abandoned
+
+Abandoned 2026-12-02, before any of it was built. The redesign decisions keep the admin UI as runtime code: `OdkLinkAdmin` stays and gains options, and team-facing screens ship as runtime components a host places in its own pages. There is no install command that copies UI into the host, no stubs and no drift check. The reason is that fixes then reach every host through `composer update` instead of being merged by hand into each host's copy, and the one real host changes no admin screen. Step 7 is now the runtime UI in the [Part C plan](2026-12-01-part-c-redesign.md#step-7-runtime-ui-alongside-part-c); the decision is recorded in section 9 of the [target design](2026-11-27-target-design.md#9-decision-record) (D1–D2). The text below is kept as a record of the proposal and its inventory of the old UI.
 
 Plan refreshed 2026-11-24 against `dev` at `fd19643`, after step 6 merged (PR #177). Changes in the refresh: inventory re-checked and paths updated, the `DatasetTable` item dropped because PR #179 already landed it, commit 1 details tightened after a trial run (reverted, nothing committed), the fate of the package's panel tests added to commit 4, the baseline count corrected, and the doc list in commit 6 completed.
 

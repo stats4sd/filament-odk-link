@@ -2,20 +2,21 @@
 
 **Status**: In Progress
 
-Written 2026-11-27 as part B1 of [2026-11-27-package-review-and-redesign.md](2026-11-27-package-review-and-redesign.md). **Updated 2026-12-01** after part B was re-run against MySQL, a real ODK Central and the local Groundswell checkout: rows L55–L80 added, four rows corrected, the Owner column renumbered to the items of [2026-12-01-part-c-redesign.md](2026-12-01-part-c-redesign.md), and a section added on what was measured on `dev`. Every row is open. A row is closed when the C item that owns it merges with a passing test named in the Status column.
+Revised 2026-12-21. [Part B](2026-11-27-package-review-and-redesign.md) established the original behaviours. The [HTML decisions](../ODK%20Link%20Target%20Design.html#decisions) and [revised design](2026-11-27-target-design.md) govern the target. L01–L81 retain their ids and sources. L82–L102 cover new design guarantees and measured failures. No implementation is complete.
 
 ## What this is
 
 The `staging-hotfix-20261026` branch and the Groundswell app (`stats4sd/groundswell_platform`) fixed problems found in real use. That code is not ported to `dev`. This file records what those fixes established, so the redesign cannot lose it.
 
-- **Sources covered**: every non-merge package commit `e048b4b..b436265`; `Hot_Fix_List.xlsx` rows (app PRs #68–#85); app PRs #86–#88; the "not fixed" notes in the app's own plan files; from 2026-12-01, the app's own tests of package behaviour (read from the local checkout at `7f4a2bd`) and the round 2 review. No newer hotfix exists: the staging branch tip is still `b436265`.
+- **Sources covered**: every non-merge package commit `e048b4b..b436265`; `Hot_Fix_List.xlsx` rows (app PRs #68–#85); app PRs #86–#88; the "not fixed" notes in the app's own plan files; from 2026-12-01, the app's own tests of package behaviour (read from the local checkout at `7f4a2bd`) and the round 2 review.
 - **Hotfix tests** are cited as `file › title` and live on `origin/staging-hotfix-20261026` under `tests/`. App tests live in the app repo under `tests/Feature/`.
 - **Cause** refers to the six causes in the plan: 1 no canonical choice list, 2 template-wide relations include team versions, 3 identity by name or nullable key, 4 side effects in model events that writes bypass, 5 `processing` used as a lock, 6 no rule for locale inheritance or a missing owner. "Feature" means new behaviour, not a defect.
-- **Kind**: *Rule* must hold in the new design and needs a test. *Feature* must be re-implemented. *Disappears* exists only because of a cause the redesign removes; the row stays so the removal is checked, and the test named is the one proving the underlying behaviour still holds.
+- **Owner** is the [Part C](2026-12-01-part-c-redesign.md) milestone responsible for final proof. Earlier milestones test their own part. Replace Open with the passing test name when the owning change merges. Only explicitly retired rows need no test.
+- **Source** names historical evidence, including obsolete class names and tests. Where behaviour changed, test the requirement column. L02, L07, L20, L35, L40–L47, L65 and L69–L76 reflect changed rules for validation, collisions, modules, operations and languages. L70 is retired. Extension variants are out of scope.
 
 ## Adding a row
 
-A hotfix made on the staging branch after 2026-11-27 gets a row here in the same week: the rule in one sentence, the PR and commit, the test that shows it. It is not ported as code.
+No further old-line development is planned. Record newly discovered requirements here with evidence and a delivery milestone. Do not port the staging implementation.
 
 ## Ledger
 
@@ -23,90 +24,90 @@ A hotfix made on the staging branch after 2026-11-27 gets a row here in the same
 
 | ID | Requirement | Kind | Source | Cause | Owner | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| L01 | A choice that appears in a list is exported with its labels, whichever module the list is used in. | Rule | `9d124c2`, `e8d6e05`; app #71, #79; `XlsformChoicesExportTest › exports the labelled entry when same-named lists hold the same entry…`, `› does not pick an entry that only has blank placeholder rows…`, `› fills each locale from whichever same-named entry has text for it`, `› exports the labels of the complete entry when a newer duplicate only holds blank rows…` | 1 | C1 | Open |
-| L02 | An entry with no label in any language is still exported (ODK reports it; see L31). A locale with no text for an entry is exported blank, never borrowed from another language. | Rule | `e8d6e05`; `XlsformChoicesExportTest › still exports an entry that has no label in any list`, `› leaves a locale blank when no same-named entry has text for it` | 1 | C1, C4 | Open |
-| L03 | Choices are exported in template (file) order, not alphabetical. | Rule | `9d124c2`; app #71; `XlsformChoicesExportTest › exports choices in template order, with entries added later by the team last` | 1 | C1 | Open |
-| L04 | Entries added by a team come after the global entries of the list, including after a template re-import. | Rule | `3177aac`; app #71; `XlsformChoicesExportTest › exports team entries after the global ones even when the global entries were recreated later` | 1, 3 | C1 | Open |
-| L05 | An entry a team removed from its context is left out of that team's generated form, its choice-list media attachments and `getOwnedEntries`. | Rule | `ea6885f`; app #73; `XlsformChoicesExportTest › leaves out an entry the owner removed from context but keeps the others in the list`, `› leaves removed entries out of getOwnedEntries` | 1 | C1 | Open |
-| L06 | A removal applies only to the team that made it. | Rule | `XlsformChoicesExportTest › does not apply a removal made by another team` | 1 | C1 | Open |
-| L07 | A removal applies to the list as the team sees it: the entry is gone wherever that list is used in the form, and a team-added entry with the same name is gone too. It does not affect an entry with the same name in a different list. | Rule | `ea6885f`; app #68; `XlsformChoicesExportTest › leaves out the entry from every same-named list when it was removed in only one copy`, `› leaves out a team-owned entry that has the same name as a removed entry`, `› does not leave out an entry with the same name in a different list` | 1 | C1 | Open |
-| L08 | Removing or restoring an entry marks the team's forms as needing a new draft. | Rule | app #73 (`ChoiceListSiblingService::toggleRemoved`) | 4 | C1, C3 | Open |
-| L09 | A list used in several modules is shown to a team as one list, and an edit, addition, deletion or removal made once applies everywhere it is used. | Disappears (C1: one list row) | app #68 (`ChoiceListSiblingService`, `choice-lists:sync-removed-entries`), app plan `2026-10-19-choice-list-duplicate-names` | 1 | C1 | Open |
-| L10 | Editing a team entry without changing its name succeeds. Renaming it to a name another entry of the same team already uses in that list is rejected. | Rule | app #81 (`ChoiceListEntryResource` unique rule) | 1, 3 | C1 | Open |
-| L11 | The admin choice-list screen and the team choice-list screen act on the same data. Today an admin edit reaches one copy only. | Rule | found in review of app `AdminPanelProvider` vs package `ChoiceListResource` | 1 | C1 | Open |
+| L01 | A choice that appears in a list is exported with its labels, whichever module the list is used in. | Rule | `9d124c2`, `e8d6e05`; app #71, #79; `XlsformChoicesExportTest › exports the labelled entry when same-named lists hold the same entry…`, `› does not pick an entry that only has blank placeholder rows…`, `› fills each locale from whichever same-named entry has text for it`, `› exports the labels of the complete entry when a newer duplicate only holds blank rows…` | 1 | C6 | Open |
+| L02 | Keep missing text visible during inspection. Never fill it from another language. L81 blocks deployment of missing required labels, superseding the old blank-label export test. | Rule | `e8d6e05`; `XlsformChoicesExportTest › still exports an entry that has no label in any list`, `› leaves a locale blank when no same-named entry has text for it` | 1 | C6 | Open |
+| L03 | Choices are exported in template (file) order, not alphabetical. | Rule | `9d124c2`; app #71; `XlsformChoicesExportTest › exports choices in template order, with entries added later by the team last` | 1 | C6 | Open |
+| L04 | Team choices follow template choices, including after re-import. | Rule | `3177aac`; app #71; `XlsformChoicesExportTest › exports team entries after the global ones even when the global entries were recreated later` | 1, 3 | C6 | Open |
+| L05 | Omit a hidden choice from the resolved form, generated workbook, choice-list CSV and translation input. | Rule | `ea6885f`; app #73; `XlsformChoicesExportTest › leaves out an entry the owner removed from context but keeps the others in the list`, `› leaves removed entries out of getOwnedEntries` | 1 | C6 | Open |
+| L06 | A removal applies only to the team that made it. | Rule | `XlsformChoicesExportTest › does not apply a removal made by another team` | 1 | C4 | Open |
+| L07 | Hiding a choice applies across every use of that list, without affecting other lists. Reject or report a collision on the same choice name and filter under D7, preserving distinct cascade filters. | Rule | `ea6885f`; app #68; `XlsformChoicesExportTest › leaves out the entry from every same-named list when it was removed in only one copy`, `› leaves out a team-owned entry that has the same name as a removed entry`, `› does not leave out an entry with the same name in a different list` | 1 | C4 | Open |
+| L08 | Hide and restore mark only that team's affected forms as possibly out of date. | Rule | app #73 (`ChoiceListSiblingService::toggleRemoved`) | 4 | C4 | Open |
+| L09 | Every module using a template list reaches the same choices. A team sees one list and an edit once applies everywhere. | Rule | app #68 (`ChoiceListSiblingService`, `choice-lists:sync-removed-entries`), app plan `2026-10-19-choice-list-duplicate-names` | 1 | 7b | Open |
+| L10 | Editing a team entry without changing its name succeeds. Renaming it to a name another entry of the same team already uses in that list is rejected. | Rule | app #81 (`ChoiceListEntryResource` unique rule) | 1, 3 | C4 | Open |
+| L11 | The admin and team screens use the same list with the correct owner permissions. | Rule | found in review of app `AdminPanelProvider` vs package `ChoiceListResource` | 1 | 7b | Open |
 
 ### Template upload and Replace XLSForm
 
 | ID | Requirement | Kind | Source | Cause | Owner | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| L12 | Re-importing a template changes only template-owned (global) content. Team-owned module versions, their rows, lists and entries are untouched. | Rule | `253ebc5` (PR #162); app #75; `XlsformTemplateImportScopeTest › limits the template import scope to the global versions`, `PrepareSurveyRowPathsTest › walks all global versions of a template together and leaves team-owned copies alone`; app `ReplaceXlsformKeepsTeamVersionsTest` | 2 | C1, C2 | Open |
-| L13 | Import cleanup never deletes rows of another template (the old cleanup deleted every empty choice list in the database). | Rule | `253ebc5`; Codex B4 | 2 | C2 | Open |
-| L14 | After a re-import every existing team form picks up the change: new modules are attached and the form is marked as needing a new draft, without waiting for an unrelated save. | Rule | `253ebc5` (`syncTeamFormsWithTemplate`); app #75 | 4 | C2 | Open |
-| L15 | A module added to the template is inserted in each team form directly after the module that precedes it in the template (after that module's local version if it has one, with room left for its own local version; first if it is first). Modules the form already has do not move, and a team's own re-ordering is kept. | Rule | `253ebc5`; `XlsformSyncInsertOrderTest` (6 tests) | 4 | C1, C2 | Open |
-| L16 | Importing the same file twice keeps the ids of all global choice entries, with or without a cascade filter, so team-locale strings and removals linked to them survive. | Rule | `f9d12cb` (PR #164); app #78; `XlsformTemplateChoicesImportTest › keeps the ids of all global entries when the same choices are imported twice`, `› keeps a team locale language string linked to the same entry after a second import and cleanup`, `› keeps the ids of entries with a cascade filter, including the same name with different filters` | 3 | C1 | Open |
-| L17 | An entry dropped from the file is deleted with its strings; a new one is inserted; an existing one has its properties updated. A team-owned entry with the same name is never matched or changed by the import. | Rule | `XlsformTemplateChoicesImportTest › deletes an entry removed from the file…`, `› updates the properties of an existing entry from the new file`, `› does not match or change a team-owned entry with the same name in the same list` | 3 | C1, C2 | Open |
-| L18 | Default-language strings from the template file reach the entry wherever its list is used, on first import, on re-import of the same file and when the text changes. They are never written to a team-owned entry. A survey-row string is written to one row only. | Disappears for the "every same-named list" part (C1); Rule for the rest | `a9cd47e`, `dbc5add` (PR #181); `XlsformTemplateLanguageStringImportTest` (4 tests), `ImportAllLanguageStringsTest` (3 tests) | 1 | C1, C2 | Open |
-| L19 | A global entry never ends up without its default-language strings while keeping team strings. | Disappears (C1: strings stored once) | `9d124c2`, `a9cd47e`; `AddMissingChoiceListStringsTest` (7 tests); app repair R1 | 1 | C1 | Open |
-| L20 | A module's `can_be_extended` / `can_be_replaced` flags are set from the file only when the file has a `localisable_module` column; otherwise values set in the admin panel are kept. | Rule | `e32757c`; `XlsformModuleImportTest` (3 tests) | — | C2 | Open |
-| L21 | A team form's replaceable module is swapped for that form's own local version, never a same-named local version from another template. A module that cannot be replaced stays on its global version. | Rule | `e32757c`; app #71 (repair R2); `XlsformLocaliseModulesTest` (2 tests); Codex B10 | 3 | C1 | Open |
-| L22 | Syncing a form with its template works when the owning team has been soft-deleted (or the rule becomes: such forms are skipped, see L38). | Rule | `29243b2` (PR #163); app #77 | 6 | C4 | Open |
-| L23 | "Replace XLSForm" behaves identically from the template list and from the template view page, with the same validation and the same guard while an import is running. | Rule | `80b95d2`; issue #124; app #71 | — | C2 | Open |
-| L24 | Team clones of a module version have a defined relationship to a template re-import. Today they are snapshots that never receive new or changed questions. | Rule (decision needed in B2) | app plan `2026-11-09-prune-stale-rows-on-replace-xlsform`, "out of scope" | 2 | C1 | Open |
-| L25 | A team form is never switched to an empty local version. | Rule | app plan `2026-11-09…` hardening note; app issue `2026-10-28-empty-local-farm-info-module-version`; repair R3 | 3 | C1, C6 | Open |
-| L26 | A renamed choice entry keeps its team strings where the file gives a stable way to recognise it; otherwise the limitation is documented. | Rule (decision needed in B2) | app plan `2026-11-11-keep-choice-entry-ids…`, "unavoidable without a stable identifier" | 3 | C1 | Open |
+| L12 | Re-import changes only template content. Preserve owner variants, rows, lists, choices and text even when a template parent disappears. | Rule | `253ebc5` (PR #162); app #75; `XlsformTemplateImportScopeTest › limits the template import scope to the global versions`, `PrepareSurveyRowPathsTest › walks all global versions of a template together and leaves team-owned copies alone`; app `ReplaceXlsformKeepsTeamVersionsTest` | 2 | C3 | Open |
+| L13 | Import cleanup never deletes rows of another template (the old cleanup deleted every empty choice list in the database). | Rule | `253ebc5`; Codex B4 | 2 | C3 | Open |
+| L14 | After a changed import, sync active forms and mark them as possibly out of date. Do not deploy or republish automatically. | Rule | `253ebc5` (`syncTeamFormsWithTemplate`); app #75 | 4 | C3 | Open |
+| L15 | Insert a new module after its template predecessor, first if it has none. Preserve the team's existing selection and order. Newly optional modules start excluded. | Rule | `253ebc5`; `XlsformSyncInsertOrderTest` (6 tests) | 4 | C3 | Open |
+| L16 | Re-import preserves choice ids, hidden choices and team text, including repeated names distinguished by non-empty filters and choices with an empty filter. | Rule | `f9d12cb` (PR #164); app #78; `XlsformTemplateChoicesImportTest › keeps the ids of all global entries when the same choices are imported twice`, `› keeps a team locale language string linked to the same entry after a second import and cleanup`, `› keeps the ids of entries with a cascade filter, including the same name with different filters` | 3 | C3 | Open |
+| L17 | Remove absent template choices from the active definition and update retained ones. Preserve owner additions, dependent owner data and historical build definitions. | Rule | `XlsformTemplateChoicesImportTest › deletes an entry removed from the file…`, `› updates the properties of an existing entry from the new file`, `› does not match or change a team-owned entry with the same name in the same list` | 3 | C3 | Open |
+| L18 | Import template text once per item, field and language. Each module sees the same choices. Never write template text to an owner choice. | Rule | `a9cd47e`, `dbc5add` (PR #181); `XlsformTemplateLanguageStringImportTest` (4 tests), `ImportAllLanguageStringsTest` (3 tests) | 1 | C3 | Open |
+| L19 | A repeat import cannot silently strip a retained choice's source label while keeping its team text. Report missing source content. | Rule | `9d124c2`, `a9cd47e`; `AddMissingChoiceListStringsTest` (7 tests); app repair R1 | 1 | C3 | Open |
+| L20 | Admin settings govern optional and replaceable modules. Re-import ignores `localisable_module` even when present. This replaces the historical flag rule. | Rule | `e32757c`; `XlsformModuleImportTest` (3 tests) | — | C3 | Open |
+| L21 | Use only this team's replacement for this template's module. Fixed modules keep template content. | Rule | `e32757c`; app #71 (repair R2); `XlsformLocaliseModulesTest` (2 tests); Codex B10 | 3 | C4 | Open |
+| L22 | Skip inactive owners safely during template sync, including soft-deleted owners. | Rule | `29243b2` (PR #163); app #77 | 6 | C3 | Open |
+| L23 | "Replace XLSForm" behaves identically from the template list and from the template view page, with the same validation and the same guard while an import is running. | Rule | `80b95d2`; issue #124; app #71 | — | 7a | Open |
+| L24 | Keep replacements unchanged on re-import. Flag changed base content and offer discard under D5. | Rule | app plan `2026-11-09-prune-stale-rows-on-replace-xlsform`, "out of scope" | 2 | C4 | Open |
+| L25 | Refuse empty replacements without changing the active content. | Rule | app plan `2026-11-09…` hardening note; app issue `2026-10-28-empty-local-farm-info-module-version`; repair R3 | 3 | C4 | Open |
+| L26 | A renamed choice entry keeps its team strings where the file gives a stable way to recognise it; otherwise the limitation is documented. | Rule | app plan `2026-11-11-keep-choice-entry-ids…`, "unavoidable without a stable identifier" | 3 | C3 | Open |
 
 ### Form settings
 
 | ID | Requirement | Kind | Source | Cause | Owner | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| L27 | `instance_name` and `default_language` are read from the template's settings sheet on upload, in any column order; missing or blank gives null; a new file without the value clears it; a file with no settings sheet keeps the stored values; no other template column is touched. | Feature | `f7f5fe5`, `6ad9f3c`; app #72; `XlsformTemplateSettingsTest` (9 tests); `MigrationsTest` (2 tests) | Feature | C1, C2 | Open |
-| L28 | The generated form uses the template's `instance_name` expression when every question it references is in the form (in any module the form uses). Otherwise it uses the default and logs the missing questions. | Feature | `f9fc720`; `XlsformInstanceNameResolverTest` (8 tests), `XlsformSettingsExportTest › exports the template instance_name…`, `› exports the default instance_name…` | Feature | C2 | Open |
-| L29 | `default_language` is exported only when the form has a language of that name; otherwise it is left out with a logged warning. The settings row is identical on every call within one build. | Feature | `f9fc720`; `XlsformSettingsExportTest` (4 tests); Codex B13 | Feature | C2 | Open |
+| L27 | `instance_name` and `default_language` are read from the template's settings sheet on upload, in any column order; missing or blank gives null; a new file without the value clears it; a file with no settings sheet keeps the stored values; no other template column is touched. | Feature | `f7f5fe5`, `6ad9f3c`; app #72; `XlsformTemplateSettingsTest` (9 tests); `MigrationsTest` (2 tests) | Feature | C3 | Open |
+| L28 | The generated form uses the template's `instance_name` expression when every question it references is in the form (in any module the form uses). Otherwise it uses the default and logs the missing questions. | Feature | `f9fc720`; `XlsformInstanceNameResolverTest` (8 tests), `XlsformSettingsExportTest › exports the template instance_name…`, `› exports the default instance_name…` | Feature | C6 | Open |
+| L29 | `default_language` is exported only when the form has a language of that name; otherwise it is left out with a logged warning. The settings row is identical on every call within one build. | Feature | `f9fc720`; `XlsformSettingsExportTest` (4 tests); Codex B13 | Feature | C6 | Open |
 
 ### Build and deploy
 
 | ID | Requirement | Kind | Source | Cause | Owner | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| L30 | Only one build-and-deploy runs per form at a time. Starting a second one while the first is active does nothing. A claim left by a dead worker expires (15 minutes on the hotfix line). The claim is released on every failure path and held through publish. | Rule | `002b832` (PR #170); app #85; app `Jobs/DraftClaimTest` (20 tests), `Jobs/ProcessingFlagResetTest` | 5 | C3 | Open |
-| L31 | An edit saved while a deploy is running leaves the form marked as needing a new draft. | Rule | `002b832` (`draft_snapshot_at`, flag cleared at snapshot time) | 5 | C3 | Open |
-| L32 | A form exposes its draft state to the host: current, updating, outdated, not deployed, with the time of the deployed snapshot. | Feature | `002b832` (`draftState`, `DRAFT_STATE_*`, `draft_snapshot_at`); app `InitialPilot` | Feature | C3 | Open |
-| L33 | Opening a page never builds or deploys forms as a side effect. Deploying a team's outdated drafts is one explicit action that queues one job. | Rule | app #85 (`DeployTeamDraftForms`, `Team::claimDraftForms`) | 4, 5 | C3, C6 | Open |
-| L34 | `XlsformDraftWasDeployed` is dispatched when a draft deploy completes. PR #170 stopped this by clearing the flag with a raw update. | Rule | found in review of `002b832` | 4 | C3 | Open |
-| L35 | The publish failure path and template deploys use the same lock as form deploys. | Rule | found in review of `002b832` (`PublishXlsformOnOdkCentral::failed`, `XlsformTemplate`) | 5 | C3 | Open |
-| L36 | When ODK Central rejects a form for a missing choice label, the user is told which list, which entries and which languages. Measured 2026-12-01: Central v2026.3.1 rejects only when every entry of a list is blank in all languages and the question has a choice filter; other blanks are accepted, so the build must find them itself (L81). | Feature | `e8d6e05` (`ChoiceLabelDiagnostics`); `ChoiceLabelDiagnosticsTest` (5 tests) | Feature | C3 | Open |
-| L37 | Two jobs never race on the same generated file. | Disappears (C3: single claim) | `e8d6e05` (`XlsformFileSupersededException`, 5-minute sibling window); app `DeployJobGuardsTest` | 5 | C3 | Open |
-| L38 | A form whose owner no longer exists (including a soft-deleted team) fails a deploy quietly with a clear log line, not an error notification storm. | Rule | `e8d6e05` (`XlsformOwnerMissingException`); app #79 | 6 | C4 | Open |
-| L39 | A draft deploy does not flip `live_needs_update` or announce a publish. | Rule | found in review (`live_needs_update = ! live_needs_update`); Codex B8 | 4 | C3 | Open |
+| L30 | Deploy and publish share a form lock from queueing through draft restoration. Concurrent starts are refused, failed runs release the lock and abandoned runs expire. | Rule | `002b832` (PR #170); app #85; app `Jobs/DraftClaimTest` (20 tests), `Jobs/ProcessingFlagResetTest` | 5 | C6 | Open |
+| L31 | An edit after the build snapshot leaves the stale hint set, even if the earlier deploy succeeds. | Rule | `002b832` (`draft_snapshot_at`, flag cleared at snapshot time) | 5 | C6 | Open |
+| L32 | Expose draft and live state, current operation, stale hint, last error and deployed snapshot time from local data. | Feature | `002b832` (`draftState`, `DRAFT_STATE_*`, `draft_snapshot_at`); app `InitialPilot` | Feature | C6 | Open |
+| L33 | Opening a page never deploys forms. An explicit owner action queues work for changed drafts with each form protected by its build lock. | Rule | app #85 (`DeployTeamDraftForms`, `Team::claimDraftForms`) | 4, 5 | 7b | Open |
+| L34 | Emit `FormDraftDeployed` after a successful draft deployment commits. | Rule | found in review of `002b832` | 4 | C6 | Open |
+| L35 | Publish failures release the build lock. Template checks run under the template import operation and never replace a team draft. | Rule | found in review of `002b832` (`PublishXlsformOnOdkCentral::failed`, `XlsformTemplate`) | 5 | C6 | Open |
+| L36 | When ODK Central rejects a form for a missing choice label, the user is told which list, which entries and which languages. Measured 2026-12-01: Central v2026.3.1 rejects only when every entry of a list is blank in all languages and the question has a choice filter; other blanks are accepted, so the build must find them itself (L81). | Feature | `e8d6e05` (`ChoiceLabelDiagnostics`); `ChoiceLabelDiagnosticsTest` (5 tests) | Feature | C6 | Open |
+| L37 | Two jobs never race on the same generated file. | Rule | `e8d6e05` (`XlsformFileSupersededException`, 5-minute sibling window); app `DeployJobGuardsTest` | 5 | C6 | Open |
+| L38 | A form whose owner no longer exists (including a soft-deleted team) fails a deploy quietly with a clear log line, not an error notification storm. | Rule | `e8d6e05` (`XlsformOwnerMissingException`); app #79 | 6 | C6 | Open |
+| L39 | Draft deployment never announces publication. Compare the live and draft snapshots to determine whether they differ. | Rule | found in review (`live_needs_update = ! live_needs_update`); Codex B8 | 4 | C6 | Open |
 
 ### Languages and translations
 
 | ID | Requirement | Kind | Source | Cause | Owner | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| L40 | In a generated form, a team locale shows the team's own text where it has some; otherwise the default locale's text of the same language; otherwise blank. Never another language. Applies to every text type (label, hint, messages), survey rows and choices, and choice-list attachments. Media columns do not fall back. Stored data is not changed. | Rule | `df3a7cf` (PR #168); app #83; `DefaultLocaleFallbackTest` (10 tests) | 6 | C4 | Open |
-| L41 | The translation file a team downloads lists only the module versions its form uses (default versions when there is no form), with each question and choice once, without other teams' rows, and without entries the team removed. | Rule | `3eac9df` (PR #169); app #84; app `TranslationExportScopeTest` (10 tests); `XlsformTemplateImportScopeTest › still reaches the team versions through the plain template relations` | 2 | C1, C5 | Open |
-| L42 | `end group` and `end repeat` rows are not offered for translation, and strings uploaded for them are ignored. (Not reproduced through the core export on `dev`, which lists only rows that already have a string; the rule still binds the new export and the import.) | Rule | `a2b943d`; app #87 (`XlsformTemplateLanguageImport::isEmptyWhen`, repair R4) | — | C5 | Open |
-| L43 | A choice used in several modules is translated once. | Disappears (C1) | app issue `2026-11-19-translation-file-duplicate-choice-entries` | 1 | C1, C5 | Open |
-| L44 | A translation upload accepts only rows that belong to the uploading team's form. Today it accepts ids from other teams' versions, and one app test (`TranslationExportScopeTest › a file made before the scope change still passes the upload check`) asserts that looser behaviour; it is not carried. | Rule | found in review of app `XlsformTemplateLanguageImport`; app plan `2026-11-19…`, "deferred" | 2 | C5 | Open |
-| L45 | A locale's "processing" state always ends: it is released once per import on success, failure and retry, and cannot go below zero or stay stuck. | Rule | app #82 (`LocaleImportCounter`, notify jobs) | 4 | C5 | Open |
-| L46 | Uploading a file with blank cells over existing translations warns the user with a count before anything is overwritten, and lets them go back. Only files added in the current save are imported. | Feature | app #87 (`TranslationUploadInspector::blankOverExistingCount`) | Feature | C5 | Open |
-| L47 | When a translation import completes, the affected module-version locales are marked up to date, the team's forms are marked as needing a new draft, and the user is notified with a link to test the form. | Rule | app `NotifyUserThatLanguageImportIsComplete`; app #85 | 4 | C5 | Open |
-| L48 | A queued translation import does not serialise whole template models. | Rule | app plan `2026-10-29-translation-import-and-form-generation-fixes`, phase 1 (not built) | — | C5 | Open |
-| L49 | Reference columns in the translation file are visibly read-only. | Rule | app issue `2026-11-17-…reference-columns-look-editable` | — | C5 | Open |
+| L40 | Resolve team text then template text in the same language for each field, including survey, choice and CSV text. Never borrow another language or change stored text during resolution. See L81. | Rule | `df3a7cf` (PR #168); app #83; `DefaultLocaleFallbackTest` (10 tests) | 6 | C4 | Open |
+| L41 | Export each question and choice in the finished team form once, including owner-only questions and excluding hidden choices, omitted modules and other owners' content. | Rule | `3eac9df` (PR #169); app #84; app `TranslationExportScopeTest` (10 tests); `XlsformTemplateImportScopeTest › still reaches the team versions through the plain template relations` | 2 | C7 | Open |
+| L42 | `end group` and `end repeat` rows are not offered for translation, and strings uploaded for them are ignored. (Not reproduced through the core export on `dev`, which lists only rows that already have a string; the rule still binds the new export and the import.) | Rule | `a2b943d`; app #87 (`XlsformTemplateLanguageImport::isEmptyWhen`, repair R4) | — | C7 | Open |
+| L43 | A choice used in several modules is translated once. | Rule | app issue `2026-11-19-translation-file-duplicate-choice-entries` | 1 | C7 | Open |
+| L44 | Reject translation rows outside the uploading team’s form. The older `TranslationExportScopeTest › a file made before the scope change still passes the upload check` asserted looser behaviour. | Rule | found in review of app `XlsformTemplateLanguageImport`; app plan `2026-11-19…`, "deferred" | 2 | C7 | Open |
+| L45 | A form translation operation always ends on success, failure or exhausted retries. No locale counter is needed. | Rule | app #82 (`LocaleImportCounter`, notify jobs) | 4 | C7 | Open |
+| L46 | Uploading a file with blank cells over existing translations warns the user with a count before anything is overwritten, and lets them go back. Only files added in the current save are imported. | Feature | app #87 (`TranslationUploadInspector::blankOverExistingCount`) | Feature | C7 | Open |
+| L47 | After confirmation store the text and source hash, mark affected forms only for actual changes and notify the user with a link to test. | Rule | app `NotifyUserThatLanguageImportIsComplete`; app #85 | 4 | C7 | Open |
+| L48 | A queued translation import does not serialise whole template models. | Rule | app plan `2026-10-29-translation-import-and-form-generation-fixes`, phase 1 (not built) | — | C7 | Open |
+| L49 | Reference columns in the translation file are visibly read-only. | Rule | app issue `2026-11-17-…reference-columns-look-editable` | — | C7 | Open |
 
-### Host operations on module versions
+### Host operations on modules
 
 | ID | Requirement | Kind | Source | Cause | Owner | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| L50 | A host can give a team its own editable copy of a module and switch the team's form to it, keeping the module's position. | Feature | app `HddsHints`, `InformedConsent` (`cloneForOwner` + pivot detach/attach) | Feature | C1, C6 | Open |
-| L51 | A host can select and re-order the optional modules of a team's form. | Feature | app `OptionalModules` (pivot `sync` with `order`) | Feature | C6 | Open |
-| L52 | A host can supply the content of a local module (Groundswell: locations, farm info) through a defined contract, and the form build uses it. | Feature | app `LocationsModuleBuilder`, `FarmInfoModuleBuilder`, `Team::localiseXlsforms` | 3 | C6 | Open |
+| L50 | A host can copy a replaceable module into a team-edited replacement without changing its position. | Feature | app `HddsHints`, `InformedConsent` (`cloneForOwner` + pivot detach/attach) | Feature | C4 | Open |
+| L51 | A host can select and re-order the optional modules of a team's form. | Feature | app `OptionalModules` (pivot `sync` with `order`) | Feature | C4 | Open |
+| L52 | A synchronous `BuildingForm` hook refreshes host-managed replacements before resolution. The build uses the refreshed questions. | Feature | app `LocationsModuleBuilder`, `FarmInfoModuleBuilder`, `Team::localiseXlsforms` | 3 | C6 | Open |
 
 ### Schema
 
 | ID | Requirement | Kind | Source | Cause | Owner | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| L53 | Every column and table the core's code uses is created by the core's own migrations (`xlsform_versions.is_draft` exists only in the app's copy; `xlsforms.has_locales` and `locale_xlsform` exist nowhere). A host does not copy package migrations by hand. | Rule | Codex B7; app `database/migrations/03_*`–`05_*` | — | C1 | Open |
-| L54 | Migrations run on MySQL as well as SQLite (`016`, `018`, `027` fail on MySQL). | Rule | `apps/reference/README.md`, "Known package issues" | — | C1 | Open |
+| L53 | Fresh core migrations supply every domain column used by shipping code. Hosts publish the migration set without maintaining hand-written package schema patches. | Rule | Codex B7; app `database/migrations/03_*`–`05_*` | — | C2 | Open |
+| L54 | Migrate, roll back and migrate again on MySQL with foreign keys on. See the corrected F39 evidence below. | Rule | `apps/reference/README.md`, "Known package issues" | — | C2 | Open |
 
 ### Added 2026-12-01
 
@@ -114,39 +115,65 @@ From the Groundswell app's tests of package behaviour (rules the hotfix line alr
 
 | ID | Requirement | Kind | Source | Cause | Owner | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| L55 | A template import that fails at any step releases the template's lock, so a new upload is possible, and leaves the template as it was before the import. | Rule | app `Jobs/ProcessingFlagResetTest` (6 tests); review F3, F15 (a failed import left choices without labels) | 5 | C2 | Open |
-| L56 | A new version of a template can always be uploaded, whatever the state of its file attachments: not yet linked, linked to a dataset, or no longer needed by the new file. | Rule | review F26 (a, b, d) | — | C2 | Open |
-| L57 | Edits made to a form while a deploy holds the claim do not extend the claim. | Rule | app `Jobs/DraftClaimTest` | 5 | C3 | Open |
-| L58 | Publishing a form whose draft is already current publishes only: no rebuild, no second deploy. After a publish the draft state and its time are unchanged. Publishing again with nothing changed creates no new version on ODK Central. | Rule | app `Jobs/DraftClaimTest`; review F38 | 5 | C3 | Open |
-| L59 | The test link and QR code for a draft are shown only while that draft is current, never for an outdated or expired one, together with the time the draft was built. | Rule | app `PlaceAdaptations/InitialPilotTest` | Feature | C3 | Open |
-| L60 | A deploy that did not finish tells the user so. | Rule | app `PlaceAdaptations/InitialPilotTest`, `Jobs/DeployTeamDraftFormsTest` | 5 | C3 | Open |
-| L61 | The first draft built after a template change contains the template's new modules. | Rule | review F27 | 4 | C3 | Open |
-| L62 | Failure notifications: a failed template import tells the administrators; a failed deploy tells the user who started it, or the administrators when there is none; a failed pull names the form and its owner; long messages are shortened; one cause produces one notification, not one per attempt per recipient. | Rule | app `Jobs/JobFailureNotificationTest` (10 tests); review P35 | — | C2, C3, C9 | Open |
-| L63 | A template import gives the same result with one queue worker or several. | Rule | review F15 (5 of 5 first imports failed with two workers) | 5 | C2 | Open |
-| L64 | A deploy that fails after the form was created on ODK Central can be run again and completes. The user is shown the first cause, not a later "already exists". | Rule | review F30 | 5 | C3 | Open |
-| L65 | Rows with no module keep their identity when rows are added or removed elsewhere in the workbook. | Rule | review F28 | 3 | C2 | Open |
-| L66 | A question name is unique across the whole form. Names produced by host-built and team-only modules cannot collide with another module's question; a clash is reported before the form is built. | Rule | app `Services/LocationsModuleBuilderTest`, `FarmInfoModuleBuilderTest` | 3 | C1 | Open |
-| L67 | Saving with no change does not mark forms as needing a new draft. Giving a team its own variant does not either, until it differs. | Rule | app `PlaceAdaptations/HddsHintsTest`, `InformedConsentTest` | 4 | C3 | Open |
-| L68 | A team form that does not contain a question deploys without that question's file attachment. | Rule | review F26 (c) | — | C3 | Open |
-| L69 | A team sees the default locales and the locales it created, never another team's. | Rule | app `SurveyLanguages/TranslationEntryTableTest` | 6 | C4 | Open |
-| L70 | A locale can be duplicated: strings, completion status and uploaded files are copied; a running import is not. | Feature | app `SurveyLanguages/TranslationEditFormTest` | Feature | C4 | Open |
-| L71 | A team locale's "needs updating" state covers every template, whenever the locale or the template was created, and is not raised by re-importing an unchanged file. | Rule | review F12, F33 | 6 | C4 | Open |
-| L72 | A translation upload reads text from the target locale's column by its heading, not its position. A missing target column and rows that are not in the template are reported. | Rule | app `SurveyLanguages/TranslationImportTest` | — | C5 | Open |
-| L73 | Nothing from a translation upload is saved until the user confirms. A rejected file is removed; a rejected replacement keeps the earlier file. | Rule | app `SurveyLanguages/TranslationUploadFlowTest` | — | C5 | Open |
-| L74 | The core works on a host that has done only the documented setup: no global `Model::unguard()`, no undeclared model attribute, no hand-seeded tables. A missing precondition is reported by name. | Rule | review F29, F31, part 0; app `AppServiceProvider` (`Model::unguard()`) | — | C1 | Open |
-| L75 | A change made by one team marks only that team's forms as needing a new draft, and a deletion marks them as an addition does. | Rule | review F35 | 4 | C3 | Open |
-| L76 | The reference columns of a team's translation file are the default languages that team selected; all the template's languages when there is no team. | Rule | app `SurveyLanguages/TranslationExportTest` | 6 | C5 | Open |
-| L77 | The translation file can be downloaded blank or with the existing translations filled in. | Feature | app `SurveyLanguages/TranslationExportTest`, `TranslationEditFormTest` | Feature | C5 | Open |
-| L78 | A team can add, edit and delete its own questions and choice lists in a module that belongs only to that team, and the form build includes it. | Feature | app `ContextQuestions`, `WithXlsformModuleVersionQuestionEditing`, `Team::localContextModuleVersion` | Feature | C6 | Open |
-| L79 | A user who may view but not deploy sees no deploy action and is told who to ask. | Rule | app `PlaceAdaptations/InitialPilotTest` | — | C6 | Open |
-| L80 | A platform-managed entity list: one list per team; each property sent once; entities created on ODK Central by submissions are adopted once, also under a concurrent refresh, and never from another team; a failed sync changes nothing; the lock is always released. | Rule (if decision D13 puts the sync in the core) | app `Services/OdkFarmEntity*Test` (5 files, 38 tests) | — | C10 | Open |
-| L81 | A form with a label missing in any of its languages (after fallback, L40) is refused before it is sent, with the items listed. ODK Central accepts such forms. | Rule (decision D10) | review F12; Central probe | 6 | C3 | Open |
+| L55 | A template import that fails at any step releases the template's lock, so a new upload is possible, and leaves the template as it was before the import. | Rule | app `Jobs/ProcessingFlagResetTest` (6 tests); review F3, F15 (a failed import left choices without labels) | 5 | C3 | Open |
+| L56 | Template replacement works with unlinked, linked and obsolete attachment sources. Only a form requiring an unresolved attachment fails build validation. | Rule | review F26 (a, b, d) | — | C3 | Open |
+| L57 | Edits made to a form while a deploy holds the claim do not extend the claim. | Rule | app `Jobs/DraftClaimTest` | 5 | C6 | Open |
+| L58 | Publish a current draft without rebuilding it. Recreate the test draft from the same files with the same snapshot time. Repeat publish creates no new version. | Rule | app `Jobs/DraftClaimTest`; review F38 | 5 | C6 | Open |
+| L59 | The test link and QR code for a draft are shown only while that draft is current, never for an outdated or expired one, together with the time the draft was built. | Rule | app `PlaceAdaptations/InitialPilotTest` | Feature | 7b | Open |
+| L60 | A deploy that did not finish tells the user so. | Rule | app `PlaceAdaptations/InitialPilotTest`, `Jobs/DeployTeamDraftFormsTest` | 5 | 7b | Open |
+| L61 | The first draft built after a template change contains the template's new modules. | Rule | review F27 | 4 | C6 | Open |
+| L62 | Failure notifications: a failed template import tells the administrators; a failed deploy tells the user who started it, or the administrators when there is none; a failed pull names the form and its owner; long messages are shortened; one cause produces one notification, not one per attempt per recipient. | Rule | app `Jobs/JobFailureNotificationTest` (10 tests); review P35 | — | C9 | Open |
+| L63 | A template import gives the same result with one queue worker or several. | Rule | review F15 (5 of 5 first imports failed with two workers) | 5 | C3 | Open |
+| L64 | A deploy that fails after the form was created on ODK Central can be run again and completes. The user is shown the first cause, not a later "already exists". | Rule | review F30 | 5 | C6 | Open |
+| L65 | Reject missing or blank module keys with the affected rows listed. This supersedes generating module identities by position. | Rule | review F28 | 3 | C3 | Open |
+| L66 | A question name is unique across the whole form. Names produced by host-built and team-only modules cannot collide with another module's question; a clash is reported before the form is built. | Rule | app `Services/LocationsModuleBuilderTest`, `FarmInfoModuleBuilderTest` | 3 | C4 | Open |
+| L67 | Saving with no change does not mark forms as needing a new draft. Giving a team its own variant does not either, until it differs. | Rule | app `PlaceAdaptations/HddsHintsTest`, `InformedConsentTest` | 4 | C6 | Open |
+| L68 | Deploy only attachments required by resolved rows. Include the selected team-only modules and their files. | Rule | review F26 (c) | — | C6 | Open |
+| L69 | A team can select installed languages and see applicable template text and its own text. Other teams' overrides stay private. | Rule | app `SurveyLanguages/TranslationEntryTableTest` | 6 | C4 | Open |
+| L70 | The previous UI copied locale strings, completion status and files when duplicating a locale. | Retired | app `SurveyLanguages/TranslationEditFormTest` | Feature | — | Retired — D19 removes locales |
+| L71 | Each team text is compared with its own source hash regardless of creation order. Identical re-imports flag nothing. Stale text is still used. | Rule | review F12, F33 | 6 | C4 | Open |
+| L72 | Match all team language columns by heading and rows by natural key within the form. Report missing columns and out-of-scope rows. | Rule | app `SurveyLanguages/TranslationImportTest` | — | C7 | Open |
+| L73 | Nothing from a translation upload is saved until the user confirms. A rejected file is removed; a rejected replacement keeps the earlier file. | Rule | app `SurveyLanguages/TranslationUploadFlowTest` | — | 7b | Open |
+| L74 | The core works on a host that has done only the documented setup: no global `Model::unguard()`, no undeclared model attribute, no hand-seeded tables. A missing precondition is reported by name. | Rule | review F29, F31, part 0; app `AppServiceProvider` (`Model::unguard()`) | — | C2 | Open |
+| L75 | A change made by one team marks only that team's forms as needing a new draft, and a deletion marks them as an addition does. | Rule | review F35 | 4 | C4 | Open |
+| L76 | Show read-only template reference text alongside one editable column per team language. The download always targets a team form. | Rule | app `SurveyLanguages/TranslationExportTest` | 6 | C7 | Open |
+| L77 | The translation file can be downloaded blank or with the existing translations filled in. | Feature | app `SurveyLanguages/TranslationExportTest`, `TranslationEditFormTest` | Feature | C7 | Open |
+| L78 | A team can add, edit and delete its own questions and choice lists in a private module. The resolved form includes it in the selected position. | Feature | app `ContextQuestions`, `WithXlsformModuleVersionQuestionEditing`, `Team::localContextModuleVersion` | Feature | C4 | Open |
+| L79 | A user who may view but not deploy sees no deploy action and is told who to ask. | Rule | app `PlaceAdaptations/InitialPilotTest` | — | 7b | Open |
+| L80 | For an owner list delivered through Central, ensure properties once, adopt submission-created entities once even under concurrent refresh and exclude other owners. Failed sync leaves local state unchanged and releases its lock. | Rule | app `Services/OdkFarmEntity*Test` (5 files, 38 tests) | — | C8 | Open |
+| L81 | List all required labels missing in any selected language after L40 resolution. Refuse the build before upload (D10). | Rule | review F12; Central probe | 6 | C4 | Open |
 
-Not added as rows: the post-publish defects (review P1–P36). They are not hotfix behaviour, and each is held by a step of the executable scenario in `packages/odk-link-core/tests/Unit/Scenarios/`, which is skipped by default and loses its skip in the plan item that fixes it.
+### Added 2026-12-21
+
+Design section numbers refer to the [revised target](2026-11-27-target-design.md). P and U numbers refer to the [round-two review](../code-reviews/2026-12-01-package-review-round-2.md). The executable scenario complements these rows. Retire old-route checks only with replacement coverage for route absence and normal ingestion of Central edits.
+
+| ID | Requirement | Kind | Source | Cause | Owner | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| L82 | Enforce one form per owner and template, independent same-named lists across templates, generated owner keys, private template boundaries and morph aliases. Reject ungranted actions, forged owner ids, cross-team downloads and unsafe deletes. | Rule | D3, D6, design sections 1–3, U5–U7, P4, P17 | — | C2 | Open |
+| L83 | An expired worker cannot complete, overwrite or unlock its successor. Dispatch failure leaves a recoverable operation. | Rule | A6, design section 3 | — | C2 | Open |
+| L84 | Private media is never publicly served. Remove the old submission-update route, unsafe commands and platform user account hooks. | Rule | P2, P24, P30, P36 | — | C2 | Open |
+| L85 | Create root and repeat mappings automatically. Preserve permitted admin overrides, including two templates feeding the same table. | Rule | A8, U32 | — | C3 | Open |
+| L86 | Support owner-only modules and replacements, ordered language choices and template language defaults for an unconfigured team. | Rule | A1–A4, D15 | — | C4 | Open |
+| L87 | Concurrent or interrupted provisioning converges on one project and shared account. Creating an owner never calls Central. | Rule | P22, design section 6 | — | C5 | Open |
+| L88 | Recover an expired session once, bound GET retries and check remote state before repeating writes. Do not leak credentials. | Rule | P6, P20 | — | C5 | Open |
+| L89 | Changing generated CSV bytes or a referenced file changes build identity. Generated timestamps and version numbers alone do not. | Rule | Design section 6 | — | C6 | Open |
+| L90 | Preserve historical schema, choice codes, labels, exclusions and mappings. Resolve owner-only repeats at build. A mapping-only change marks affected forms stale and creates a new version on the next explicit publish. | Rule | A8, P9, M1 | — | C6 | Open |
+| L91 | Authorise Collect for named published forms only. Test shared and enumerator modes, revocation and recovery after a partial publish. | Rule | P1, P18, D21 | — | C6 | Open |
+| L92 | Recheck scope on confirmation. A source changed after download cannot silently mark an old translation current. | Rule | A4, design section 5 | — | C7 | Open |
+| L93 | CSV lists contain shared and requesting-team rows only. Explicitly link synced lists on every draft and refuse missing dependencies. | Rule | P3, P23, P33, A7 | — | C8 | Open |
+| L94 | Pull new, revised and late submissions independently. Recover interrupted file downloads and flag unknown versions once without blocking other rows. | Rule | P5, P12–P14, P21 | — | C9 | Open |
+| L95 | Atomically rebuild JSON records using the matching build, preserving zeros, nested parent keys, multi-select lists and location accuracy. Exclude rejected records. Delete removed submissions, records and files. | Rule | P8–P11, P15, P34 | — | C9 | Open |
+| L96 | Host callbacks receive a stable identity, revision and change kind after records and files. Replay after a crash is safe with host deduplication. | Rule | P8, P12, design section 7 | — | C9 | Open |
+| L97 | Close forms before the final pull, finish outstanding work, revoke credentials and retain authorised reads. Retry partial archive safely. Refuse deletion with submissions. | Rule | P19, D23 | — | C9 | Open |
+| L98 | A removed choice still has an export column for historical builds. Expand multi-select lists at export using frozen definitions. | Rule | D25, P9, P32 | — | C10 | Open |
+| L99 | Chunked export includes headings even for empty tables, parent keys, submission metadata, review state and historical variable names. | Rule | P26, P32 | — | C10 | Open |
+| L100 | Team operations, entity lists, submissions, archive and export screens enforce owner and ability checks including direct action calls. | Rule | Design section 8, U6, U25 | — | 7c | Open |
+| L101 | Submissions from `main_indicators_farmers` and `main_indicators_market_sellers` create distinct, traceable records in `main_indicators`. Remapping one template never moves existing records. Late arrivals and corrections use their original build mapping. | Rule | D3, M1, design sections 5–7 | — | C9 | Open |
+| L102 | Host grants control panel access without a hard-coded staff role. Deny by default. Authorised platform admins see owner-labelled team customisations read-only. Reject direct edits unless the host grants extra permission. | Rule | D26–28, design section 8 | — | 7a | Open |
 
 ### Measured on `dev`, 2026-12-01
 
-What the round 2 run saw for rows that could be exercised in the reference app (MySQL, real ODK Central). "Open" means the defect the row guards against was reproduced on `dev`, so the redesign has to supply the behaviour; it is not a change of the row's status.
+Historical results from MySQL and real Central before the December decisions. Names, statuses and expected behaviour in this section describe the original run only.
 
 | Rows | Seen on `dev` |
 | --- | --- |
@@ -178,7 +205,7 @@ What the round 2 run saw for rows that could be exercised in the reference app (
 | App #74 (farmer name in farm entity labels), the reversed farm batch in #71 | Client-specific. Stays in the app. |
 | App #76, #80, #86, #88 | Docs only. |
 | App `Console/RepairFormDeployIssuesTest` (23 tests), `BackfillTemplateSettingsTest` (6 tests) | Tests of the repair commands above. |
-| App `UpdateXlsformVersionsFromOdkCentral` | A repair for form versions changed directly on ODK Central. Replaced by ingestion that does not stop on an unknown version and a reconcile action (plan item C9). |
+| App `UpdateXlsformVersionsFromOdkCentral` | External publishing is unsupported. Flag unmatched versions and continue the pull. No reconciliation action. |
 
 ## Coverage check
 

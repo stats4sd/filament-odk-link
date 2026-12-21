@@ -2,7 +2,7 @@
 
 **Status**: In Progress
 
-Done: plan accepted 2026-11-27. Part B was run twice. Round 1 (2026-11-27) was static only. Round 2 (2026-12-01) ran against MySQL, a real ODK Central v2026.3.1, a browser and the local Groundswell checkout, and its outputs replace round 1's: the review ([docs/code-reviews/2026-12-01-package-review-round-2.md](../code-reviews/2026-12-01-package-review-round-2.md)), the requirements ledger with rows L55–L81 added ([2026-11-27-hotfix-requirements-ledger.md](2026-11-27-hotfix-requirements-ledger.md)), the revised target design ([2026-11-27-target-design.md](2026-11-27-target-design.md)), the plan for part C ([2026-12-01-part-c-redesign.md](2026-12-01-part-c-redesign.md)), and the executable post-publish scenario corrected to real response shapes (`packages/odk-link-core/tests/Unit/Scenarios/`). Left: take the open decisions in section 9 of the target design (those marked as blocking C0 and C1 first), then C, D and E. Nothing in C has started. One finding should not wait for C: the enumerator QR code carries a project-manager credential on the ODK Central version Groundswell staging runs (review P1; plan item C0).
+Done: plan accepted 2026-11-27. Part B was run twice. Round 1 (2026-11-27) was static only. Round 2 (2026-12-01) ran against MySQL, a real ODK Central v2026.3.1, a browser and the local Groundswell checkout, and its outputs replace round 1's: the review ([docs/code-reviews/2026-12-01-package-review-round-2.md](../code-reviews/2026-12-01-package-review-round-2.md)), the requirements ledger with rows L55–L81 added ([2026-11-27-hotfix-requirements-ledger.md](2026-11-27-hotfix-requirements-ledger.md)), the revised target design ([2026-11-27-target-design.md](2026-11-27-target-design.md)), the plan for part C ([2026-12-01-part-c-redesign.md](2026-12-01-part-c-redesign.md)), and the executable post-publish scenario corrected to real response shapes (`packages/odk-link-core/tests/Unit/Scenarios/`). The design decisions were taken on 2026-12-02 and confirmed on 2026-12-21, and the target design, the Part C plan and the ledger (rows L82–L102 added) were revised to match: extension variants, locales, the Platform model, UI stubs, patches to the staging line and platform submission editing are out of the first release. Left: C0, which is now operational only (revoke the staging app users on ODK Central and verify the remaining exposure; still unverified, review P1), then C with the step 7 runtime UI alongside it, then E. Nothing in C has started. Sections D and E below were updated on 2026-12-21; the rest is kept as the record of what was planned on 2026-11-27.
 
 ## Context
 
@@ -53,7 +53,7 @@ Every package hotfix maps to one of six causes.
 ```
 B. Review both packages, write the requirements ledger, decide the target design
 C. Redesign, one PR per item, driven by the ledger          (roadmap step "6b")
-D. Step 7 (stubs), plan refreshed
+D. Step 7: runtime admin plugin and team components, alongside C
 E.1 Review Groundswell against the new packages
 E.2 Groundswell rework, as decided in E.1
 ```
@@ -70,7 +70,7 @@ E.2 Groundswell rework, as decided in E.1
 - Starts from what exists and is unresolved, to avoid a third audit from zero: package-review §1.1–1.9; Codex A1–A7, C1–C9, B1–B21; open issues #132–#148, #175, #178; the reference app's "Known package issues".
 - Decides the target: schema, the public API hosts call, where orchestration lives, the UI seams. The app's current calls are the de-facto API to account for: `claimForDeployment`, `releaseClaim`, `draftState`, `hasActiveClaim`, `draftIsOutdated`, `localiseModules`, `syncWithTemplate`, `deployDraft`, `publishForm`, `cloneForOwner`, `XlsformTemplateTranslationsExport`, direct writes to the `xlsformModuleVersions()` pivot.
 - Uses Groundswell as evidence of package gaps (about 2,000 lines of app code are generic, not client-specific). The full app review is E.1.
-- One question for D is settled here: whether team-facing UI (choice list entries, translations, draft testing) becomes team-panel stubs. Step 7 currently excludes them, and Groundswell's team UI is entirely app code.
+- One question for D is settled here: whether team-facing UI (choice list entries, translations, draft testing) becomes team-panel stubs. Step 7 currently excludes them, and Groundswell's team UI is entirely app code. Outcome (2026-12-02): no stubs at all. The admin plugin stays runtime code and team-facing UI ships as runtime components the host places in its own pages.
 
 **B3. Evidence for the post-publish half**
 - A scripted end-to-end scenario in `apps/reference` against a real ODK Central (container): publish, submit, edit a submission, attach media, delete, re-publish with a changed form, pull, process, entities and datasets, two owners.
@@ -103,14 +103,14 @@ Order within C: C9 and C1–C2 first (schema), then C3–C6, then C7–C8, then 
 
 ### D. Step 7
 
-- Existing step 7 plan, with its inventory regenerated after C and the team-panel decision from B2 applied.
+- Superseded 2026-12-02. The [stubs plan](2026-11-23-restructuring-step-7-filament-stubs.md) is abandoned. Step 7 is the runtime UI (7a admin, 7b team forms, 7c data and operations), delivered alongside C as set out in the [Part C plan](2026-12-01-part-c-redesign.md#step-7-runtime-ui-alongside-part-c).
 
 ### E. Groundswell
 
 **E.1 Review** of `groundswell_platform` against the finished packages. Decides E.2. Expected findings, from the read-only look already done:
 - Delete: sibling service and rule, translation import stack, deploy orchestration, copied package migrations, repair commands R1–R4 and backfills (they repair data shapes that no longer exist), global `Model::unguard()`.
-- Filament: publish the stubs fresh, then re-apply Groundswell customisation on top, rather than adapting the current panels. Confirm per panel in E.1.
-- Keep: farm entities and labels, Locations and Farm Info module builders, re-fitted to the C8 contract.
+- Filament: register `OdkLinkAdmin` with its options and compose the package's team components into Groundswell's own pages, rather than adapting the current panels. Confirm per panel in E.1.
+- Keep: farm entities and labels, Locations and Farm Info module builders, re-fitted to the host-managed replacement actions (Part C item C4) and the `BuildingForm` hook (C6).
 - Host contracts: `Team` / `User` implement `FormOwner` / `PlatformUser`.
 
 **E.2 Rework** as planned in E.1, on a rebuilt database. Retire `staging-hotfix-20261026`.
