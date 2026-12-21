@@ -44,12 +44,34 @@ jobs:
       fail-fast: false
       matrix:
         php: ['8.4', '8.5']
+    # MySQL with foreign keys enforced. The DB_* names are the convention shared by all three
+    # suites; each suite's phpunit config carries the same values as overridable defaults.
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ALLOW_EMPTY_PASSWORD: 'yes'
+          MYSQL_DATABASE: odk_link_core_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 --silent"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+    env:
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_DATABASE: odk_link_core_test
+      DB_USERNAME: root
+      DB_PASSWORD: ''
     steps:
       - uses: actions/checkout@v7
       - uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ matrix.php }}
-          extensions: dom, curl, libxml, mbstring, zip, pdo, sqlite, pdo_sqlite, bcmath, intl, gd, exif, fileinfo
+          extensions: dom, curl, libxml, mbstring, zip, pdo, pdo_mysql, sqlite, pdo_sqlite, bcmath, intl, gd, exif, fileinfo
           coverage: none
       - name: Setup problem matchers
         run: |
