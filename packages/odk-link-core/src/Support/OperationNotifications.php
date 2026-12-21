@@ -7,6 +7,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
 use Stats4sd\OdkLink\Core\Contracts\OperationNotifier;
 use Stats4sd\OdkLink\Core\Contracts\PlatformUser;
+use Stats4sd\OdkLink\Core\Operations\Redactor;
 use Throwable;
 
 class OperationNotifications
@@ -30,7 +31,10 @@ class OperationNotifications
         try {
             $this->send($notification, $this->recipients->forActor($actor));
         } catch (Throwable $exception) {
-            Log::error('Failed to deliver an ODK Link operation failure notification.', ['exception' => $exception]);
+            Log::error('Failed to deliver an ODK Link operation failure notification.', [
+                'exception_class' => $exception::class,
+                'detail' => app(Redactor::class)->exception($exception),
+            ]);
         }
     }
 }

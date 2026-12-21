@@ -10,6 +10,7 @@ use Stats4sd\OdkLink\Core\Contracts\OperationNotifier;
 use Stats4sd\OdkLink\Core\OdkLinkCoreServiceProvider;
 use Stats4sd\OdkLink\Core\Support\ConfiguredContracts;
 use Stats4sd\OdkLink\Filament\Support\FilamentOperationNotifier;
+use Stats4sd\OdkLink\Filament\Support\ReportsRefusedDeletes;
 use Stats4sd\OdkLink\Filament\Testing\TestsFilamentOdkLink;
 
 class OdkLinkFilamentServiceProvider extends ServiceProvider
@@ -35,6 +36,8 @@ class OdkLinkFilamentServiceProvider extends ServiceProvider
         FilamentAsset::register([
             Css::make('odk-link-styles', __DIR__ . '/../resources/dist/odk-link.css'),
         ], 'stats4sd/odk-link-filament');
+
+        ReportsRefusedDeletes::register();
 
         Testable::mixin(new TestsFilamentOdkLink);
     }

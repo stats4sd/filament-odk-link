@@ -76,6 +76,8 @@ php artisan serve
 
 Then open <http://localhost:8000/admin> and log in as `admin@example.com` / `password`. The team panel is at <http://localhost:8000/team>.
 
+Operations (imports, deploys, pulls) run on the queue and are closed by the scheduler when they time out, so two more processes are needed once a feature starts one: `php artisan queue:work` and `php artisan schedule:work`. `php artisan schedule:list` shows `odk-link:close-expired-operations` every minute. The queue connection's `retry_after` must be above `odk-link.operations.running_timeout` (600 seconds), or a long job is delivered a second time and its run is closed as timed out. Laravel's default is 90: set `DB_QUEUE_RETRY_AFTER=660` (or the Redis equivalent) in `.env`.
+
 MySQL 8.0.16 or later is required. SQLite is not supported: the package migrations need unsigned big integer host keys, stored generated columns and a check constraint. `.env.example` carries the MySQL lines below; create the database and check them in your `.env` before `migrate:fresh` (agent tooling cannot read or write `.env`). A database migrated with the pre-C2 schema must be rebuilt with `migrate:fresh`: there is no in-place upgrade.
 
 ```bash

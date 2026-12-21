@@ -8,6 +8,8 @@ The Filament UI for ODK Link. Part C milestone C2a removed every resource, widge
 
 - `src/OdkLinkAdmin.php`: the panel plugin. Registers explicit lists of resources, pages and widgets (`getResources()`, `getPages()`, `getWidgets()`), all empty for now. No directory discovery. `->authorizer(Class::class)` binds the core's `OdkLinkAuthorizer` in the container (the same binding as `odk-link.contracts.authorizer`); the plugin never decides access itself, and UI code must ask the core's `Authorization\AccessGate`.
 - `src/OdkLinkFilamentServiceProvider.php`: registers `OdkLinkCoreServiceProvider` first, then binds `Support\FilamentOperationNotifier` over core's null default. Loads the `odk-link::` view namespace and the CSS asset.
+- `src/Support/FilamentOperationNotifier.php`: escapes a plain-string title and body, because the core's failure notifications contain labels written by users and Filament renders both as HTML. Pass an `HtmlString` body for markup.
+- `src/Support/ReportsRefusedDeletes.php`: registered by the provider with `DeleteAction::configureUsing()`. A stock `DeleteAction` on a guarded core model reports the core's `DeletionRefused` (or a foreign key refusal on a core model) as the action's failure notification instead of a 500. An action that sets its own `using()` must catch `DeletionRefused` itself. `DeleteBulkAction` needs nothing: Filament already counts a record that throws as a failure. Covered by `tests/Feature/Deletion/FilamentDeleteActionTest.php` on the test-only `tests/Fixtures/Templates/TemplateResource`.
 - `src/Testing/`: Livewire `Testable` mixin.
 - `resources/views/` (empty, kept for the namespace), `resources/css/index.css`, `resources/dist/odk-link.css` (built with `npm run build`).
 

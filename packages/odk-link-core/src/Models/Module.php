@@ -9,7 +9,11 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Stats4sd\OdkLink\Core\Database\Factories\ModuleFactory;
+use Stats4sd\OdkLink\Core\Deletion\DeletionImpact;
+use Stats4sd\OdkLink\Core\Deletion\DeletionImpactBuilder;
+use Stats4sd\OdkLink\Core\Deletion\ReportsDeletionImpact;
 use Stats4sd\OdkLink\Core\Models\Concerns\BelongsToOwner;
+use Stats4sd\OdkLink\Core\Models\Concerns\GuardsDeletion;
 use Stats4sd\OdkLink\Core\Models\Contracts\Owned;
 
 /**
@@ -19,9 +23,10 @@ use Stats4sd\OdkLink\Core\Models\Contracts\Owned;
  * @property-read int $owner_key
  */
 #[UseFactory(ModuleFactory::class)]
-class Module extends Model implements Owned
+class Module extends Model implements Owned, ReportsDeletionImpact
 {
     use BelongsToOwner;
+    use GuardsDeletion;
 
     /** @use HasFactory<ModuleFactory> */
     use HasFactory;
@@ -79,5 +84,20 @@ class Module extends Model implements Owned
     public function formModules(): HasMany
     {
         return $this->hasMany(FormModule::class);
+    }
+
+    /** Refused while a form selects the module and while another owner has a variant of it. */
+    public function deletionImpact(): DeletionImpact
+    {
+        $database = $this->getConnection();
+        $formModules = $database->table('odk_form_modules')->where('module_id', $this->getKey());
+
+        return DeletionImpactBuilder::for($this, $this->label)
+            ->blockPerOwner('forms_use_module', $database->table('odk_forms')->whereIn('id', $formModules->select('form_id')))
+            ->blockPerOwner('owner_content_exists', $database->table('odk_module_variants')
+                ->where('module_id', $this->getKey())
+                ->whereNotNull('owner_id')
+                ->when($this->owner_id !== null, fn ($query) => $query->where('owner_id', '<>', $this->owner_id)))
+            ->build();
     }
 }

@@ -6,6 +6,8 @@ parameters:
     paths:
         - src
         - database
+        # The host owner double: the one user of the optional GuardsOwnerDeletion trait, which PHPStan analyses only through a class that uses it.
+        - tests/Models/Team.php
     databaseMigrationsPath:
         - database/migrations
     tmpDir: build/phpstan

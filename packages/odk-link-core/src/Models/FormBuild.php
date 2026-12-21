@@ -12,8 +12,12 @@ use Spatie\MediaLibrary\HasMedia;
 use Spatie\MediaLibrary\InteractsWithMedia;
 use Stats4sd\OdkLink\Core\Contracts\PlatformUser;
 use Stats4sd\OdkLink\Core\Database\Factories\FormBuildFactory;
+use Stats4sd\OdkLink\Core\Deletion\DeletionImpact;
+use Stats4sd\OdkLink\Core\Deletion\DeletionImpactBuilder;
+use Stats4sd\OdkLink\Core\Deletion\ReportsDeletionImpact;
 use Stats4sd\OdkLink\Core\Enums\BuildStep;
 use Stats4sd\OdkLink\Core\Exceptions\BuildIsImmutable;
+use Stats4sd\OdkLink\Core\Models\Concerns\GuardsDeletion;
 use Stats4sd\OdkLink\Core\Models\Concerns\ImmutableAttributes;
 use Stats4sd\OdkLink\Core\Models\Contracts\Owned;
 use Stats4sd\OdkLink\Core\Support\ConfiguredModels;
@@ -25,8 +29,10 @@ use Throwable;
  * change; only the deployment progress does.
  */
 #[UseFactory(FormBuildFactory::class)]
-class FormBuild extends Model implements HasMedia, Owned
+class FormBuild extends Model implements HasMedia, Owned, ReportsDeletionImpact
 {
+    use GuardsDeletion;
+
     /** @use HasFactory<FormBuildFactory> */
     use HasFactory;
 
@@ -149,5 +155,13 @@ class FormBuild extends Model implements HasMedia, Owned
     public function submissions(): HasMany
     {
         return $this->hasMany(Submission::class);
+    }
+
+    /** A build is history: it is never deleted while its form exists. DeleteForm removes it with the form. */
+    public function deletionImpact(): DeletionImpact
+    {
+        return DeletionImpactBuilder::for($this, "Build {$this->number}")
+            ->block('immutable_history', $this->getConnection()->table('odk_forms')->where('id', $this->form_id)->count())
+            ->build();
     }
 }

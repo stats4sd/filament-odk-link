@@ -11,14 +11,20 @@ use Spatie\MediaLibrary\HasMedia;
 use Spatie\MediaLibrary\InteractsWithMedia;
 use Stats4sd\OdkLink\Core\Contracts\PlatformUser;
 use Stats4sd\OdkLink\Core\Database\Factories\TemplateRevisionFactory;
+use Stats4sd\OdkLink\Core\Deletion\DeletionImpact;
+use Stats4sd\OdkLink\Core\Deletion\DeletionImpactBuilder;
+use Stats4sd\OdkLink\Core\Deletion\ReportsDeletionImpact;
+use Stats4sd\OdkLink\Core\Models\Concerns\GuardsDeletion;
 use Stats4sd\OdkLink\Core\Models\Contracts\Owned;
 use Stats4sd\OdkLink\Core\Support\ConfiguredModels;
 use Stats4sd\OdkLink\Core\Support\OdkLinkStorage;
 
 /** One uploaded workbook of a template. `imported_at` stays empty until its import succeeds. */
 #[UseFactory(TemplateRevisionFactory::class)]
-class TemplateRevision extends Model implements HasMedia, Owned
+class TemplateRevision extends Model implements HasMedia, Owned, ReportsDeletionImpact
 {
+    use GuardsDeletion;
+
     /** @use HasFactory<TemplateRevisionFactory> */
     use HasFactory;
 
@@ -71,5 +77,17 @@ class TemplateRevision extends Model implements HasMedia, Owned
     public function builds(): HasMany
     {
         return $this->hasMany(FormBuild::class);
+    }
+
+    /** Refused while it is its template's current revision and while a form build was made from it. */
+    public function deletionImpact(): DeletionImpact
+    {
+        $database = $this->getConnection();
+
+        return DeletionImpactBuilder::for($this, "{$this->original_filename} (revision {$this->number})")
+            ->block('is_current', $database->table('odk_templates')->where('id', $this->template_id)->where('current_revision_id', $this->getKey())->count())
+            ->block('builds_exist', $database->table('odk_form_builds')->where('template_revision_id', $this->getKey())->count())
+            ->remove('media', $this->media()->count())
+            ->build();
     }
 }

@@ -14,7 +14,7 @@ it('registers exactly the package commands in the literal list', function () {
         ->values()
         ->all();
 
-    expect($packageCommands)->toBe(['odk-link:check', 'odk-link:install', 'odk-link:install-languages']);
+    expect($packageCommands)->toBe(['odk-link:check', 'odk-link:close-expired-operations', 'odk-link:install', 'odk-link:install-languages']);
 });
 
 it('no longer registers a removed command', function (string $signature) {

@@ -10,6 +10,7 @@ use Stats4sd\OdkLink\Core\Tests\Headless\HeadlessTestCase;
 use Stats4sd\OdkLink\Core\Tests\TestCase;
 
 require_once __DIR__ . '/Support/GuardedActionExpectations.php';
+require_once __DIR__ . '/Support/OperationHelpers.php';
 
 uses(TestCase::class)->in('Unit', 'Smoke', 'Schema', 'Architecture', 'ArchTest.php', 'ExampleTest.php');
 uses(HeadlessTestCase::class)->in('Headless');

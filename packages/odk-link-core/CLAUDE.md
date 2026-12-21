@@ -14,7 +14,7 @@ composer analyse                    # PHPStan / Larastan (level 4, scans src + d
 
 ## State
 
-Part C milestone C2a removed everything bound to the old schema (models, migrations, jobs, imports, exports, events, listeners, commands and the guest route) and replaced it with the new schema and its Eloquent layer: 28 migrations create the 27 `odk_` tables, each with a model and a factory. C2b added the host API below. No feature uses the models yet: the only action is `Actions\DownloadFile`. The rebuild (operations, import, deploy, pull, export) is tracked in the [Part C plan](../../docs/plans/2026-12-01-part-c-redesign.md) and the [C2 implementation design](../../docs/plans/2026-12-21-part-c-c2-implementation.md). Removed and renamed public API is listed in [UPGRADING.md](UPGRADING.md).
+Part C milestone C2a removed everything bound to the old schema (models, migrations, jobs, imports, exports, events, listeners, commands and the guest route) and replaced it with the new schema and its Eloquent layer: 28 migrations create the 27 `odk_` tables, each with a model and a factory. C2b added the host API below. C2c added operations and the deletion guards. No feature starts an operation yet: the actions are `DownloadFile`, `InstallLanguages`, `DeleteTemplate` and `DeleteForm`. The rebuild (import, deploy, pull, export) is tracked in the [Part C plan](../../docs/plans/2026-12-01-part-c-redesign.md) and the [C2 implementation design](../../docs/plans/2026-12-21-part-c-c2-implementation.md). Removed and renamed public API is listed in [UPGRADING.md](UPGRADING.md).
 
 ## Configuration & host-app contract
 
@@ -27,7 +27,7 @@ All behaviour is driven by [config/odk-link.php](config/odk-link.php) (env-backe
 - `contracts.authorizer`, `contracts.submission_processor`, `contracts.administrators` and `contracts.operation_notifier` resolve container-injected host services through `Support\ConfiguredContracts`. A `null` value selects the default; `operation_notifier` ships as `null` so the Filament package can supply its notifier. There is no ambient current owner.
 - `mergeConfigFrom` merges at the top level only, so a host's published `contracts`, `storage` or `routes` block replaces the package's whole block. Read a key that may be missing with its default (`config('odk-link.routes.prefix', 'odk-link')`), and never make a missing key mean "allow".
 
-`getCommands()` and `getMigrations()` in `OdkLinkCoreServiceProvider` are literal lists (`odk-link:install-languages`, `odk-link:check`; `odk-link:install` comes from `hasInstallCommand()`). When adding a migration or command, add both the file and its entry, and update `tests/Unit/Console/CommandListTest.php`. The provider registers one route file and no listeners, and must not query a model in `register`/`boot`.
+`getCommands()` and `getMigrations()` in `OdkLinkCoreServiceProvider` are literal lists (`odk-link:install-languages`, `odk-link:check`, `odk-link:close-expired-operations`; `odk-link:install` comes from `hasInstallCommand()`). When adding a migration or command, add both the file and its entry, and update `tests/Unit/Console/CommandListTest.php`. The provider registers one route file, one listener (`Listeners\SendOperationFailureNotification` on `Events\OperationFailed`), the `odk-link` translation namespace (`resources/lang`) and the sweeper schedule, and must not query a model in `register`/`boot`. Nested config (`operations.*`, `notifications.*`) is always read with its default.
 
 ## Host API (C2b)
 
@@ -65,6 +65,28 @@ The specification is section 4 of the [C2 implementation design](../../docs/plan
 
 **PHPStan**: `parseModelCastsMethod: true` makes Larastan read `casts()`, so `$operation->type` is an `OperationType`.
 
+## Operations (C2c)
+
+The specification is section 5 of the [C2 implementation design](../../docs/plans/2026-12-21-part-c-c2-implementation.md).
+
+- `Operations\Operations` is the only writer of `odk_operations`: `start`, `claim`, `share`, `checkpoint`, `increment`, `write`, `complete`, `fail`, `abandon`, `closeExpired`, `active`, `latest`. Nothing else inserts, updates or `forceFill`s an operation.
+- The lock is the unique key over `(subject_type, subject_id, active_lock)`. `start()` authorises (`OperationType::ability()`, `Access::Change`), closes an expired holder, inserts, and maps a duplicate key or lock-wait timeout to `OperationAlreadyRunning`. The holder is read with `lockForUpdate()`: a plain read inside a REPEATABLE READ transaction can miss a holder committed after the snapshot.
+- Every state change is one guarded raw `UPDATE` that names the expected status and `lock_version` and bumps it; zero rows affected means the worker lost the run (`OperationSuperseded`). Do not replace these with model saves. Times are bound from the application clock, never `NOW()`, so tests can travel.
+- Dispatch and the caller's success event go through `Connection::afterCommit()`; `OperationFailed` is `ShouldDispatchAfterCommit`. A job is never dispatched from inside an open transaction.
+- A feature job extends `Operations\OperationJob` and implements `run(OperationHandle $handle)` (and `shared()` for fan-out jobs). It carries ids only. Domain writes go inside `Operations::write($handle, fn () => …)`, which re-checks the claim in the same transaction. Finish with `complete($handle, $event)`; throw to fail. Never catch `OperationSuperseded`.
+- A failure is an `Operations\OperationFailure` (code, params, exception). Its user message is `odk-link::operations.failures.{code}`, falling back to `unexpected`: add the translation with a new code. Anything stored in `errors` or logged goes through `Operations\Redactor` first. No exception message reaches a notification.
+- `Listeners\SendOperationFailureNotification` decides the recipients first, then claims `notified_at` with one guarded update that applies the repeat rule (same `cause_key`, no later success of the subject, inside `notifications.repeat_after`), then sends. It never throws.
+- Tests: `tests/Support/OperationHelpers.php` (`operations()`, `startOperation()`, `claimedOperation()`, `failOperation()`), `TestOperationJob`, `CapturingNotifier::install(...$admins)`. A test that needs real commits (`ConcurrentStartTest`) uses `WithoutWrappingTransaction` and must delete what it committed.
+
+## Deleting (C2c)
+
+Section 5.9 of the design holds the guarded-model table; `tests/Unit/Deletion/DeletionGuardTest.php` has one dataset row per blocker.
+
+- A guarded model implements `Deletion\ReportsDeletionImpact` (`deletionImpact()`, built with `Deletion\DeletionImpactBuilder`, counts only, no writes) and uses `Models\Concerns\GuardsDeletion`, whose `deleting` hook throws `Exceptions\DeletionRefused` when there is a blocker. It is a pure refusal, like the other model hooks.
+- `GuardsDeletion` must be `use`d before `InteractsWithMedia`: the media library deletes the files in its own `deleting` hook, and hooks run in trait order. Alphabetical order gives this; `DeletionGuardTest` proves it with a current revision's workbook.
+- The guard refuses; it does not cascade. An allowed `delete()` of a row that still has plain children is stopped by the foreign key. Rows with content are removed by an action: `Actions\DeleteTemplate` (`templates.manage`) and `Actions\DeleteForm` (`forms.deploy`), each `Access::Change`, one transaction, children removed by query in dependency order, polymorphic rows (`odk_texts`, `media`, `odk_operations`) removed explicitly because no foreign key covers them, files removed after commit through `Deletion\StoredMedia`, and the final `$model->delete()` going through the guard. A new child table or morph needs a line in `Deletion\TemplateContent` or `OwnerTemplateContent` and in `DeletionScenarios::orphans()`.
+- `Deletion\GuardsOwnerDeletion` is the optional trait for the host's owner model (`DeletionImpact::forOwner()`). The test `Team` doubles and the reference app's `Team` use it.
+
 ## Schema and migrations
 
 The specification is section 2 of the [C2 implementation design](../../docs/plans/2026-12-21-part-c-c2-implementation.md#2-schema). `tests/Schema/SchemaContractTest.php` holds it as a literal array: change the document, the contract and the migration together.
@@ -92,7 +114,7 @@ Rules for every model (`tests/Unit/Models/GuardingTest.php` and its neighbours h
 
 - `$table` is explicit. `$fillable` is exactly the columns marked `Y` in section 2.7 of the design. Never `$guarded = []`, never `Model::unguard()`. A column a service owns (`N`) is assigned with `forceFill()` by that service; `owner_key` and `shared_key` are generated and never written. A new column must be added to `$fillable` or to the model's row in `GuardingTest`. `Operation` has nothing fillable.
 - Casts go in `casts()`. Every `NOT NULL` JSON column has a default in `$attributes`. String columns with a fixed vocabulary are cast to an enum in `Enums\` (`Operations\` for the three operation enums).
-- No `booted()` side effects, no global scopes, no ambient owner, no `SoftDeletes`. The only model hooks are pure refusals: `Models\Concerns\WriteOnceOwner` (an update that changes `owner_id` throws `Exceptions\OwnerIsImmutable`) and `ImmutableAttributes` on `FormBuild` (`Exceptions\BuildIsImmutable`). The deletion guards are C2c.
+- No `booted()` side effects, no global scopes, no ambient owner, no `SoftDeletes`. The only model hooks are pure refusals: `Models\Concerns\WriteOnceOwner` (an update that changes `owner_id` throws `Exceptions\OwnerIsImmutable`), `ImmutableAttributes` on `FormBuild` (`Exceptions\BuildIsImmutable`) and `GuardsDeletion` (see "Deleting").
 - Every model implements `Models\Contracts\Owned`: `ownerId(): ?int` is the owner that governs access, the row's own `owner_id` or else its ancestor's. An empty owner on a child row means "part of the parent", not "shared". Only the top-level `Template`, `DataTable` and `EntityList` have a `visibleTo($owner)` scope; never treat `owner_id IS NULL` on a child as shared.
 - `owner`, `creator` and `requester` are `belongsTo` relations to the host's configured classes, resolved through `Support\ConfiguredModels`. The host models need no package trait.
 - `Submission` keeps Central's times to the millisecond (`$dateFormat`, `Casts\CentralTimestamp`, which converts to `app.timezone` on write). `AppUser::$token` is `encrypted` and hidden. Query lists of builds with `FormBuild::withoutPayload()`.
@@ -114,10 +136,10 @@ One per model in `database/factories`, bound with `#[UseFactory]` so they resolv
 
 ### What is left
 - `Contracts/`: `FormOwner`, `PlatformUser`, `OdkLinkAuthorizer`, `SubmissionProcessor` (takes a `Support\SubmissionChange`), `AdministratorResolver`, `OperationNotifier`.
-- `Support/`: configured model and contract resolution, `MorphAliases`, `OdkLinkStorage`, notification recipients and the operation notification pipeline (no producer until C2c).
-- `Authorization/`, `Host/`, `Actions/` (`InstallLanguages`, `DownloadFile`), `Commands/`, `Http/Controllers/DownloadFileController`, `routes/odk-link.php`, `resources/data/languages.php`: see "Host API (C2b)".
+- `Support/`: configured model and contract resolution, `MorphAliases`, `OdkLinkStorage`, notification recipients and the operation notification pipeline (produced by the failure listener).
+- `Authorization/`, `Host/`, `Actions/` (`InstallLanguages`, `DownloadFile`, `DeleteTemplate`, `DeleteForm`), `Commands/`, `Http/Controllers/DownloadFileController`, `routes/odk-link.php`, `resources/data/languages.php`: see "Host API (C2b)".
 - `Database/`: `OwnerColumns` and `HostTables`, used by the migrations.
-- `Models/`, `Enums/`, `Casts/`, `Operations/` (enums and the operation subject only): see "Domain model".
+- `Models/`, `Enums/`, `Casts/`, `Operations/`, `Deletion/`, `Events/`, `Listeners/`: see "Domain model", "Operations" and "Deleting".
 - [OdkLinkService](src/Services/OdkLinkService.php), a singleton: the ODK Central session (`authenticate`, `forgetToken`; token cached as `odk-token` for 20h) and `createProject`, `updateProject`, `archiveProject` on scalars. C5 rebuilds the client; do not type these methods to a model.
 - `Imports/XlsImport`, `XlsformValidationHelper::validateTypeOrOther`, `HelperService` (two pure helpers): kept for their tests, replaced by C3.
 

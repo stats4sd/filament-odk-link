@@ -6,12 +6,13 @@ use Filament\Panel;
 use Filament\PanelProvider;
 use Stats4sd\OdkLink\Filament\OdkLinkAdmin;
 use Stats4sd\OdkLink\Filament\Tests\Fixtures\Languages\LanguageResource;
+use Stats4sd\OdkLink\Filament\Tests\Fixtures\Templates\TemplateResource;
 
 /**
  * A panel deliberately not called "admin", so tests catch route names that assume the host's panel id.
  *
- * The plugin registers no resource yet, so the panel itself registers the test-only LanguageResource fixture
- * that the executed-action tests drive.
+ * The plugin registers no resource yet, so the panel itself registers the test-only fixtures that the
+ * executed-action tests drive: LanguageResource and TemplateResource.
  */
 class OdkPanelProvider extends PanelProvider
 {
@@ -21,7 +22,7 @@ class OdkPanelProvider extends PanelProvider
             ->id('odk')
             ->path('odk')
             ->default()
-            ->resources([LanguageResource::class])
+            ->resources([LanguageResource::class, TemplateResource::class])
             ->plugin(OdkLinkAdmin::make());
     }
 }

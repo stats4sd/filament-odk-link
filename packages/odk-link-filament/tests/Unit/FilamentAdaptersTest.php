@@ -75,6 +75,33 @@ it('renders durable failure HTML with the view action and database refresh event
     Event::assertDispatchedTimes(DatabaseNotificationsSent::class, 1);
 });
 
+it('escapes the labels of an operation failure, which a user wrote, and keeps the operation it is about', function () {
+    Notification::fake();
+    $user = (new User)->forceFill(['id' => 1]);
+    $failure = new OperationNotification(
+        title: 'Template import failed',
+        body: 'Something went wrong. Item: Baseline <img src=x onerror=alert(1)>. Owner: Kenya & Uganda. Operation #41.',
+        severity: 'danger',
+        id: 'odk-link-operation-41-failed',
+        persistent: true,
+        database: true,
+        operationId: 41,
+        subjectLabel: 'Baseline <img src=x onerror=alert(1)>',
+        ownerName: 'Kenya & Uganda',
+    );
+
+    app(OperationNotifications::class)->send($failure, collect([$user]));
+
+    expect($failure->operationId)->toBe(41);
+    Notification::assertSentTo($user, DatabaseNotification::class, function ($message) {
+        expect($message->data['body'])->toBe('Something went wrong. Item: Baseline &lt;img src=x onerror=alert(1)&gt;. Owner: Kenya &amp; Uganda. Operation #41.')
+            ->and($message->data['title'])->toBe('Template import failed')
+            ->and($message->data['status'])->toBe('danger');
+
+        return true;
+    });
+});
+
 it('ignores a retained tenant when switching to an administrative panel', function () {
     $team = Team::createQuietly(['name' => 'Tenant']);
     Filament::setCurrentPanel(Panel::make()->id('team')->tenant(Team::class));

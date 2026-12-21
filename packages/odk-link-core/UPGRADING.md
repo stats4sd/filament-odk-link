@@ -205,3 +205,44 @@ Nothing is allowed until the host says so. `Authorization\AccessGate` is the sin
 4. Move any package file off a public disk and set `ODK_LINK_DISK` if `local` is not the disk you want.
 5. `php artisan migrate`, `php artisan odk-link:install-languages`, then `php artisan odk-link:check` until it exits 0. Add the check to your deploy pipeline.
 6. Replace a language seeder of your own with a call to `odk-link:install-languages`.
+
+## Part C, milestone C2c: operations and deletion guards
+
+Nothing is renamed or removed. No migration is added.
+
+### Notification payload
+
+`Support\OperationNotification` has three new nullable constructor parameters, appended after the existing ones: `operationId`, `subjectLabel`, `ownerName`. A host `OperationNotifier` keeps working unchanged. The package now produces notifications (C2b had no producer): one for each failed operation, subject to the repeat rule below. `title` and `body` of these are plain text that includes labels written by users, so a notifier that renders HTML must escape them. The Filament notifier does.
+
+### New config keys
+
+| Key | Default | Purpose |
+| --- | --- | --- |
+| `operations.connection` (`ODK_LINK_QUEUE_CONNECTION`) | `null` | Queue connection for operation jobs. Null uses the application default |
+| `operations.queue` (`ODK_LINK_QUEUE`) | `null` | Queue for operation jobs |
+| `operations.queued_timeout` | `900` | Seconds a run may wait for a worker |
+| `operations.running_timeout` | `600` | Seconds between checkpoints before a run is taken over. The connection's `retry_after` must exceed it |
+| `operations.close_expired_schedule` | `true` | Schedule `odk-link:close-expired-operations` every minute |
+| `notifications.repeat_after` | `1440` | Minutes before the same failure cause notifies again |
+
+A published config without these blocks behaves as the defaults above.
+
+### New command and schedule
+
+`odk-link:close-expired-operations` closes runs that have timed out and notifies their failure. The package adds it to the application schedule every minute, without overlapping, unless `operations.close_expired_schedule` is false. The application scheduler must run in production (`schedule:run` from cron, or `schedule:work`); without it a timed-out run is closed only when the next run starts on the same subject.
+
+### New translations
+
+`odk-link::operations.*` and `odk-link::deletion.*` (English). Publish with `php artisan vendor:publish --tag=odk-link-translations`.
+
+### Deletion
+
+- Thirteen models now refuse `delete()` with `Exceptions\DeletionRefused` when something depends on the row (see "Deleting" in the README). Code that deleted these models directly must catch the refusal or call `deletionImpact()` first, and should use `Actions\DeleteTemplate` and `Actions\DeleteForm` to remove a template or form with its content.
+- **Owner deletion.** Deleting an owner (your form-owner model) that has any ODK Link row has been refused by the database since C2a, as a `QueryException` from a `RESTRICT` foreign key. Optionally add `Stats4sd\OdkLink\Core\Deletion\GuardsOwnerDeletion` to the owner model to get a `DeletionRefused` with a readable reason instead, before any of the model's own `deleting` hooks listed after it run. The trait also refuses a soft delete of an owner with ODK Link rows.
+
+### Steps
+
+1. Add the `operations` and `notifications` blocks to your published config if you want to change a default.
+2. Make sure the scheduler and a queue worker run, and that the queue connection's `retry_after` is greater than `operations.running_timeout`.
+3. Optionally add `GuardsOwnerDeletion` to your owner model.
+4. Check that your `OperationNotifier` escapes `title` and `body` if it renders HTML.

@@ -4,6 +4,10 @@ namespace Stats4sd\OdkLink\Core\Operations;
 
 use Illuminate\Database\Eloquent\Model;
 use InvalidArgumentException;
+use Stats4sd\OdkLink\Core\Contracts\FormOwner;
+use Stats4sd\OdkLink\Core\Models\EntityList;
+use Stats4sd\OdkLink\Core\Models\Form;
+use Stats4sd\OdkLink\Core\Models\Template;
 use Stats4sd\OdkLink\Core\Support\ConfiguredModels;
 use Stats4sd\OdkLink\Core\Support\MorphAliases;
 
@@ -36,5 +40,30 @@ final class OperationSubject
         }
 
         return [MorphAliases::aliasFor($subject::class), (int) $subject->getKey()];
+    }
+
+    /** The row behind a stored subject, or null when it is gone or the type is not one the package stores. */
+    public static function find(string $subjectType, int $subjectId): ?Model
+    {
+        $class = $subjectType === self::OWNER
+            ? app(ConfiguredModels::class)->formOwnerClass()
+            : (MorphAliases::MAP[$subjectType] ?? null);
+
+        if ($class === null) {
+            return null;
+        }
+
+        return $class::query()->find($subjectId);
+    }
+
+    /** The name a person knows the subject by, for notifications and screens. */
+    public static function label(?Model $subject): ?string
+    {
+        return match (true) {
+            $subject instanceof Template, $subject instanceof Form => $subject->title,
+            $subject instanceof EntityList => $subject->name,
+            $subject instanceof FormOwner => $subject->ownerName(),
+            default => null,
+        };
     }
 }
