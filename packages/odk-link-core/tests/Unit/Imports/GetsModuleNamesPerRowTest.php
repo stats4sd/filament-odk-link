@@ -1,28 +1,20 @@
 <?php
 
-/** The bodies document the expected behaviour of code removed in C2a; each is re-pointed at the new models at the milestone its skip names. */
+/** Restored in C3a against the workbook parser. The fuller cases are in Workbook/ModuleAssignmentTest.php. */
 
-use Stats4sd\OdkLink\Core\Imports\XlsformTemplate\GetsModuleNamesPerRow;
+use Stats4sd\OdkLink\Core\Imports\Workbook\ParsedSurveyRow;
+use Stats4sd\OdkLink\Core\Tests\Support\WorkbookBuilder;
 
-// A bare host for the trait under test.
-function moduleResolver(): object
-{
-    return new class
-    {
-        use GetsModuleNamesPerRow;
-    };
-}
+it('resolves the module by the row module column when present', function () {
+    $path = WorkbookBuilder::small()
+        ->survey([
+            ['module' => 'demographics', 'type' => 'text', 'name' => 'q0'],
+            ['module' => 'intro', 'type' => 'text', 'name' => 'q1'],
+        ])
+        ->path();
 
-it('resolves the module version by the row module column when present', function () {
-    $template = makeXlsformTemplate();
-    $intro = addModuleVersion($template, 'intro');
-    addModuleVersion($template, 'demographics');
+    $intro = parseWorkbook($path)->module('intro');
 
-    $template->load('xlsformModules.defaultXlsformVersion');
-
-    $row = collect(['module' => 'intro', 'type' => 'text', 'name' => 'q1']);
-
-    $result = moduleResolver()->getModuleVersionAndNameFromRow($row, $template);
-
-    expect($result->id)->toBe($intro->id);
-})->skip(restoreIn('C3', 'L65', 'GetsModuleNamesPerRow was removed; rows resolve their module by the module column'));
+    expect($intro->position)->toBe(2)
+        ->and(array_map(fn (ParsedSurveyRow $row) => $row->name, $intro->rows))->toBe(['q1']);
+});

@@ -246,3 +246,58 @@ A published config without these blocks behaves as the defaults above.
 2. Make sure the scheduler and a queue worker run, and that the queue connection's `retry_after` is greater than `operations.running_timeout`.
 3. Optionally add `GuardsOwnerDeletion` to your owner model.
 4. Check that your `OperationNotifier` escapes `title` and `body` if it renders HTML.
+
+## Part C, milestone C3a: workbook reading and the queue check
+
+Nothing is renamed or removed. No migration is added.
+
+### New: workbook inspection
+
+`Actions\InspectTemplateWorkbook::handle(Actor $by, WorkbookUpload $file, ?Template $template = null, $owner = null)` returns a `WorkbookInspection` (importable, issues, checksum, summary) and stores nothing. The classes that read a workbook are in `Imports\Workbook`. See "Templates and imports" in the README for the rules and the issue codes.
+
+### Superseded classes
+
+`Imports\XlsImport`, `Imports\XlsformTemplate\XlsformTemplateValidator`, `Services\XlsformValidationHelper` and `Exceptions\XlsformValidationException` are no longer the way to read or check a workbook and nothing in the package uses them. They are still present in this release and will be removed in a following one: move any use of them to `InspectTemplateWorkbook`. `XlsformValidationHelper::validateTypeOrOther()` is the `or_other_unsupported` issue.
+
+### Workbook rules now enforced
+
+A workbook that the old import accepted may be refused. Each rule has an issue code that names it:
+
+- The survey sheet needs a `module` column, and every row needs a module key, closing rows included. No module is generated for a row without one.
+- A module's rows are together, and a group or repeat is closed in the module that opens it.
+- A language is written `Name (tag)` and its tag must be installed. A text column with no language needs `default_language` in the settings sheet.
+- `or_other` is refused.
+- `localisable_module` and `localisable` are ignored with a warning.
+- A question name is never rewritten. A name with a space or another character ODK does not accept is refused, as is a row with a type and no name.
+- Only `.xlsx` is read.
+
+### New config keys
+
+| Key | Default | Purpose |
+| --- | --- | --- |
+| `import.max_file_kilobytes` | `10240` | Largest workbook accepted |
+| `import.max_rows` | `20000` | Most rows in the `survey` and `choices` sheets together |
+
+A published config without the `import` block behaves as the defaults above.
+
+### New translations
+
+`odk-link::import.issues.*` (one sentence per issue code, plus `unknown`) and `odk-link::import.upload.*` (English).
+
+### Queue `retry_after`
+
+`odk-link:check` now compares the `retry_after` of the connection operation jobs are sent to (`operations.connection`, else `queue.default`) with the time a job may run: nine tenths of `operations.running_timeout`, 540 seconds by default.
+
+| Code | Level | When |
+| --- | --- | --- |
+| `queue.retry_after` | warning | `retry_after` is not above the job timeout. Laravel's default of 90 is too low |
+| `queue.retry_after_unknown` | warning | The connection has no `retry_after` setting (SQS: check the queue's visibility timeout by hand) |
+
+Both are warnings: the check still exits 0. With a value that is too low the queue hands a running job to a second worker and a run that is still working is closed as failed. `Operations\OperationJob::timeoutSeconds()` is the number the check uses.
+
+### Steps
+
+1. Set the `retry_after` of your queue connection above 540, for example `DB_QUEUE_RETRY_AFTER=660` or `REDIS_QUEUE_RETRY_AFTER=660` with Laravel's stock `config/queue.php`, and run `php artisan odk-link:check`.
+2. Add the `import` block to your published config if you want to change a limit.
+3. Check your workbooks with `InspectTemplateWorkbook` before the import that follows starts refusing them.
+

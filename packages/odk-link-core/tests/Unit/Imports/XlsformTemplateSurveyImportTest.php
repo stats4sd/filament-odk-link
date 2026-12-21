@@ -1,85 +1,76 @@
 <?php
 
-/** The bodies document the expected behaviour of code removed in C2a; each is re-pointed at the new models at the milestone its skip names. */
+/**
+ * Restored in C3a against the workbook parser. The fuller cases are in Workbook/WorkbookParserSurveyTest.php
+ * and Workbook/WorkbookStructureTest.php; the stored half is the import's (C3b, FirstImportTest).
+ */
 
-use Stats4sd\OdkLink\Core\Imports\XlsformTemplate\XlsformTemplateSurveyImport;
-use Stats4sd\OdkLink\Core\Models\OdkLink\SurveyRow;
+use Stats4sd\OdkLink\Core\Imports\Workbook\ParsedSurveyRow;
+use Stats4sd\OdkLink\Core\Tests\Support\WorkbookBuilder;
 
-// Construct the importer against a real (DB-inserted) module version so the
-// internal getModuleVersionAndNameFromRow() short-circuit returns it directly.
-function arrangeSurveyImport(object $test): void
+/** @param  list<array<string, mixed>>  $rows  Each is given the module `demographics`. */
+function parsedSurveyRows(array $rows): array
 {
-    $template = makeXlsformTemplate();
-    $test->version = addModuleVersion($template, 'demographics');
-    $test->choiceList = addChoiceList($test->version, 'yn');
+    $path = WorkbookBuilder::small()->survey(array_map(fn (array $row) => ['module' => 'demographics', ...$row], $rows))->path();
 
-    $test->translatableHeadings = collect(['label::English (en)', 'hint::English (en)']);
-
-    $test->makeImport = fn () => new XlsformTemplateSurveyImport($test->version, $test->translatableHeadings);
+    return parseWorkbook($path)->module('demographics')->rows ?? [];
 }
 
-it('maps the core XLSForm spec columns onto a SurveyRow', function () {
-    arrangeSurveyImport($this);
-    $import = ($this->makeImport)();
-    $import->rememberRowNumber(2);
-
-    $row = $import->model([
+it('maps the core XLSForm spec columns onto a survey row', function () {
+    $row = parsedSurveyRows([[
         'type' => 'text',
         'name' => 'full_name',
         'relevant' => '${age} > 18',
         'appearance' => 'multiline',
         'label::English (en)' => 'Your name',
-    ]);
+    ]])[0];
 
-    expect($row)->toBeInstanceOf(SurveyRow::class)
+    expect($row)->toBeInstanceOf(ParsedSurveyRow::class)
         ->and($row->name)->toBe('full_name')
         ->and($row->type)->toBe('text')
-        ->and($row->relevant)->toBe('${age} > 18')
-        ->and($row->appearance)->toBe('multiline')
-        ->and($row->row_number)->toBe(2)
-        ->and($row->xlsform_module_version_id)->toBe($this->version->id)
-        ->and($row->updated_during_import)->toBeTrue();
-})->skip(restoreIn('C3', 'F11', 'XlsformTemplateSurveyImport was removed; re-point at the C3 import'));
+        ->and($row->columns['relevant'])->toBe('${age} > 18')
+        ->and($row->columns['appearance'])->toBe('multiline')
+        ->and($row->sheetRow)->toBe(2)
+        ->and($row->position)->toBe(1);
+});
 
-it('bundles non-spec, non-translatable columns into the properties json', function () {
-    arrangeSurveyImport($this);
-    $import = ($this->makeImport)();
-    $import->rememberRowNumber(1);
-
-    $row = $import->model([
+// F11 changed the example: `read_only` is now a column of its own, so a column the platform does not know
+// stands in for it.
+it('bundles non-spec, non-translatable columns into extra', function () {
+    $row = parsedSurveyRows([[
         'type' => 'text',
         'name' => 'q',
-        'label::English (en)' => 'Q',   // translatable → excluded
-        'read_only' => 'yes',           // custom property → bundled
-    ]);
+        'label::English (en)' => 'Q',
+        'read_only' => 'yes',
+        'bind::odk:length' => 'yes',
+    ]])[0];
 
-    expect($row->properties->toArray())->toBe(['read_only' => 'yes']);
-})->skip(restoreIn('C3', 'F11', 'XlsformTemplateSurveyImport was removed; re-point at the C3 import'));
+    expect($row->extra)->toBe([['header' => 'bind::odk:length', 'value' => 'yes']]);
+});
 
 it('links the choice list for select_one questions', function () {
-    arrangeSurveyImport($this);
-    $import = ($this->makeImport)();
-    $import->rememberRowNumber(1);
+    $row = parsedSurveyRows([['type' => 'select_one yn', 'name' => 'consent']])[0];
 
-    $row = $import->model(['type' => 'select_one yn', 'name' => 'consent']);
+    expect($row->listName)->toBe('yn');
+});
 
-    expect($row->choice_list_id)->toBe($this->choiceList->id);
-})->skip(restoreIn('C3', 'F11', 'XlsformTemplateSurveyImport was removed; re-point at the C3 import'));
+// F28 changed this: a closing row is named after its opener, and no name is ever made from a row number.
+it('names a closing row after its opener, never from the type and row number', function () {
+    $rows = parsedSurveyRows([
+        ['type' => 'begin_group', 'name' => 'person'],
+        ['type' => 'text', 'name' => 'full_name'],
+        ['type' => 'end_group', 'name' => ''],
+    ]);
 
-it('generates a name from the type and row number when the name is blank', function () {
-    arrangeSurveyImport($this);
-    $import = ($this->makeImport)();
-    $import->rememberRowNumber(9);
-
-    $row = $import->model(['type' => 'end_group', 'name' => '']);
-
-    expect($row->name)->toBe('end_group_9');
-})->skip(restoreIn('C3', 'F11', 'XlsformTemplateSurveyImport was removed; re-point at the C3 import'));
+    expect($rows[2]->name)->toBe('__end:person')
+        ->and($rows[2]->name)->not->toBe('end_group_4');
+});
 
 it('treats a row with no name and no type as empty', function () {
-    arrangeSurveyImport($this);
-    $import = ($this->makeImport)();
+    $rows = parsedSurveyRows([
+        ['type' => '', 'name' => ''],
+        ['type' => 'text', 'name' => 'q'],
+    ]);
 
-    expect($import->isEmptyWhen(['name' => '', 'type' => '']))->toBeTrue()
-        ->and($import->isEmptyWhen(['name' => 'q', 'type' => 'text']))->toBeFalse();
-})->skip(restoreIn('C3', 'F11', 'XlsformTemplateSurveyImport was removed; re-point at the C3 import'));
+    expect(array_map(fn (ParsedSurveyRow $row) => $row->name, $rows))->toBe(['q']);
+});

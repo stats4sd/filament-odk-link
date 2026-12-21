@@ -53,13 +53,21 @@ return [
 
     'operations' => [
         // The queue connection and queue for operation jobs. Null uses the application's defaults. The
-        // connection's retry_after must exceed running_timeout.
+        // connection's retry_after must exceed the job timeout (540 seconds for the default running_timeout);
+        // odk-link:check warns when it does not.
         'connection' => env('ODK_LINK_QUEUE_CONNECTION'),
         'queue' => env('ODK_LINK_QUEUE'),
         'queued_timeout' => 900,   // seconds an operation may wait for a worker
         'running_timeout' => 600,  // seconds between checkpoints before takeover
         // Schedules odk-link:close-expired-operations every minute. Needs the application scheduler to run.
         'close_expired_schedule' => true,
+    ],
+
+    'import' => [
+        // The largest workbook an import accepts, and the most rows its survey and choices sheets may hold
+        // together. Both are checked before the workbook is loaded.
+        'max_file_kilobytes' => 10240,
+        'max_rows' => 20000,
     ],
 
     'notifications' => [

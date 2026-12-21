@@ -1,58 +1,55 @@
 <?php
 
-/** The bodies document the expected behaviour of code removed in C2a; each is re-pointed at the new models at the milestone its skip names. */
+/**
+ * Restored in C3a against the workbook parser, which gives every row its path as it reads the sheet. The
+ * fuller cases are in Imports/Workbook/WorkbookPathsTest.php.
+ *
+ * A path is now the enclosing chain without the row's own name (`/g1` for a row in `g1`, `''` at the top),
+ * the form C2 stores in `odk_survey_rows.path`.
+ */
 
-use Illuminate\Support\Facades\DB;
-use Stats4sd\OdkLink\Core\Jobs\PrepareSurveyRowPaths;
-use Stats4sd\OdkLink\Core\Models\OdkLink\SurveyRow;
+use Stats4sd\OdkLink\Core\Imports\Workbook\ParsedRepeat;
+use Stats4sd\OdkLink\Core\Imports\Workbook\ParsedSurveyRow;
+use Stats4sd\OdkLink\Core\Imports\Workbook\ParsedWorkbook;
+use Stats4sd\OdkLink\Core\Tests\Support\WorkbookBuilder;
 
-// Builds the survey-row paths and repeat-group paths from the row ordering.
-function arrangeSurveyRowPaths(object $test): void
+function parsedGroupAndRepeat(): ParsedWorkbook
 {
-    $test->version = addModuleVersion(makeXlsformTemplate(), 'mod');
+    $rows = [['begin_group', 'g1'], ['text', 'q1'], ['end_group', 'eg'], ['begin_repeat', 'r1'], ['text', 'q2'], ['end_repeat', 'er']];
 
-    $rows = [
-        ['row_number' => 1, 'name' => 'g1', 'type' => 'begin_group'],
-        ['row_number' => 2, 'name' => 'q1', 'type' => 'text'],
-        ['row_number' => 3, 'name' => 'eg', 'type' => 'end_group'],
-        ['row_number' => 4, 'name' => 'r1', 'type' => 'begin_repeat'],
-        ['row_number' => 5, 'name' => 'q2', 'type' => 'text'],
-        ['row_number' => 6, 'name' => 'er', 'type' => 'end_repeat'],
-    ];
+    return parseWorkbook(WorkbookBuilder::small()
+        ->survey(array_map(fn (array $row) => ['module' => 'mod', 'type' => $row[0], 'name' => $row[1]], $rows))
+        ->path());
+}
 
-    foreach ($rows as $row) {
-        DB::table('survey_rows')->insert([
-            ...$row,
-            'xlsform_module_version_id' => $test->version->id,
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
-    }
-
-    (new PrepareSurveyRowPaths($test->version))->handle();
-
-    $test->rows = SurveyRow::where('xlsform_module_version_id', $test->version->id)
-        ->get()
-        ->keyBy('name');
+/** @return array<int, ParsedSurveyRow>  By workbook row number: the closing rows have no authored name. */
+function rowsBySheetRow(ParsedWorkbook $workbook): array
+{
+    return array_column(array_map(fn (array $row) => $row[1], $workbook->surveyRows()), null, 'sheetRow');
 }
 
 it('nests group children under the group path and unwinds at end_group', function () {
-    arrangeSurveyRowPaths($this);
-    expect($this->rows['g1']->path)->toBe('/g1/')
-        ->and($this->rows['q1']->path)->toBe('/g1/q1')
-        ->and($this->rows['eg']->path)->toBe('/');
-})->skip(restoreIn('C3', 'L85, L95', 'PrepareSurveyRowPaths was removed; odk_survey_rows.path and repeat paths'));
+    $rows = rowsBySheetRow(parsedGroupAndRepeat());
 
-it('resets the path inside a repeat and records the repeat_group_path', function () {
-    arrangeSurveyRowPaths($this);
-    expect($this->rows['r1']->path)->toBe('/')
-        ->and($this->rows['r1']->repeat_group_path)->toBe('/r1/')
-        ->and($this->rows['q2']->path)->toBe('/q2')
-        ->and($this->rows['q2']->repeat_group_path)->toBe('/r1/');
-})->skip(restoreIn('C3', 'L85, L95', 'PrepareSurveyRowPaths was removed; odk_survey_rows.path and repeat paths'));
+    expect($rows[2]->path)->toBe('')
+        ->and($rows[3]->path)->toBe('/g1')
+        ->and($rows[4]->path)->toBe('')
+        ->and($rows[4]->name)->toBe('__end:g1');
+});
 
-it('clears the repeat_group_path after the repeat closes', function () {
-    arrangeSurveyRowPaths($this);
-    expect($this->rows['er']->path)->toBe('/')
-        ->and($this->rows['er']->repeat_group_path)->toBeNull();
-})->skip(restoreIn('C3', 'L85, L95', 'PrepareSurveyRowPaths was removed; odk_survey_rows.path and repeat paths'));
+// Changed: the path inside a repeat keeps the repeat, and the repeat's own path is ParsedRepeat::$path.
+it('keeps the repeat in the path inside it and records the path of the repeat', function () {
+    $workbook = parsedGroupAndRepeat();
+    $rows = rowsBySheetRow($workbook);
+
+    expect($rows[5]->path)->toBe('')
+        ->and($rows[6]->path)->toBe('/r1')
+        ->and(array_map(fn (ParsedRepeat $repeat) => $repeat->path, $workbook->repeats))->toBe(['/r1']);
+});
+
+it('clears the repeat from the path after the repeat closes', function () {
+    $rows = rowsBySheetRow(parsedGroupAndRepeat());
+
+    expect($rows[7]->path)->toBe('')
+        ->and($rows[7]->name)->toBe('__end:r1');
+});

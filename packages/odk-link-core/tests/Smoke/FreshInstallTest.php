@@ -91,6 +91,7 @@ it('warns without failing about Central, a sync queue and a public media default
 it('reports no warning on a fully configured host', function () {
     Language::factory()->create();
     config()->set('queue.default', 'database');
+    config()->set('queue.connections.database.retry_after', 660);
     config()->set('media-library.disk_name', 'local');
 
     $this->artisan('odk-link:check')

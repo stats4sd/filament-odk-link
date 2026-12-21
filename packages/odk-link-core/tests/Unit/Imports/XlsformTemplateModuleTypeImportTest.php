@@ -1,15 +1,17 @@
 <?php
 
-/** The bodies document the expected behaviour of code removed in C2a; each is re-pointed at the new models at the milestone its skip names. */
+/** Restored in C3a against the workbook parser. The stored module is the import's (C3b, FirstImportTest). */
 
-use Stats4sd\OdkLink\Core\Imports\XlsformTemplate\XlsformTemplateModuleTypeImport;
-use Stats4sd\OdkLink\Core\Models\OdkLink\XlsformModule;
+use Stats4sd\OdkLink\Core\Imports\Workbook\ParsedModule;
+use Stats4sd\OdkLink\Core\Tests\Support\WorkbookBuilder;
 
-it('maps a row to an XlsformModule using the module column for name and label', function () {
-    $module = (new XlsformTemplateModuleTypeImport)->model(['module' => 'demographics']);
+// The workbook carries nothing about a module but its key: the label starts as the key when it is stored.
+it('maps a row to a module using the module column', function () {
+    $path = WorkbookBuilder::small()->survey([['module' => 'demographics', 'type' => 'text', 'name' => 'q1']])->path();
+    $modules = parseWorkbook($path)->modules;
 
-    expect($module)->toBeInstanceOf(XlsformModule::class)
-        ->and($module->name)->toBe('demographics')
-        ->and($module->label)->toBe('demographics')
-        ->and($module->updated_during_import)->toBeTrue();
-})->skip(restoreIn('C3', 'L65', 'XlsformTemplateModuleTypeImport was removed; re-point at the C3 import'));
+    expect($modules)->toHaveCount(1)
+        ->and($modules[0])->toBeInstanceOf(ParsedModule::class)
+        ->and($modules[0]->key)->toBe('demographics')
+        ->and($modules[0]->position)->toBe(1);
+});
