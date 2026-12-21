@@ -98,6 +98,16 @@ Consequences to plan for:
 - Every foreign key to the owner table is `RESTRICT`. An owner (team) that has any ODK Link row, including operation history, cannot be deleted by the host. Deleting a user is allowed and empties `created_by` and `requested_by`.
 - Rolling the package migrations back does not need the host configuration: each `down()` drops its own table only.
 
+### New models
+
+The 27 tables each have a model in `Stats4sd\OdkLink\Core\Models\` (flat: `Models\Template`, `Models\Form`, `Models\Submission`, …). The `Models\OdkLink\` namespace is gone and no old class name maps one-to-one to a new one. No feature uses the models until the following milestones.
+
+- **No host trait.** The owner and user models need no package trait or relation. Package models reach them through `owner`, `creator` and `requester` relations resolved from `odk-link.models.form_owner` and `odk-link.models.user_model`.
+- **No mass assignment of service-owned columns, no global unguarding.** The package works with Eloquent's default guard. A host that calls `Model::unguard()` globally removes that protection from the package models too.
+- **Morph aliases.** Polymorphic type columns (`odk_texts.item_type`, `odk_operations.subject_type`, `media.model_type` for package files) hold stable aliases such as `odk_survey_row`, not class names. The provider merges the 27 aliases of `Support\MorphAliases::MAP` into Eloquent's morph map. It does not enforce or require a morph map, and it never maps a host model, so your own polymorphic relations and your owner model's morph class are unchanged. A host that calls `Relation::enforceMorphMap()` or `requireMorphMap()` itself keeps working in either boot order. The owner as the subject of an operation is stored as the literal `odk_owner`.
+- **Files are stored on one disk**, `config('odk-link.storage.disk')`, falling back to `local`, never on the media library's default disk. The key, its validation and the download route arrive in C2b; `storage.xlsforms` and `storage.media` are no longer read.
+- **Factories** for all 27 models ship in `Stats4sd\OdkLink\Core\Database\Factories`. Where a row needs an owner they call `factory()` on your owner model, so give it `HasFactory` in tests or pass `->ownedBy($owner)`.
+
 ### Changed contracts
 
 | Contract | Before | After |

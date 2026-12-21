@@ -37,6 +37,9 @@ class TestCase extends Orchestra
     {
         $this->registerTestMigrationPaths($app);
 
+        // A fresh vendor/ has no testbench skeleton .env, so pin a key for the tests that encrypt (app user tokens).
+        config()->set('app.key', 'base64:' . base64_encode(str_repeat('a', 32)));
+
         // The package does not ship the form-owner / user models — point them
         // at the lightweight test doubles in tests/Models.
         config()->set('odk-link.models.form_owner', Team::class);

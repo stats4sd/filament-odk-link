@@ -46,7 +46,7 @@ php artisan serve
 
 Then open <http://localhost:8000/admin> and log in as `admin@example.com` / `password`. The team panel is at <http://localhost:8000/team>.
 
-MySQL 8.0.16 or later is required. The skeleton `.env.example` still names SQLite, which the package migrations refuse: they need unsigned big integer host keys, stored generated columns and a check constraint. Create a database and set these lines in `.env` by hand before `migrate:fresh` (agent tooling cannot read or write `.env`). A database migrated with the pre-C2 schema must be rebuilt with `migrate:fresh`: there is no in-place upgrade.
+MySQL 8.0.16 or later is required. SQLite is not supported: the package migrations need unsigned big integer host keys, stored generated columns and a check constraint. `.env.example` carries the MySQL lines below; create the database and check them in your `.env` before `migrate:fresh` (agent tooling cannot read or write `.env`). A database migrated with the pre-C2 schema must be rebuilt with `migrate:fresh`: there is no in-place upgrade.
 
 ```bash
 mysql -uroot -e 'CREATE DATABASE IF NOT EXISTS odk_link_reference'

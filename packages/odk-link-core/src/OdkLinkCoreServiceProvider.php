@@ -3,6 +3,7 @@
 namespace Stats4sd\OdkLink\Core;
 
 use Illuminate\Console\Command;
+use Illuminate\Database\Eloquent\Relations\Relation;
 use Spatie\LaravelPackageTools\Commands\InstallCommand;
 use Spatie\LaravelPackageTools\Package;
 use Spatie\LaravelPackageTools\PackageServiceProvider;
@@ -12,6 +13,7 @@ use Stats4sd\OdkLink\Core\Contracts\SubmissionProcessor;
 use Stats4sd\OdkLink\Core\Services\OdkLinkService;
 use Stats4sd\OdkLink\Core\Support\ConfiguredContracts;
 use Stats4sd\OdkLink\Core\Support\EmptyRoleResolver;
+use Stats4sd\OdkLink\Core\Support\MorphAliases;
 use Stats4sd\OdkLink\Core\Support\NullOperationNotifier;
 use Stats4sd\OdkLink\Core\Support\NullSubmissionProcessor;
 
@@ -44,6 +46,15 @@ class OdkLinkCoreServiceProvider extends PackageServiceProvider
         }
 
         $this->app->singleton(OdkLinkService::class, fn () => new OdkLinkService(config('odk-link.odk.base_endpoint')));
+    }
+
+    /**
+     * Merges the package's morph aliases into Eloquent's map. It never enforces or requires the map, so a
+     * host's unmapped polymorphic models keep working, and host models are never added to it.
+     */
+    public function packageBooted(): void
+    {
+        Relation::morphMap(MorphAliases::MAP);
     }
 
     /**

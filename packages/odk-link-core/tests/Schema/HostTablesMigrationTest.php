@@ -16,19 +16,24 @@ class HostModelWithUuidKey extends Model
     protected $table = 'uuid_host_rows';
 }
 
-it('refuses a host key that is not an unsigned big integer', function (string $configKey, string $role, Closure $resolveKeyName) {
+it('refuses a host key that is not an unsigned big integer', function (string $configKey, string $message, Closure $resolveKeyName) {
     Schema::create('uuid_host_rows', function (Blueprint $table) {
         $table->uuid('id')->primary();
     });
     config()->set($configKey, HostModelWithUuidKey::class);
 
-    expect($resolveKeyName)->toThrow(
-        HostNotConfigured::class,
-        "The {$role} key [uuid_host_rows.id] must be an unsigned big integer; found [char(36)]. ODK Link reserves owner key 0 for shared rows and does not support UUID or ULID {$role} keys.",
-    );
+    expect($resolveKeyName)->toThrow(fn (HostNotConfigured $exception) => expect($exception->getMessage())->toBe($message));
 })->with([
-    'owner' => ['odk-link.models.form_owner', 'owner', fn () => HostTables::ownerKeyName()],
-    'user' => ['odk-link.models.user_model', 'user', fn () => HostTables::userKeyName()],
+    'owner, whose key 0 is reserved for shared rows' => [
+        'odk-link.models.form_owner',
+        'The owner key [uuid_host_rows.id] must be an unsigned big integer; found [char(36)]. ODK Link reserves owner key 0 for shared rows and does not support UUID or ULID owner keys.',
+        fn () => HostTables::ownerKeyName(),
+    ],
+    'user, with no sentence about a reserved key' => [
+        'odk-link.models.user_model',
+        'The user key [uuid_host_rows.id] must be an unsigned big integer; found [char(36)]. ODK Link does not support UUID or ULID user keys.',
+        fn () => HostTables::userKeyName(),
+    ],
 ]);
 
 it('stops at the first migration that needs the owner table, before creating its table', function () {
