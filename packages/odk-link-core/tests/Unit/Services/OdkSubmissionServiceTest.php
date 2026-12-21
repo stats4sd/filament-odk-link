@@ -2,13 +2,11 @@
 
 /** The bodies document the expected behaviour of code removed in C2a; each is re-pointed at the new models at the milestone its skip names. */
 
-use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Stats4sd\OdkLink\Core\Jobs\OdkSubmissions\ProcessOdkSubmission;
-use Stats4sd\OdkLink\Core\Models\OdkLink\Entity;
 use Stats4sd\OdkLink\Core\Models\OdkLink\OdkProject;
 use Stats4sd\OdkLink\Core\Models\OdkLink\Submission;
 use Stats4sd\OdkLink\Core\Models\OdkLink\Xlsform;
@@ -104,26 +102,6 @@ it('getSubmissionCount returns 0 when the form has no submissions', function () 
 })->skip(restoreIn('C9', 'F22 / L94', 'OdkSubmissionService was removed; submission count from Central'));
 
 // ─── makeMultiSelectBooleans ──────────────────────────────────────────────────
-
-it('makeMultiSelectBooleans returns an empty array for a non-select_multiple schema item', function () {
-    arrangeSubmissionService($this);
-    $entity = new Entity;
-    $schemaItem = ['name' => 'age', 'value_type' => 'integer'];
-
-    $result = app(OdkLinkService::class)->makeMultiSelectBooleans($entity, $schemaItem, new EloquentCollection, '25');
-
-    expect($result)->toBe([]);
-})->skip(retireWithApproval('P32', 'detail of the removed EAV projection'));
-
-it('makeMultiSelectBooleans returns an empty array when value_type key is absent', function () {
-    arrangeSubmissionService($this);
-    $entity = new Entity;
-    $schemaItem = ['name' => 'notes'];
-
-    $result = app(OdkLinkService::class)->makeMultiSelectBooleans($entity, $schemaItem, new EloquentCollection, 'some text');
-
-    expect($result)->toBe([]);
-})->skip(retireWithApproval('P32', 'detail of the removed EAV projection'));
 
 // ─── getSubmissions ───────────────────────────────────────────────────────────
 

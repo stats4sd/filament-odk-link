@@ -146,4 +146,4 @@ One per model in `database/factories`, bound with `#[UseFactory]` so they resolv
 ## Conventions
 
 - Model tests live in `tests/Unit/Models` (`tests/Models` holds the host test doubles `Team`, `User` and `Note`). Build rows with the factories there; `tests/Support/RawRows.php` is for the schema tests only.
-- A test of behaviour a later milestone restores is kept as a skipped expectation with `restoreIn('<milestone>', '<ids>', '<what>')` from `tests/Pest.php`; a test proposed for deletion uses `retireWithApproval()`. Pest runs `beforeEach` for skipped tests, so their setup lives in an `arrange…()` function called from the test body.
+- A test of behaviour a later milestone restores is kept as a skipped expectation with `restoreIn('<milestone>', '<ids>', '<what>')` from `tests/Pest.php`. Pest runs `beforeEach` for skipped tests, so their setup lives in an `arrange…()` function called from the test body.

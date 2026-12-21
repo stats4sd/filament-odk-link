@@ -1,23 +1,19 @@
 <?php
 
-use Filament\Facades\Filament;
 use Filament\Notifications\BroadcastNotification;
 use Filament\Notifications\DatabaseNotification;
 use Filament\Notifications\Events\DatabaseNotificationsSent;
-use Filament\Panel;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\HtmlString;
 use Stats4sd\OdkLink\Core\Contracts\OperationNotifier;
 use Stats4sd\OdkLink\Core\OdkLinkCoreServiceProvider;
-use Stats4sd\OdkLink\Core\Support\CurrentOwner;
 use Stats4sd\OdkLink\Core\Support\NullOperationNotifier;
 use Stats4sd\OdkLink\Core\Support\OperationNotification;
 use Stats4sd\OdkLink\Core\Support\OperationNotifications;
 use Stats4sd\OdkLink\Filament\OdkLinkFilamentServiceProvider;
 use Stats4sd\OdkLink\Filament\Support\FilamentOperationNotifier;
-use Stats4sd\OdkLink\Filament\Tests\Models\Team;
 use Stats4sd\OdkLink\Filament\Tests\Models\User;
 
 it('provides the lazy Filament notifier default in workers and respects an explicit override', function () {
@@ -25,21 +21,6 @@ it('provides the lazy Filament notifier default in workers and respects an expli
     config()->set('odk-link.contracts.operation_notifier', NullOperationNotifier::class);
     expect(app(OperationNotifier::class))->toBeInstanceOf(NullOperationNotifier::class);
 });
-
-it('reads each selected tenant afresh and rejects incompatible selected tenants', function () {
-    Filament::setCurrentPanel(Panel::make()->id('team')->tenant(Team::class));
-    $first = Team::createQuietly(['name' => 'First']);
-    $second = Team::createQuietly(['name' => 'Second']);
-    $owner = app(CurrentOwner::class);
-    Filament::setTenant($first, isQuiet: true);
-    expect($owner->current()->is($first))->toBeTrue();
-    Filament::setTenant($second, isQuiet: true);
-    expect($owner->current()->is($second))->toBeTrue();
-    Filament::setTenant(null, isQuiet: true);
-    expect($owner->current())->toBeNull();
-    Filament::setTenant(new User, isQuiet: true);
-    expect(fn () => $owner->current())->toThrow(InvalidArgumentException::class, 'models.form_owner');
-})->skip(retireWithApproval('P4', 'FilamentCurrentOwnerResolver is removed: the core has no ambient tenant; 7b passes the owner explicitly'));
 
 it('renders a success broadcast with no database notification', function () {
     Notification::fake();
@@ -101,15 +82,6 @@ it('escapes the labels of an operation failure, which a user wrote, and keeps th
         return true;
     });
 });
-
-it('ignores a retained tenant when switching to an administrative panel', function () {
-    $team = Team::createQuietly(['name' => 'Tenant']);
-    Filament::setCurrentPanel(Panel::make()->id('team')->tenant(Team::class));
-    Filament::setTenant($team, isQuiet: true);
-    expect(app(CurrentOwner::class)->current()->is($team))->toBeTrue();
-    Filament::setCurrentPanel(Panel::make()->id('admin'));
-    expect(app(CurrentOwner::class)->current())->toBeNull();
-})->skip(retireWithApproval('P4', 'FilamentCurrentOwnerResolver is removed: the core has no ambient tenant; 7b passes the owner explicitly'));
 
 it('registers the core provider and its console command once when both providers are registered again', function () {
     app()->register(OdkLinkCoreServiceProvider::class);

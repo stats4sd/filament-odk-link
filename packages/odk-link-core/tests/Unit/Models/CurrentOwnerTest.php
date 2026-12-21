@@ -16,10 +16,8 @@ use Stats4sd\OdkLink\Core\Models\Choice;
 use Stats4sd\OdkLink\Core\Models\ChoiceList;
 use Stats4sd\OdkLink\Core\Models\Form;
 use Stats4sd\OdkLink\Core\Models\OdkLink\Traits\HasXlsforms;
-use Stats4sd\OdkLink\Core\Models\OdkLink\Xlsform;
 use Stats4sd\OdkLink\Core\Models\Submission as NewSubmission;
 use Stats4sd\OdkLink\Core\Models\Template;
-use Stats4sd\OdkLink\Core\Services\HelperService;
 use Stats4sd\OdkLink\Core\Tests\Models\Team;
 use Stats4sd\OdkLink\Core\Tests\Models\User;
 use Stats4sd\OdkLink\Core\Tests\Support\GrantTable;
@@ -68,27 +66,3 @@ it('keeps forms submissions and owner choices isolated across sequential owners 
         ->and($gate->allows($actor, Ability::OwnerChoicesManage, Access::Change, $sharedChoice, $first))->toBeTrue()
         ->and($gate->allows($actor, Ability::OwnerChoicesManage, Access::Change, $sharedChoice, $second))->toBeFalse();
 });
-
-it('rejects a custom resolver returning an unrelated owner class with the same key', function () {
-    $resolver = new SwitchingOwnerResolver;
-    $resolver->owner = new OtherHostOwner;
-    $resolver->owner->id = Team::factory()->create()->id;
-    app()->instance(CurrentOwnerResolver::class, $resolver);
-    expect(fn () => HelperService::getCurrentOwner())->toThrow(InvalidArgumentException::class, 'models.form_owner');
-    expect(fn () => Xlsform::count())->toThrow(InvalidArgumentException::class, 'models.form_owner');
-})->skip(retireWithApproval('P4', 'CurrentOwnerResolver is removed with no replacement; ConfiguredModels::validateOwner stays covered in ConfiguredIntegrationTest'));
-
-it('makes locales editable only by a selected creator and preserves no-owner status', function () {
-    $resolver = new SwitchingOwnerResolver;
-    app()->instance(CurrentOwnerResolver::class, $resolver);
-    $locale = makeLocale();
-    $first = Team::factory()->create();
-    $second = Team::factory()->create();
-    expect($locale->is_editable)->toBeFalse()->and($locale->status)->toBe('Ready for use');
-    $locale->setRelation('creator', $first);
-    expect($locale->is_editable)->toBeFalse();
-    $resolver->owner = $first;
-    expect($locale->is_editable)->toBeTrue()->and($locale->status)->toBe('Ready for use');
-    $resolver->owner = $second;
-    expect($locale->is_editable)->toBeFalse();
-})->skip(retireWithApproval('D19 / L70', 'the locale layer is removed and L70 is retired'));
