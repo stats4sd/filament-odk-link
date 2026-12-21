@@ -25,6 +25,8 @@ composer analyse   # PHPStan / Larastan level 4; new errors must be fixed, not b
 composer format    # Pint
 ```
 
+The suite runs on MySQL with foreign keys enforced. The connection comes from `DB_CONNECTION`, `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME` and `DB_PASSWORD`; `phpunit.xml.dist` declares the defaults (`root` with no password on `127.0.0.1:3306`, database `odk_link_filament_test`, which must exist). Override them from the process environment or a local, git-ignored `phpunit.xml`. `RefreshDatabase` migrates once and wraps each test in a transaction; register migration paths in `TestCase::defineDatabaseMigrations()` with `load_migration_paths()`, not `loadMigrationsFrom()`, which rolls back after every test.
+
 Core is installed by path (`vendor/stats4sd/odk-link-core` is a symlink to `../odk-link-core`). After changing the core's `composer.json`, run `composer update stats4sd/odk-link-core` here and commit the lock.
 
 Tests load core migrations from the symlinked vendor path; PHPStan reads the same path for model properties.

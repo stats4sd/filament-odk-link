@@ -22,6 +22,8 @@ use Stats4sd\OdkLink\Filament\OdkLinkFilamentServiceProvider;
 use Stats4sd\OdkLink\Filament\Tests\Models\Team;
 use Stats4sd\OdkLink\Filament\Tests\Models\User;
 
+use function Orchestra\Testbench\load_migration_paths;
+
 class TestCase extends Orchestra
 {
     public function ignorePackageDiscoveriesFrom(): array
@@ -51,18 +53,29 @@ class TestCase extends Orchestra
         ];
     }
 
+    /**
+     * Registers the paths with the migrator instead of calling loadMigrationsFrom(). Once RefreshDatabase has
+     * migrated, loadMigrationsFrom() rolls every migration back after each test, which fails on MySQL because the
+     * core migrations cannot be rolled back in order (F39). RefreshDatabase migrates once and wraps each test in a
+     * transaction.
+     */
     protected function defineDatabaseMigrations(): void
     {
-        // The core registers its migrations for publishing only, so load them from the installed package.
-        $this->loadMigrationsFrom(__DIR__ . '/Database/migrations');
-        $this->loadMigrationsFrom(dirname(__DIR__) . '/vendor/stats4sd/odk-link-core/database/migrations');
+        load_migration_paths($this->app, [
+            __DIR__ . '/Database/migrations',
+            // The core registers its migrations for publishing only, so load them from the installed package.
+            dirname(__DIR__) . '/vendor/stats4sd/odk-link-core/database/migrations',
+        ]);
     }
 
+    /**
+     * The database connection is not set here: it comes from the DB_* environment variables, whose defaults
+     * (MySQL) are declared in phpunit.xml.dist.
+     */
     public function getEnvironmentSetUp($app): void
     {
         // A fresh vendor/ has no testbench skeleton .env, so pin a key for anything that encrypts (Livewire, sessions).
         config()->set('app.key', 'base64:' . base64_encode(str_repeat('a', 32)));
-        config()->set('database.default', 'testing');
         config()->set('odk-link.models.form_owner', Team::class);
         config()->set('odk-link.models.user_model', User::class);
         config()->set('odk-link.odk.url', '');
