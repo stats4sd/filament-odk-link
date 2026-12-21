@@ -2,7 +2,7 @@
 
 **Status**: In Progress
 
-Steps 1–6 are complete. Step 6b review is complete. The plans were revised on 2026-12-21 to reflect the [2 December decisions](docs/ODK%20Link%20Target%20Design.html#decisions) and [21 December confirmations](docs/plans/2026-11-27-target-design.md#9-decision-record). Part C has started: C1 (test harness) and C2 (fresh schema, models, host API, operations) are done. C3 (template import) is in progress: C3a (workbook reading and validation) is done; C3b (import) and C3c (distribution) remain. The packages currently offer no form workflow: C3 to C10 rebuild them. The step 7 UI has not started. Staging containment is handled outside this roadmap. Step 7 runs alongside the corresponding core work.
+Steps 1–6 are complete. Step 6b review is complete. The plans were revised on 2026-12-21 to reflect the [2 December decisions](docs/ODK%20Link%20Target%20Design.html#decisions) and [21 December confirmations](docs/plans/2026-11-27-target-design.md#9-decision-record). Part C has started: C1 (test harness) and C2 (fresh schema, models, host API, operations) are done. C3 (template import) is in progress: C3a (workbook reading and validation) and C3b (import) are done; C3c (distribution) remains. The packages currently offer no form workflow: C3 to C10 rebuild them. The step 7 UI has not started. Staging containment is handled outside this roadmap. Step 7 runs alongside the corresponding core work.
 
 **Branch**: one branch per step off `dev` (`restructure` for step 2, `reference-app` for step 3, `restructure-step-5-filament-package` for step 5, `restructure-step-6-renames` for step 6) **Started**: 2026-09-08 **Origin**: [docs/code-reviews/2026-07-06-architecture-package-vs-app.md](docs/code-reviews/2026-07-06-architecture-package-vs-app.md) and its companion [docs/code-reviews/2026-07-06-package-review.md](docs/code-reviews/2026-07-06-package-review.md). Documentation was added to version control in PR #153; implementation records now accompany the tracked roadmap.
 
@@ -90,7 +90,7 @@ Use milestone PRs off `dev`. Step 6b and step 7 share the [Part C verification r
     - [x] C2c. Operation lifecycle, failure notifications and deletion guards. Core: 1,208 passed, 143 skipped. Filament: 25 passed, 3 skipped. Reference: 129 passed, 11 skipped. Change log: [docs/change-logs/2026-12-21-part-c-c2c-operations.md](docs/change-logs/2026-12-21-part-c-c2c-operations.md).
   - [ ] C3. Import revisions, automatic data mappings, distribution and form sync. Design: [docs/plans/2026-12-21-part-c-c3-implementation.md](docs/plans/2026-12-21-part-c-c3-implementation.md).
     - [x] C3a. Workbook reader, parser, validator and `InspectTemplateWorkbook`; queue `retry_after` check. Core: 1,460 passed, 86 skipped. Filament: 25 passed, 1 skipped. Reference: 134 passed, 8 skipped.
-    - [ ] C3b. Template creation and import under the template lock, revisions, upsert, sweep, default data tables, events.
+    - [x] C3b. Template creation and import under the template lock, revisions, upsert, sweep, default data tables, events and the success notification. Core: 1,607 passed, 78 skipped. Filament: 25 passed, 1 skipped. Reference: 135 passed, 7 skipped.
     - [ ] C3c. Module and choice list settings, distribution, form creation, withdrawal and form sync.
   - [ ] C4. Owner adaptation, languages, form resolution and validation.
   - [ ] C5. Central transport, provisioning and access.
