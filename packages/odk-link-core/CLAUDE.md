@@ -160,7 +160,7 @@ One per model in `database/factories`, bound with `#[UseFactory]` so they resolv
 - `Models/`, `Enums/`, `Casts/`, `Operations/`, `Deletion/`, `Events/`, `Listeners/`: see "Domain model", "Operations" and "Deleting".
 - [OdkLinkService](src/Services/OdkLinkService.php), a singleton: the ODK Central session (`authenticate`, `forgetToken`; token cached as `odk-token` for 20h) and `createProject`, `updateProject`, `archiveProject` on scalars. C5 rebuilds the client; do not type these methods to a model.
 - `Imports/Workbook/`: see "Template import (C3)".
-- `Imports/XlsImport`, `Imports/XlsformTemplate/XlsformTemplateValidator`, `XlsformValidationHelper::validateTypeOrOther`, `Exceptions/XlsformValidationException`: superseded by `Imports/Workbook` and used by nothing but their own tests. Their removal, with those tests, is waiting for approval; do not build on them. `HelperService` (two pure helpers) is kept for its tests.
+- `HelperService` (two pure helpers) is kept for its tests. The legacy `XlsImport`, `XlsformTemplateValidator`, `XlsformValidationHelper` and `XlsformValidationException` are removed; `Imports/Workbook` replaces them.
 
 ## Conventions
 

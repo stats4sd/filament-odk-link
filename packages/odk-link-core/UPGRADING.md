@@ -255,9 +255,9 @@ Nothing is renamed or removed. No migration is added.
 
 `Actions\InspectTemplateWorkbook::handle(Actor $by, WorkbookUpload $file, ?Template $template = null, $owner = null)` returns a `WorkbookInspection` (importable, issues, checksum, summary) and stores nothing. The classes that read a workbook are in `Imports\Workbook`. See "Templates and imports" in the README for the rules and the issue codes.
 
-### Superseded classes
+### Removed classes
 
-`Imports\XlsImport`, `Imports\XlsformTemplate\XlsformTemplateValidator`, `Services\XlsformValidationHelper` and `Exceptions\XlsformValidationException` are no longer the way to read or check a workbook and nothing in the package uses them. They are still present in this release and will be removed in a following one: move any use of them to `InspectTemplateWorkbook`. `XlsformValidationHelper::validateTypeOrOther()` is the `or_other_unsupported` issue.
+`Imports\XlsImport`, `Imports\XlsformTemplate\XlsformTemplateValidator`, `Services\XlsformValidationHelper` and `Exceptions\XlsformValidationException` are removed. Move any use of them to `InspectTemplateWorkbook`. `XlsformValidationHelper::validateTypeOrOther()` is the `or_other_unsupported` issue.
 
 ### Workbook rules now enforced
 
