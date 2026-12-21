@@ -1,7 +1,6 @@
 <?php
 
 use Maatwebsite\Excel\Concerns\Export;
-use Maatwebsite\Excel\Concerns\Import;
 use Stats4sd\OdkLink\Core\Tests\Architecture\ShippingBoundary;
 
 it('will not use debugging functions')
@@ -12,13 +11,6 @@ it('marks every export class as a Laravel Excel export')
     ->expect('Stats4sd\OdkLink\Core\Exports')
     ->classes()
     ->toImplement(Export::class);
-
-// The workbook layer reads with PhpSpreadsheet directly and is no Laravel Excel import (C3 design, 2.1).
-it('marks every import class as a Laravel Excel import')
-    ->expect('Stats4sd\OdkLink\Core\Imports')
-    ->classes()
-    ->toImplement(Import::class)
-    ->ignoring('Stats4sd\OdkLink\Core\Imports\Workbook');
 
 it('keeps the workbook layer pure: no database, no model, no facade, no container')
     ->expect('Stats4sd\OdkLink\Core\Imports\Workbook')

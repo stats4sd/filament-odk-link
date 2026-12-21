@@ -89,7 +89,7 @@ Use milestone PRs off `dev`. Step 6b and step 7 share the [Part C verification r
     - [x] C2b. Boot validation and `odk-link:check`, access gate with a deny-by-default authoriser, language installer, private disk and authorised downloads. Core: 1,031 passed, 143 skipped. Filament: 20 passed, 3 skipped. Reference: 127 passed, 11 skipped. Change log: [docs/change-logs/2026-12-21-part-c-c2b-host-api.md](docs/change-logs/2026-12-21-part-c-c2b-host-api.md).
     - [x] C2c. Operation lifecycle, failure notifications and deletion guards. Core: 1,208 passed, 143 skipped. Filament: 25 passed, 3 skipped. Reference: 129 passed, 11 skipped. Change log: [docs/change-logs/2026-12-21-part-c-c2c-operations.md](docs/change-logs/2026-12-21-part-c-c2c-operations.md).
   - [ ] C3. Import revisions, automatic data mappings, distribution and form sync. Design: [docs/plans/2026-12-21-part-c-c3-implementation.md](docs/plans/2026-12-21-part-c-c3-implementation.md).
-    - [x] C3a. Workbook reader, parser, validator and `InspectTemplateWorkbook`; queue `retry_after` check. Core: 1,474 passed, 86 skipped. Filament: 25 passed, 1 skipped. Reference: 134 passed, 8 skipped.
+    - [x] C3a. Workbook reader, parser, validator and `InspectTemplateWorkbook`; queue `retry_after` check. Core: 1,460 passed, 86 skipped. Filament: 25 passed, 1 skipped. Reference: 134 passed, 8 skipped.
     - [ ] C3b. Template creation and import under the template lock, revisions, upsert, sweep, default data tables, events.
     - [ ] C3c. Module and choice list settings, distribution, form creation, withdrawal and form sync.
   - [ ] C4. Owner adaptation, languages, form resolution and validation.
