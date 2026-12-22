@@ -71,7 +71,7 @@ class ModuleContentStore
      */
     public function write(OwnerChange $change, ModuleVariant $variant, ModuleContent $content, array $renames = [], bool $mayBeEmpty = false): bool
     {
-        $languages = Language::query()->pluck('id', 'tag')->map(intval(...))->all();
+        $languages = Language::query()->pluck('id', 'tag')->map(fn (mixed $id): int => (int) $id)->all();
         $listIds = $this->listIds($change, $content->listNames());
         $problems = $content->problems(array_map(strval(...), array_keys($languages)));
 

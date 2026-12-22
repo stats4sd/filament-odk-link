@@ -169,7 +169,7 @@ class FormResolver
             ->orderBy('position')
             ->orderBy('id')
             ->pluck('language_id')
-            ->map(intval(...))
+            ->map(fn (mixed $id): int => (int) $id)
             ->all();
 
         if ($ids === []) {
@@ -219,7 +219,7 @@ class FormResolver
                 ->orWhere(fn (Builder $ofChoices) => $ofChoices->where('item_type', MorphAliases::aliasFor(Choice::class))->whereIn('item_id', $choices)))
             ->distinct()
             ->pluck('language_id')
-            ->map(intval(...))
+            ->map(fn (mixed $id): int => (int) $id)
             ->all();
 
         $defaultId = $template->default_language_id === null ? null : (int) $template->default_language_id;
@@ -395,7 +395,7 @@ class FormResolver
     private function hiddenChoiceIds(array $choiceIds): array
     {
         return array_fill_keys(
-            $this->database->table('odk_hidden_choices')->where('owner_id', $this->ownerId)->whereIn('choice_id', $choiceIds)->pluck('choice_id')->map(intval(...))->all(),
+            $this->database->table('odk_hidden_choices')->where('owner_id', $this->ownerId)->whereIn('choice_id', $choiceIds)->pluck('choice_id')->map(fn (mixed $id): int => (int) $id)->all(),
             true,
         );
     }
@@ -539,7 +539,7 @@ class FormResolver
                 ->whereIn('model_id', $fileIds)
                 ->where('collection_name', TemplateAttachment::FILE_COLLECTION)
                 ->pluck('model_id')
-                ->map(intval(...))
+                ->map(fn (mixed $id): int => (int) $id)
                 ->all(),
             true,
         );

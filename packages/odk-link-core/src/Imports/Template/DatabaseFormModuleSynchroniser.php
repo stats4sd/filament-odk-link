@@ -114,7 +114,7 @@ class DatabaseFormModuleSynchroniser implements FormModuleSynchroniser
                 ->where('template_id', $template->getKey())
                 ->orderBy('id')
                 ->pluck('owner_id', 'id')
-                ->map(intval(...))
+                ->map(fn (mixed $id): int => (int) $id)
                 ->all();
         }
 

@@ -62,7 +62,7 @@ class SetOwnerLanguages
                 ->orderBy('id')
                 ->lockForUpdate()
                 ->pluck('language_id')
-                ->map(intval(...))
+                ->map(fn (mixed $id): int => (int) $id)
                 ->all();
 
             if ($current === $languageIds) {
