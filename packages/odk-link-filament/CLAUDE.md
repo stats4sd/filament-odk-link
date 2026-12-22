@@ -6,7 +6,7 @@ Project working patterns come from the root [CLAUDE.md](../../CLAUDE.md). The he
 
 The Filament UI for ODK Link. Part C milestone C2a removed every resource, widget, form component and view bound to the old schema; the runtime UI is rebuilt in step 7 of the [Part C plan](../../docs/plans/2026-12-01-part-c-redesign.md).
 
-- `src/OdkLinkAdmin.php`: the panel plugin. Registers explicit lists of resources, pages and widgets (`getResources()`, `getPages()`, `getWidgets()`), all empty for now. No directory discovery.
+- `src/OdkLinkAdmin.php`: the panel plugin. Registers explicit lists of resources, pages and widgets (`getResources()`, `getPages()`, `getWidgets()`), all empty for now. No directory discovery. `->authorizer(Class::class)` binds the core's `OdkLinkAuthorizer` in the container (the same binding as `odk-link.contracts.authorizer`); the plugin never decides access itself, and UI code must ask the core's `Authorization\AccessGate`.
 - `src/OdkLinkFilamentServiceProvider.php`: registers `OdkLinkCoreServiceProvider` first, then binds `Support\FilamentOperationNotifier` over core's null default. Loads the `odk-link::` view namespace and the CSS asset.
 - `src/Testing/`: Livewire `Testable` mixin.
 - `resources/views/` (empty, kept for the namespace), `resources/css/index.css`, `resources/dist/odk-link.css` (built with `npm run build`).

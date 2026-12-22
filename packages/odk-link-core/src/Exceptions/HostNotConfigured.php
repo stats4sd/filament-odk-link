@@ -3,23 +3,37 @@
 namespace Stats4sd\OdkLink\Core\Exceptions;
 
 use RuntimeException;
+use Stats4sd\OdkLink\Core\Host\HostEnvironment;
+use Stats4sd\OdkLink\Core\Host\Precondition;
 
-/** The host's owner or user model cannot be used as a foreign key target by the package migrations. */
+/**
+ * The host's configuration or tables cannot be used by the package. Thrown with every static problem at
+ * once by HostConfiguration, and with one database problem by a package migration.
+ */
 class HostNotConfigured extends RuntimeException
 {
-    public static function configMissing(string $configKey, string $envKey, string $role, string $example): self
-    {
-        return new self("{$configKey} is not set. Set {$envKey} to your {$role} model (for example {$example}) before running the odk-link migrations.");
-    }
+    /** @var list<Precondition> */
+    public array $problems = [];
 
-    public static function notAModel(string $configKey, string $class): self
+    /** @param  list<Precondition>  $problems */
+    public static function because(array $problems): self
     {
-        return new self("{$configKey} [{$class}] is not an Eloquent model class.");
+        $lines = array_map(fn (Precondition $problem) => "- [{$problem->code}] {$problem->message}", $problems);
+
+        $exception = new self("ODK Link is not configured:\n" . implode("\n", $lines));
+        $exception->problems = $problems;
+
+        return $exception;
     }
 
     public static function tableMissing(string $role, string $table): self
     {
-        return new self("The {$role} table [{$table}] does not exist. Run the migration that creates it before the odk-link migrations.");
+        $problem = HostEnvironment::hostTableMissing($role, $table);
+
+        $exception = new self("{$problem->message} Run the migration that creates it before the odk-link migrations.");
+        $exception->problems = [$problem];
+
+        return $exception;
     }
 
     /** Key 0 is reserved for shared rows on the owner key only, so only the owner message says so. */

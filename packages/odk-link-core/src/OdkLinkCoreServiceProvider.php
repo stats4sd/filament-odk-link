@@ -3,17 +3,25 @@
 namespace Stats4sd\OdkLink\Core;
 
 use Illuminate\Console\Command;
+use Illuminate\Contracts\Foundation\CachesRoutes;
 use Illuminate\Database\Eloquent\Relations\Relation;
+use Illuminate\Support\Facades\Route;
 use Spatie\LaravelPackageTools\Commands\InstallCommand;
 use Spatie\LaravelPackageTools\Package;
 use Spatie\LaravelPackageTools\PackageServiceProvider;
+use Stats4sd\OdkLink\Core\Authorization\AccessGate;
+use Stats4sd\OdkLink\Core\Authorization\DenyAllAuthorizer;
+use Stats4sd\OdkLink\Core\Commands\CheckCommand;
+use Stats4sd\OdkLink\Core\Commands\InstallLanguagesCommand;
+use Stats4sd\OdkLink\Core\Contracts\AdministratorResolver;
+use Stats4sd\OdkLink\Core\Contracts\OdkLinkAuthorizer;
 use Stats4sd\OdkLink\Core\Contracts\OperationNotifier;
-use Stats4sd\OdkLink\Core\Contracts\RoleResolver;
 use Stats4sd\OdkLink\Core\Contracts\SubmissionProcessor;
+use Stats4sd\OdkLink\Core\Host\HostConfiguration;
 use Stats4sd\OdkLink\Core\Services\OdkLinkService;
 use Stats4sd\OdkLink\Core\Support\ConfiguredContracts;
-use Stats4sd\OdkLink\Core\Support\EmptyRoleResolver;
 use Stats4sd\OdkLink\Core\Support\MorphAliases;
+use Stats4sd\OdkLink\Core\Support\NoAdministrators;
 use Stats4sd\OdkLink\Core\Support\NullOperationNotifier;
 use Stats4sd\OdkLink\Core\Support\NullSubmissionProcessor;
 
@@ -31,30 +39,73 @@ class OdkLinkCoreServiceProvider extends PackageServiceProvider
                 $command
                     ->publishConfigFile()
                     ->publishMigrations()
-                    ->askToRunMigrations();
+                    ->askToRunMigrations()
+                    ->endWith(fn (InstallCommand $command) => $this->finishInstall($command));
             });
     }
 
     public function registeringPackage(): void
     {
         foreach ([
+            OdkLinkAuthorizer::class => ['authorizer', DenyAllAuthorizer::class],
             SubmissionProcessor::class => ['submission_processor', NullSubmissionProcessor::class],
-            RoleResolver::class => ['role_resolver', EmptyRoleResolver::class],
+            AdministratorResolver::class => ['administrators', NoAdministrators::class],
             OperationNotifier::class => ['operation_notifier', NullOperationNotifier::class],
         ] as $contract => [$name, $default]) {
             $this->app->bind($contract, fn ($app) => $app->make(ConfiguredContracts::class)->resolve($app, $name, $contract, $default));
         }
 
-        $this->app->singleton(OdkLinkService::class, fn () => new OdkLinkService(config('odk-link.odk.base_endpoint')));
+        $this->app->singleton(AccessGate::class);
+
+        $this->app->singleton(OdkLinkService::class, fn () => new OdkLinkService(rtrim((string) config('odk-link.odk.url'), '/') . '/v1'));
     }
 
     /**
      * Merges the package's morph aliases into Eloquent's map. It never enforces or requires the map, so a
      * host's unmapped polymorphic models keep working, and host models are never added to it.
+     *
+     * Outside the console the host configuration is asserted here, so the first web request names every
+     * missing piece. In the console nothing is thrown at boot, because `odk-link:install`, `vendor:publish`,
+     * `config:cache` and `package:discover` run before the host is configured: package commands,
+     * package migrations and jobs assert for themselves.
      */
     public function packageBooted(): void
     {
         Relation::morphMap(MorphAliases::MAP);
+
+        if (! $this->app->runningInConsole()) {
+            HostConfiguration::assertValid();
+        }
+
+        $this->registerRoutes();
+    }
+
+    protected function registerRoutes(): void
+    {
+        if (! config('odk-link.routes.enabled', true)) {
+            return;
+        }
+
+        if ($this->app instanceof CachesRoutes && $this->app->routesAreCached()) {
+            return;
+        }
+
+        Route::prefix(config('odk-link.routes.prefix', 'odk-link'))
+            ->middleware(config('odk-link.routes.middleware', ['web', 'auth']))
+            ->group(__DIR__ . '/../routes/odk-link.php');
+    }
+
+    /**
+     * After publishing and the optional migration: install the languages when the tables are there, then
+     * report what the host still has to do. Nothing here fails the install, which runs before configuration.
+     */
+    protected function finishInstall(InstallCommand $command): void
+    {
+        if (HostConfiguration::problems() === [] && (new Models\Language)->getConnection()->getSchemaBuilder()->hasTable('odk_languages')) {
+            $command->call('odk-link:install-languages');
+        }
+
+        $command->call('odk-link:check');
     }
 
     /**
@@ -64,7 +115,10 @@ class OdkLinkCoreServiceProvider extends PackageServiceProvider
      */
     protected function getCommands(): array
     {
-        return [];
+        return [
+            InstallLanguagesCommand::class,
+            CheckCommand::class,
+        ];
     }
 
     /**

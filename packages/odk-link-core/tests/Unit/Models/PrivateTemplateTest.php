@@ -1,5 +1,10 @@
 <?php
 
+use Stats4sd\OdkLink\Core\Authorization\Ability;
+use Stats4sd\OdkLink\Core\Authorization\Access;
+use Stats4sd\OdkLink\Core\Authorization\AccessGate;
+use Stats4sd\OdkLink\Core\Authorization\Actor;
+use Stats4sd\OdkLink\Core\Exceptions\OwnerMismatch;
 use Stats4sd\OdkLink\Core\Models\Choice;
 use Stats4sd\OdkLink\Core\Models\ChoiceList;
 use Stats4sd\OdkLink\Core\Models\DataTable;
@@ -11,11 +16,11 @@ use Stats4sd\OdkLink\Core\Models\Template;
 use Stats4sd\OdkLink\Core\Models\Text;
 use Stats4sd\OdkLink\Core\Tests\Models\Team;
 use Stats4sd\OdkLink\Core\Tests\Models\User;
+use Stats4sd\OdkLink\Core\Tests\Support\GrantTable;
 
 /*
  * L82: an empty owner on a child row means "part of the parent", not "shared". Visibility is decided at the
- * top-level ancestor. The gate half of this proof (another team is denied each descendant) lands with the
- * authoriser in C2b.
+ * top-level ancestor, and the access gate derives the same owner from each descendant.
  */
 
 it('finds the owner of a private template from rows that carry no owner of their own', function () {
@@ -36,6 +41,42 @@ it('finds the owner of a private template from rows that carry no owner of their
         ->and($rowText->fresh()->ownerId())->toBe($owner->getKey())
         ->and($choiceText->fresh()->ownerId())->toBe($owner->getKey());
 });
+
+it('denies another team each descendant of a private template, although the rows carry no owner', function (string $descendant, Ability $ability, Access $access) {
+    $owner = Team::factory()->create();
+    $otherOwner = Team::factory()->create();
+    $template = Template::factory()->ownedBy($owner)->create();
+    $variant = ModuleVariant::factory()->create(['module_id' => Module::factory()->create(['template_id' => $template->getKey()])]);
+    $row = SurveyRow::factory()->create(['module_variant_id' => $variant->getKey()]);
+    $choice = Choice::factory()->create(['choice_list_id' => ChoiceList::factory()->create(['template_id' => $template->getKey()])]);
+    $subject = match ($descendant) {
+        'row' => $row,
+        'choice' => $choice,
+        'text of a row' => Text::factory()->forItem($row)->create(),
+        'text of a choice' => Text::factory()->forItem($choice)->create(),
+    };
+
+    $grants = GrantTable::install();
+    $member = User::create(['name' => 'Member of the owning team']);
+    $otherTeamMember = User::create(['name' => 'Member of another team']);
+    $platformAdmin = User::create(['name' => 'Platform admin']);
+    $grants->grant($member, null, [Access::View, Access::Change], $owner);
+    $grants->grant($otherTeamMember, null, [Access::View, Access::Change], $otherOwner);
+    $grants->grant($platformAdmin, null, [Access::View, Access::Change]);
+    $gate = app(AccessGate::class);
+
+    expect($subject->fresh()->getAttribute('owner_id'))->toBeNull()
+        ->and($gate->allows(Actor::user($member), $ability, $access, $subject->fresh()))->toBeTrue()
+        ->and($gate->allows(Actor::user($otherTeamMember), $ability, $access, $subject->fresh()))->toBeFalse()
+        ->and($gate->allows(Actor::user($platformAdmin), $ability, $access, $subject->fresh()))->toBeFalse();
+
+    expect(fn () => $gate->authorize(Actor::user($otherTeamMember), $ability, $access, $subject->fresh(), $otherOwner))->toThrow(OwnerMismatch::class);
+})->with([
+    'a row' => ['row', Ability::TemplatesManage],
+    'a choice' => ['choice', Ability::ChoiceListsManage],
+    'a text of a row' => ['text of a row', Ability::TextsManage],
+    'a text of a choice' => ['text of a choice', Ability::TextsManage],
+])->with(Access::cases());
 
 it('reports no governing owner for the content of a shared template', function () {
     $row = SurveyRow::factory()->create();

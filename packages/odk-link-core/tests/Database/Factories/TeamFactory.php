@@ -15,4 +15,10 @@ class TeamFactory extends Factory
             'name' => $this->faker->unique()->company(),
         ];
     }
+
+    /** An owner the host no longer counts as active: viewable, no longer changeable. */
+    public function inactive(): static
+    {
+        return $this->state(['archived_at' => now()]);
+    }
 }

@@ -2,7 +2,7 @@
 
 **Status**: In Progress
 
-C2a is done ([change log](../change-logs/2026-12-21-part-c-c2a-schema-and-models.md)). C2b and C2c remain.
+C2a ([change log](../change-logs/2026-12-21-part-c-c2a-schema-and-models.md)) and C2b ([change log](../change-logs/2026-12-21-part-c-c2b-host-api.md)) are done. C2c remains.
 
 Implementation design for [C2 of the Part C plan](2026-12-01-part-c-redesign.md#c2-fresh-schema-contracts-permissions-and-operations). It turns [sections 1–3 of the target design](2026-11-27-target-design.md#2-schema) into columns, signatures and tests. Acceptance is in the [requirements ledger](2026-11-27-hotfix-requirements-ledger.md) (L53, L54, L74, L82, L83, L84). The findings it closes are in the [round-two review](../code-reviews/2026-12-01-package-review-round-2.md). The [HTML decision record](../ODK%20Link%20Target%20Design.html#data-model) supplied column hints; where it differs from the target design the target design wins ([section 9](#9-conflicts-between-the-html-record-and-the-target-design)).
 
@@ -847,6 +847,8 @@ final class AccessGate
 
 `AccessDenied` extends `Illuminate\Auth\Access\AuthorizationException`, so an uncaught denial is a 403.
 
+As built: the accessor is `Actor::platformUser()`, because `user()` is the static constructor. A subject with no owner of its own plus a named owner is that owner's request, not a mismatch; this is how a team acts on a shared row. The owner model as subject is its own owner. `allows()` returns false for an inactive owner and still throws on a forged one.
+
 Default implementation: `DenyAllAuthorizer`, which returns `false`. A host that installs the packages and configures nothing can do nothing (D27).
 
 How a host grants: it sets `odk-link.contracts.authorizer` to its own class. The package also ships `GateAuthorizer`, which calls `Gate::forUser($actor)->allows('odk-link.' . $ability->value, [$request])`. An undefined gate denies. It is opt-in, not the default, because a host's blanket `Gate::before()` for a super-admin role would silently grant `Change` on team content, which D28 requires to be an explicit grant.
@@ -881,6 +883,8 @@ Two layers, because a check that queries the database at boot breaks `migrate`, 
 | `storage.disk.missing` | `storage.disk` names a configured disk | `odk-link.storage.disk [X] is not defined in config/filesystems.php.` |
 | `storage.disk.public` | The disk is not `public`, has no `visibility => public`, and a local root is not under `public_path()` or `storage_path('app/public')` | `odk-link.storage.disk [X] is publicly readable. Workbooks and submission files need a private disk.` |
 | `config.legacy.{key}` | None of `models.registry`, `contracts.role_resolver`, `contracts.current_owner_resolver`, `storage.xlsforms`, `storage.media`, `owners.main_type`, `odk.aggregator`, `odk.project-password`, `odk.base_endpoint`, `submission.process_method`, `submission.foreign_key_process_method` is present | `Remove odk-link.{key} from config/odk-link.php: it is no longer used. See UPGRADING.md.` |
+
+As built, `HostConfiguration` is a static class and `HostTables` asserts it whole, so any static problem stops the first migration that needs a host table. A `null` contract key selects the provider's default and is not a problem; `contracts.operation_notifier` stays `null` so the Filament default applies. `OdkLinkStorage::disk()` repeats the disk checks at run time.
 
 **Environment (database and services), `odk-link:check`.** Exit code 1 if any error. Run by `odk-link:install` and suitable for a deploy pipeline. It prints the static problems first, then:
 

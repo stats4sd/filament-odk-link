@@ -105,7 +105,7 @@ The 27 tables each have a model in `Stats4sd\OdkLink\Core\Models\` (flat: `Model
 - **No host trait.** The owner and user models need no package trait or relation. Package models reach them through `owner`, `creator` and `requester` relations resolved from `odk-link.models.form_owner` and `odk-link.models.user_model`.
 - **No mass assignment of service-owned columns, no global unguarding.** The package works with Eloquent's default guard. A host that calls `Model::unguard()` globally removes that protection from the package models too.
 - **Morph aliases.** Polymorphic type columns (`odk_texts.item_type`, `odk_operations.subject_type`, `media.model_type` for package files) hold stable aliases such as `odk_survey_row`, not class names. The provider merges the 27 aliases of `Support\MorphAliases::MAP` into Eloquent's morph map. It does not enforce or require a morph map, and it never maps a host model, so your own polymorphic relations and your owner model's morph class are unchanged. A host that calls `Relation::enforceMorphMap()` or `requireMorphMap()` itself keeps working in either boot order. The owner as the subject of an operation is stored as the literal `odk_owner`.
-- **Files are stored on one disk**, `config('odk-link.storage.disk')`, falling back to `local`, never on the media library's default disk. The key, its validation and the download route arrive in C2b; `storage.xlsforms` and `storage.media` are no longer read.
+- **Files are stored on one disk**, `config('odk-link.storage.disk')`, never on the media library's default disk. See "Private storage and downloads" under C2b; `storage.xlsforms` and `storage.media` are no longer read.
 - **Factories** for all 27 models ship in `Stats4sd\OdkLink\Core\Database\Factories`. Where a row needs an owner they call `factory()` on your owner model, so give it `HasFactory` in tests or pass `->ownedBy($owner)`.
 
 ### Changed contracts
@@ -125,3 +125,83 @@ The 27 tables each have a model in `Stats4sd\OdkLink\Core\Models\` (flat: `Model
 4. Remove calls to the removed commands from your scheduler and to `PlatformSeeder` from your seeders.
 5. Rewrite a host `SubmissionProcessor` against `SubmissionChange`.
 
+## Part C, milestone C2b: host API
+
+The package now validates the host, denies everything until the host grants it, keeps its files on a private disk and serves them through one authorised route.
+
+### Renamed and removed
+
+| Thing | Before | After |
+| --- | --- | --- |
+| Administrator contract | `Contracts\RoleResolver::notificationRecipients()` | `Contracts\AdministratorResolver::administrators()` |
+| Its default | `Support\EmptyRoleResolver` | `Support\NoAdministrators` |
+| Its config key | `contracts.role_resolver` | `contracts.administrators` |
+| Central endpoint | `odk.base_endpoint` | Removed. The client derives it from `odk.url` (`ODK_URL`, no trailing slash, no `/v1`) |
+| Storage keys | `storage.xlsforms`, `storage.media` | `storage.disk` (`ODK_LINK_DISK`, default `local`) |
+| Central credentials default | `ODK_USERNAME` and `ODK_PASSWORD` default to `''` | Default to `null` |
+| Legacy callbacks | `submission.process_method`, `submission.foreign_key_process_method` rejected when populated, at the first use of the processor | Rejected when present at all, by boot validation (`config.legacy.*`) |
+| `Support\ConfiguredContracts::validateSubmissionConfiguration()` | Public method | Removed; `Host\HostConfiguration` reports the legacy keys |
+| `Exceptions\HostNotConfigured::configMissing()`, `notAModel()` | Named constructors | Removed; the messages come from `HostConfiguration` |
+
+### New config keys
+
+| Key | Default | Purpose |
+| --- | --- | --- |
+| `contracts.authorizer` | `Authorization\DenyAllAuthorizer` | The host's `Contracts\OdkLinkAuthorizer` |
+| `contracts.administrators` | `Support\NoAdministrators` | The host's `Contracts\AdministratorResolver` |
+| `storage.disk` | `env('ODK_LINK_DISK', 'local')` | The one private disk for package files |
+| `routes.enabled`, `routes.prefix`, `routes.middleware` | `true`, `odk-link`, `['web', 'auth']` | The download route |
+| `languages.additional` | `[]` | Regional tags to install, for example `'fr-SN' => 'French (Senegal)'` |
+
+Laravel merges a published config with the package's at the top level only. A published `config/odk-link.php` that has a `contracts`, `storage` or `routes` block without the new keys does not inherit them: re-publish the file (`php artisan vendor:publish --tag=odk-link-config --force`) and re-apply your values, or add the keys by hand. A missing `contracts.*` key selects the package default (deny all); a missing `storage.disk` is reported as `storage.disk.missing`.
+
+### New preconditions
+
+`Host\HostConfiguration` checks the configuration without touching the database and lists every problem at once, each with a stable code:
+
+| Code | Requirement |
+| --- | --- |
+| `owner_model.missing`, `.invalid`, `.contract`, `.key` | `models.form_owner` is set, is a concrete Eloquent model with no required constructor argument, implements `FormOwner`, and has an auto-incrementing integer key |
+| `user_model.missing`, `.invalid`, `.contract`, `.key` | The same for `models.user_model` and `PlatformUser` |
+| `contract.authorizer`, `.submission_processor`, `.administrators`, `.operation_notifier` | Each configured class is an instantiable implementation of its contract. `null` selects the default |
+| `storage.disk.missing` | `storage.disk` names a disk in `config/filesystems.php` |
+| `storage.disk.public` | That disk is not `public`, has no `visibility => public`, and is not a local root under `public/` or `storage/app/public` |
+| `config.legacy.{key}` | None of `models.registry`, `contracts.role_resolver`, `contracts.current_owner_resolver`, `storage.xlsforms`, `storage.media`, `owners.main_type`, `odk.aggregator`, `odk.project-password`, `odk.base_endpoint`, `submission.process_method`, `submission.foreign_key_process_method` is still in your config file |
+
+When it runs:
+
+- **Every web request.** Outside the console the provider throws `Exceptions\HostNotConfigured` at boot, so a misconfigured host answers 500 on every page, with the full list in the log. Fix the configuration before deploying; `php artisan odk-link:check` in the deploy pipeline catches it first.
+- **Not at console boot.** `odk-link:install`, `vendor:publish`, `config:cache`, `package:discover` and your own commands start on an unconfigured host. Package commands and package migrations assert for themselves: a package migration that names a host table now fails on any problem in the list, not only on a problem with that table's model.
+- **Under Octane, queue workers and the scheduler** the application boots in the console, so nothing is thrown at boot. Run `odk-link:check` on deploy.
+
+`Support\OdkLinkStorage::disk()` throws `Exceptions\MissingPrecondition` when the disk is missing or publicly readable, in every process.
+
+### Authorisation
+
+Nothing is allowed until the host says so. `Authorization\AccessGate` is the single entry point; it asks the host's `Contracts\OdkLinkAuthorizer`, whose default, `DenyAllAuthorizer`, returns false. A host must name its own authoriser in `contracts.authorizer` (or bind `Authorization\GateAuthorizer` and define the `odk-link.*` gates) before any user can do anything, including downloading a file. See "Authorisation" in the README.
+
+### New commands
+
+| Command | Purpose |
+| --- | --- |
+| `odk-link:install-languages {--refresh-names}` | Installs ISO 639-1 plus `languages.additional` into `odk_languages`. Safe to run again; never deletes. There is no language seeder |
+| `odk-link:check` | Prints every configuration, table, language, Central, queue and storage problem. Exit code 1 on any error, 0 with warnings only |
+
+`odk-link:install` now also installs the languages (when the host is configured and the tables exist) and runs the check.
+
+### Private storage and downloads
+
+- Package files (template workbooks and attachments, build workbooks and attachments, submission attachments, operation input files) are stored on `storage.disk` only. We recommend a [dedicated private disk with serving disabled](README.md#recommended-host-configuration). Changing the disk setting affects new uploads. Existing media retain their recorded disk until migrated.
+- The package never generates a public or temporary URL for a file.
+- One route serves them: `GET {routes.prefix}/files/{uuid}`, named `odk-link.files.download`, behind `routes.middleware`. It answers 404 for an unknown file or a file that is not the package's, 401 or a redirect for a guest, 403 unless the host's authoriser grants the view, and otherwise streams the file as an attachment with `X-Content-Type-Options: nosniff`.
+- The `auth` middleware redirects a guest to the route named `login`. A host without one (a Filament-only app, for example) must say where guests go, with `$middleware->redirectGuestsTo(...)` in `bootstrap/app.php`, or the guest gets a 500.
+- A host that sets `routes.enabled` to `false` serves files from its own controller through `Actions\DownloadFile::handle(Actor $by, Media $media)`, which applies the same check.
+
+### Steps
+
+1. Rename your `RoleResolver` implementation to implement `AdministratorResolver` (`administrators()`), and the config key to `contracts.administrators`.
+2. Re-publish the config or edit your copy: remove the legacy keys, add `contracts.authorizer`, `storage.disk`, `routes` and `languages`.
+3. Write an `OdkLinkAuthorizer` and name it in `contracts.authorizer`.
+4. Move any package file off a public disk and set `ODK_LINK_DISK` if `local` is not the disk you want.
+5. `php artisan migrate`, `php artisan odk-link:install-languages`, then `php artisan odk-link:check` until it exits 0. Add the check to your deploy pipeline.
+6. Replace a language seeder of your own with a call to `odk-link:install-languages`.

@@ -7,7 +7,7 @@ use Database\Seeders\ReferenceUsersSeeder;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
-use Stats4sd\OdkLink\Core\Contracts\RoleResolver;
+use Stats4sd\OdkLink\Core\Contracts\AdministratorResolver;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\get;
@@ -72,7 +72,7 @@ it('opens a team dashboard to its own members and hides it from another team\'s 
 it('sends operational notifications to the platform admin only', function () {
     seed(DatabaseSeeder::class);
 
-    expect(app(RoleResolver::class)->notificationRecipients()->pluck('email')->all())
+    expect(app(AdministratorResolver::class)->administrators()->pluck('email')->all())
         ->toBe([ReferenceUsersSeeder::PlatformAdminEmail]);
 });
 

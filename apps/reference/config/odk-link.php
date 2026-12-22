@@ -2,53 +2,64 @@
 
 use App\Models\Team;
 use App\Models\User;
-use App\OdkLink\ReferenceRoleResolver;
+use App\OdkLink\ReferenceAdministrators;
+use App\OdkLink\ReferenceAuthorizer;
 use Stats4sd\OdkLink\Core\Support\NullSubmissionProcessor;
 
 // config for Stats4sd/OdkLink
 return [
 
     'models' => [
-        // Explicit Eloquent classes implementing FormOwner and PlatformUser.
+        // Explicit Eloquent classes implementing FormOwner and PlatformUser, with auto-incrementing integer keys.
         'form_owner' => env('ODK_FORM_OWNER_MODEL', Team::class),
         'user_model' => env('ODK_USER_MODEL', User::class),
     ],
 
+    'contracts' => [
+        // Decides every request. The package default denies everything; this app maps the abilities to its
+        // Spatie permissions (see app/OdkLink/ReferenceAuthorizer.php and the README).
+        'authorizer' => ReferenceAuthorizer::class,
+        'submission_processor' => NullSubmissionProcessor::class,
+        // The platform administrators told about failures that have no initiating user.
+        'administrators' => ReferenceAdministrators::class,
+        // Null selects the active provider's default: the headless null notifier or the Filament notifier.
+        'operation_notifier' => null,
+    ],
+
     'odk' => [
-
-        /**
-         * The base url of the ODK Central server (without the trailing '/').
-         */
+        // The base url of the ODK Central server, without the trailing '/'.
         'url' => env('ODK_URL'),
-        'base_endpoint' => env('ODK_URL', '').'/v1',
 
+        // The platform's own account on ODK Central. It owns every form the platform publishes, so do not
+        // use an account that a person also signs in with.
+        'username' => env('ODK_USERNAME'),
+        'password' => env('ODK_PASSWORD'),
+
+        // Optional: an existing Central project to adopt as the shared project.
         'platform_project_id' => env('ODK_PLATFORM_PROJECT_ID'),
-
-        /**
-         * Username and password for the main platform account
-         * The platform requires a 'primary' user account on the ODK Central server to manage deployments of ODK forms.
-         * This account will *own* every form published by the platform.
-         *
-         * We recommend not using an account that individuals typically use or have access to, to avoid mismatch between forms deployed and forms in the Laravel database.
-         */
-        'username' => env('ODK_USERNAME', ''),
-        'password' => env('ODK_PASSWORD', ''),
-
     ],
 
     'storage' => [
-        'xlsforms' => env('ODK_XLSFORMS_DISK', 'public'),
-        'media' => env('ODK_MEDIA_DISK', 'public'),
+        // The one disk for workbooks, attachments and submission files. It must be private: the package
+        // refuses the `public` disk, a disk with public visibility and a local root under public/.
+        'disk' => env('ODK_LINK_DISK', 'odk-link'),
     ],
 
+    'routes' => [
+        // The authorised file download route, GET {prefix}/files/{uuid}. Disable it to serve files through
+        // Stats4sd\OdkLink\Core\Actions\DownloadFile from your own controller.
+        'enabled' => true,
+        'prefix' => 'odk-link',
+        'middleware' => ['web', 'auth'],
+    ],
+
+    'languages' => [
+        // Regional tags installed by odk-link:install-languages on top of ISO 639-1.
+        'additional' => [], // 'fr-SN' => 'French (Senegal)'
+    ],
+
+    // Host-only, not read by the package: the name of the extra role the seeder gives the platform admin.
     'roles' => [
-        // the role that a user must have in order to see *all* forms, and not just the ones owned by an entity linked to the user.
         'xlsform-admin' => env('XLSFORM_ADMIN_ROLE', 'admin'),
-    ],
-
-    'contracts' => [
-        'submission_processor' => NullSubmissionProcessor::class,
-        'role_resolver' => ReferenceRoleResolver::class,
-        'operation_notifier' => null,
     ],
 ];

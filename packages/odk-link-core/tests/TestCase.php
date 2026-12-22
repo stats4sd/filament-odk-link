@@ -45,10 +45,9 @@ class TestCase extends Orchestra
         config()->set('odk-link.models.form_owner', Team::class);
         config()->set('odk-link.models.user_model', User::class);
 
-        // base_endpoint is populated so service-layer tests have a known host (the OdkLinkService
-        // singleton bakes it in at registration time). Tests fake the HTTP layer.
-        config()->set('odk-link.odk.url', '');
-        config()->set('odk-link.odk.base_endpoint', 'https://odk.test/v1');
+        // A known host for service-layer tests: the OdkLinkService singleton derives its endpoint from it.
+        // Tests fake the HTTP layer.
+        config()->set('odk-link.odk.url', 'https://odk.test');
         config()->set('odk-link.odk.username', 'platform@odk.test');
         config()->set('odk-link.odk.password', 'secret');
         config()->set('odk-link.odk.platform_project_id', 1);

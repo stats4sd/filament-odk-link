@@ -1,6 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Artisan;
+use Stats4sd\OdkLink\Core\Models\Language;
 use Symfony\Component\Console\Command\Command;
 
 it('registers exactly the package commands in the literal list', function () {
@@ -13,7 +14,7 @@ it('registers exactly the package commands in the literal list', function () {
         ->values()
         ->all();
 
-    expect($packageCommands)->toBe(['odk-link:install']);
+    expect($packageCommands)->toBe(['odk-link:check', 'odk-link:install', 'odk-link:install-languages']);
 });
 
 it('no longer registers a removed command', function (string $signature) {
@@ -27,6 +28,26 @@ it('no longer registers a removed command', function (string $signature) {
     'app:generate-submissions',
 ]);
 
+it('installs on a host that is not configured yet, and says what is missing instead of failing', function () {
+    $published = config_path('odk-link.php');
+    $migrationsBefore = glob(database_path('migrations/*.php'));
+    config()->set('odk-link.models.form_owner', null);
+    config()->set('odk-link.models.user_model', null);
+
+    try {
+        $this->artisan('odk-link:install')
+            ->expectsConfirmation('Would you like to run the migrations now?', 'no')
+            ->expectsOutputToContain('[owner_model.missing] odk-link.models.form_owner is not set.')
+            ->expectsOutputToContain('[user_model.missing] odk-link.models.user_model is not set.')
+            ->assertSuccessful();
+
+        expect(Language::query()->count())->toBe(0);
+    } finally {
+        @unlink($published);
+        array_map(unlink(...), array_diff(glob(database_path('migrations/*.php')), $migrationsBefore));
+    }
+});
+
 it('installs with the config file and whatever migrations the package lists, without migrating unasked', function () {
     $published = config_path('odk-link.php');
     $migrationsBefore = glob(database_path('migrations/*.php'));
@@ -34,9 +55,12 @@ it('installs with the config file and whatever migrations the package lists, wit
     try {
         $this->artisan('odk-link:install')
             ->expectsConfirmation('Would you like to run the migrations now?', 'no')
+            ->expectsOutputToContain('Installed 183 languages.')
+            ->expectsOutputToContain('ODK Link is ready')
             ->assertSuccessful();
 
-        expect($published)->toBeFile();
+        expect($published)->toBeFile()
+            ->and(Language::query()->count())->toBe(183);
     } finally {
         // The Testbench skeleton is shared by every test, so leave nothing published in it.
         @unlink($published);

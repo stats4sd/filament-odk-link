@@ -2,12 +2,12 @@
 
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Facades\Schema;
+use Stats4sd\OdkLink\Core\Contracts\AdministratorResolver;
 use Stats4sd\OdkLink\Core\Contracts\OperationNotifier;
-use Stats4sd\OdkLink\Core\Contracts\RoleResolver;
 use Stats4sd\OdkLink\Core\Contracts\SubmissionProcessor;
 use Stats4sd\OdkLink\Core\OdkLinkCoreServiceProvider;
 use Stats4sd\OdkLink\Core\Support\ConfiguredModels;
-use Stats4sd\OdkLink\Core\Support\EmptyRoleResolver;
+use Stats4sd\OdkLink\Core\Support\NoAdministrators;
 use Stats4sd\OdkLink\Core\Support\NullOperationNotifier;
 use Stats4sd\OdkLink\Core\Support\NullSubmissionProcessor;
 use Symfony\Component\Process\Process;
@@ -18,7 +18,7 @@ it('boots core without UI or role providers and resolves disabled integration de
         expect($provider)->not->toStartWith('Filament\\')->not->toStartWith('Livewire\\')->not->toStartWith('Spatie\\Permission\\');
     }
     expect(app(OperationNotifier::class))->toBeInstanceOf(NullOperationNotifier::class)
-        ->and(app(RoleResolver::class))->toBeInstanceOf(EmptyRoleResolver::class)
+        ->and(app(AdministratorResolver::class))->toBeInstanceOf(NoAdministrators::class)
         ->and(app(SubmissionProcessor::class))->toBeInstanceOf(NullSubmissionProcessor::class)
         ->and(Schema::hasTable('roles'))->toBeFalse();
 });

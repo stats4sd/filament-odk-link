@@ -4,10 +4,12 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Support\Collection;
 use Spatie\MediaLibrary\MediaCollections\Models\Media;
+use Stats4sd\OdkLink\Core\Contracts\AdministratorResolver;
 use Stats4sd\OdkLink\Core\Contracts\FormOwner;
-use Stats4sd\OdkLink\Core\Contracts\RoleResolver;
 use Stats4sd\OdkLink\Core\Contracts\SubmissionProcessor;
 use Stats4sd\OdkLink\Core\Events\MediaHasBeenAddedEvent;
+use Stats4sd\OdkLink\Core\Exceptions\HostNotConfigured;
+use Stats4sd\OdkLink\Core\Host\HostConfiguration;
 use Stats4sd\OdkLink\Core\Models\Template;
 use Stats4sd\OdkLink\Core\Support\ConfiguredModelRegistry;
 use Stats4sd\OdkLink\Core\Support\ConfiguredModels;
@@ -53,11 +55,11 @@ class RecipientDependency
     }
 }
 
-class InjectedRecipients implements RoleResolver
+class InjectedRecipients implements AdministratorResolver
 {
     public function __construct(private RecipientDependency $dependency) {}
 
-    public function notificationRecipients(): Collection
+    public function administrators(): Collection
     {
         return $this->dependency->users();
     }
@@ -86,10 +88,11 @@ it('rejects a configured submission processor that does not implement the contra
     expect(fn () => app(SubmissionProcessor::class))->toThrow(InvalidArgumentException::class, 'odk-link.contracts.submission_processor');
 });
 
-it('rejects populated legacy callback settings instead of silently skipping host logic', function (string $legacy, array $value) {
+it('rejects legacy callback settings instead of silently skipping host logic', function (string $legacy, array $value) {
     config()->set("odk-link.submission.{$legacy}", $value);
 
-    expect(fn () => app(SubmissionProcessor::class))->toThrow(InvalidArgumentException::class, "odk-link.submission.{$legacy}");
+    expect(fn () => HostConfiguration::assertValid())
+        ->toThrow(HostNotConfigured::class, "[config.legacy.submission.{$legacy}] Remove odk-link.submission.{$legacy} from config/odk-link.php");
 })->with([
     ['process_method', ['class' => 'LegacyProcessor', 'method' => 'run']],
     ['process_method', ['class' => 'LegacyProcessor', 'method' => null]],
@@ -97,19 +100,19 @@ it('rejects populated legacy callback settings instead of silently skipping host
 ]);
 
 it('resolves configured service dependencies and rejects invalid explicit classes', function () {
-    config()->set('odk-link.contracts.role_resolver', InjectedRecipients::class);
+    config()->set('odk-link.contracts.administrators', InjectedRecipients::class);
     expect(app(NotificationRecipients::class)->administrators()->sole()->id)->toBe(7);
-    config()->set('odk-link.contracts.role_resolver', Team::class);
-    expect(fn () => app(RoleResolver::class))->toThrow(InvalidArgumentException::class, 'contracts.role_resolver');
+    config()->set('odk-link.contracts.administrators', Team::class);
+    expect(fn () => app(AdministratorResolver::class))->toThrow(InvalidArgumentException::class, 'contracts.administrators');
 });
 
 it('validates and deduplicates recipients while preserving actor precedence', function () {
     $user = (new User)->forceFill(['id' => 2]);
     $recipients = app(NotificationRecipients::class);
     expect($recipients->validate(collect([$user, clone $user])))->toHaveCount(1);
-    app()->instance(RoleResolver::class, new class implements RoleResolver
+    app()->instance(AdministratorResolver::class, new class implements AdministratorResolver
     {
-        public function notificationRecipients(): Collection
+        public function administrators(): Collection
         {
             throw new RuntimeException('Must not resolve administrators for an actor');
         }

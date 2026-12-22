@@ -26,7 +26,7 @@ it('enforces the boundary across every shipping PHP file including executable cl
     $root = dirname(__DIR__);
     $violations = [];
 
-    foreach (['src', 'database', 'config'] as $directory) {
+    foreach (['src', 'database', 'config', 'routes', 'resources'] as $directory) {
         $files = new RecursiveIteratorIterator(new RecursiveDirectoryIterator("{$root}/{$directory}"));
 
         foreach ($files as $file) {

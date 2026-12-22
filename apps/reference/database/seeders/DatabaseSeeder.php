@@ -10,6 +10,7 @@ class DatabaseSeeder extends Seeder
     {
         $this->call([
             ReferenceUsersSeeder::class,
+            OdkLinkSeeder::class,
         ]);
     }
 }

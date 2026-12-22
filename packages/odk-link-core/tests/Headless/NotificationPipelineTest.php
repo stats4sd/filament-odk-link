@@ -10,8 +10,8 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\HtmlString;
 use Illuminate\Support\Str;
+use Stats4sd\OdkLink\Core\Contracts\AdministratorResolver;
 use Stats4sd\OdkLink\Core\Contracts\OperationNotifier;
-use Stats4sd\OdkLink\Core\Contracts\RoleResolver;
 use Stats4sd\OdkLink\Core\Events\XlsformModuleVersionWasImported;
 use Stats4sd\OdkLink\Core\Exports\XlsformExport\XlsformWorkbookExport;
 use Stats4sd\OdkLink\Core\Jobs\FinishXlsformTemplateImport;
@@ -86,9 +86,9 @@ it('retains missing-model failure for deleted queued actors without an administr
 
 it('clears processing and delivers deployment failures to the initiating actor first', function (string $jobClass) {
     arrangeNotificationPipeline($this);
-    app()->instance(RoleResolver::class, new class implements RoleResolver
+    app()->instance(AdministratorResolver::class, new class implements AdministratorResolver
     {
-        public function notificationRecipients(): Collection
+        public function administrators(): Collection
         {
             throw new RuntimeException('Administrators must not be resolved for an initiating user');
         }
@@ -112,9 +112,9 @@ it('contains secondary recipient or transport failures after processing cleanup'
     arrangeNotificationPipeline($this);
     Log::spy();
     if ($failure === 'recipients') {
-        app()->instance(RoleResolver::class, new class implements RoleResolver
+        app()->instance(AdministratorResolver::class, new class implements AdministratorResolver
         {
-            public function notificationRecipients(): Collection
+            public function administrators(): Collection
             {
                 throw new RuntimeException('Recipient service down');
             }
@@ -149,11 +149,11 @@ it('finishes imports and emits domain events with no administrators', function (
 it('delivers import completion through host recipients with duplicates removed', function () {
     arrangeNotificationPipeline($this);
     $actor = $this->actor;
-    app()->instance(RoleResolver::class, new class($actor) implements RoleResolver
+    app()->instance(AdministratorResolver::class, new class($actor) implements AdministratorResolver
     {
         public function __construct(private User $actor) {}
 
-        public function notificationRecipients(): Collection
+        public function administrators(): Collection
         {
             return collect([$this->actor, clone $this->actor]);
         }
@@ -198,11 +198,11 @@ it('propagates success transport failures after import completion', function () 
         }
     });
     $actor = $this->actor;
-    app()->instance(RoleResolver::class, new class($actor) implements RoleResolver
+    app()->instance(AdministratorResolver::class, new class($actor) implements AdministratorResolver
     {
         public function __construct(private User $actor) {}
 
-        public function notificationRecipients(): Collection
+        public function administrators(): Collection
         {
             return collect([$this->actor]);
         }
