@@ -44,3 +44,48 @@ it('marks every form of one template except the ones named', function () {
         ->and($otherTemplateForm->refresh()->stale_since)->toBeNull()
         ->and(app(MarkFormsStale::class)->forTemplate($template, MarkFormsStale::TEMPLATE_IMPORT))->toBe(1);
 });
+
+it('takes a form\'s mark and returns what it was', function () {
+    $this->travelTo('2026-01-05 10:00:00');
+    $form = Form::factory()->stale('module_settings')->create();
+    $other = Form::factory()->stale('owner_text')->create();
+
+    $consumed = app(MarkFormsStale::class)->consume($form);
+
+    expect($consumed)->toBe(['since' => '2026-01-05 10:00:00', 'reason' => 'module_settings'])
+        ->and($form->refresh()->only(['stale_since', 'stale_reason']))->toBe(['stale_since' => null, 'stale_reason' => null])
+        ->and($other->refresh()->stale_reason)->toBe('owner_text')
+        ->and(app(MarkFormsStale::class)->consume($form))->toBeNull();
+});
+
+it('puts a consumed mark back on a form that is no longer marked', function () {
+    $form = Form::factory()->create();
+    $other = Form::factory()->create();
+
+    app(MarkFormsStale::class)->restore($form->id, '2026-01-05 10:00:00', 'module_settings');
+    app(MarkFormsStale::class)->restore($form->id, '2026-01-05 10:00:00', 'module_settings');
+
+    expect($form->refresh()->stale_since->toDateTimeString())->toBe('2026-01-05 10:00:00')
+        ->and($form->stale_reason)->toBe('module_settings')
+        ->and($other->refresh()->stale_since)->toBeNull();
+});
+
+it('gives a form marked again since the snapshot its earlier time and reason back', function () {
+    $this->travelTo('2026-03-01 09:00:00');
+    $form = Form::factory()->stale('owner_text')->create();
+
+    app(MarkFormsStale::class)->restore($form->id, '2026-01-05 10:00:00', 'module_settings');
+
+    expect($form->refresh()->stale_since->toDateTimeString())->toBe('2026-01-05 10:00:00')
+        ->and($form->stale_reason)->toBe('module_settings');
+});
+
+it('leaves a form that holds an earlier mark as it is', function () {
+    $this->travelTo('2026-01-01 08:00:00');
+    $form = Form::factory()->stale('template_import')->create();
+
+    app(MarkFormsStale::class)->restore($form->id, '2026-01-05 10:00:00', 'module_settings');
+
+    expect($form->refresh()->stale_since->toDateTimeString())->toBe('2026-01-01 08:00:00')
+        ->and($form->stale_reason)->toBe('template_import');
+});

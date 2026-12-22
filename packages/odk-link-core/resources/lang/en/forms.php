@@ -46,6 +46,12 @@ return [
     // workbook's author or an owner: escape the sentence when it is shown as HTML.
     'module_workbook_invalid' => 'The workbook has errors, so the module was not replaced.',
 
+    // Why a file for an attachment was refused before anything stored it.
+    'attachment_upload' => [
+        'unreadable' => 'The file could not be read. Upload it again.',
+        'too_large' => 'The file is larger than the :max KB an attachment may be.',
+    ],
+
     'problems' => [
         'form_empty' => 'The form has no question.',
         'duplicate_question_name' => 'The name ":name" is used by more than one question (modules: :modules). A name must be unique in the whole form.',
@@ -58,6 +64,8 @@ return [
         'mapping_missing' => 'No data table is set for the answers at ":path".',
         'mapping_table_not_permitted' => 'The data table set for the answers at ":path" is not available to this owner.',
         'variable_type_conflict' => 'The question ":name" is of type :incoming, and the data table ":table" already holds it as :existing.',
+        'attachment_source_unavailable' => 'The file ":name" (used by :questions) comes from an entity list, which cannot be sent to ODK Central yet.',
+        'choice_list_csv_invalid' => 'The table for the file ":name" cannot be written as a CSV: it needs a "name" column, a different heading for each column, a text in every cell and rows as wide as the headings.',
         'replacement_base_changed' => 'The template\'s content of the module ":module" has changed since this owner replaced it.',
         'text_stale' => '{1} One text in the :in ":name" was written for a source text that has since changed.|[2,*] :count texts in the :in ":name" were written for a source text that has since changed.',
         'default_language_unavailable' => 'The template\'s default language is not one of this form\'s languages, so ":used" is the default.',

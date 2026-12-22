@@ -6,6 +6,7 @@ use Illuminate\Queue\MaxAttemptsExceededException;
 use Illuminate\Queue\TimeoutExceededException;
 use Illuminate\Support\Facades\Lang;
 use Stats4sd\OdkLink\Core\Central\CentralFailure;
+use Stats4sd\OdkLink\Core\Exceptions\BuildRefused;
 use Stats4sd\OdkLink\Core\Exceptions\CentralRequestFailed;
 use Stats4sd\OdkLink\Core\Exceptions\MissingPrecondition;
 use Stats4sd\OdkLink\Core\Exceptions\ProvisioningRefused;
@@ -54,6 +55,10 @@ final readonly class OperationFailure
 
         if ($exception instanceof ProvisioningRefused) {
             return new self($exception->reason(), exception: $exception);
+        }
+
+        if ($exception instanceof BuildRefused) {
+            return new self($exception->reason(), $exception->params, $exception);
         }
 
         if ($exception instanceof MissingPrecondition && in_array($exception->preconditionCode(), self::CentralNotConfigured, true)) {

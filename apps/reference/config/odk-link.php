@@ -24,6 +24,8 @@ return [
         'administrators' => ReferenceAdministrators::class,
         // Null selects the active provider's default: the headless null notifier or the Filament notifier.
         'operation_notifier' => null,
+        // Supplies the rows of a choice-list CSV for one form. Null uses the package's own.
+        'choice_list_csv' => null,
     ],
 
     'odk' => [
@@ -88,6 +90,11 @@ return [
         'max_rows' => 20000,
         // The most issues (errors first, then warnings) kept on the operation of one import. The rest are counted.
         'max_stored_issues' => 500,
+    ],
+
+    'attachments' => [
+        // The largest file an attachment of a template may be.
+        'max_file_kilobytes' => 10240,
     ],
 
     'notifications' => [

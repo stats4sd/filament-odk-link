@@ -11,4 +11,10 @@ enum BuildStep: string
     case Published = 'published';
     case AccessGranted = 'access_granted';
     case DraftRestored = 'draft_restored';
+
+    /** The steps are reached in the order of the cases: a build never goes back. */
+    public function isBefore(self $other): bool
+    {
+        return array_search($this, self::cases(), true) < array_search($other, self::cases(), true);
+    }
 }

@@ -181,6 +181,8 @@ Module choice: a replacement is used only when the module is replaceable (L21); 
 | `choice_list_missing`, `choice_list_empty` | Blocking | A select whose list is not resolvable, or has no choice left |
 | `unknown_reference` | Blocking | A `${name}` in an expression column or a text that is not a question of the form |
 | `attachment_missing` | Blocking | A referenced file with no definition, or a `file` definition with no stored file |
+| `attachment_source_unavailable` | Blocking | Added in C6a, reported by the build's `AttachmentCollector`: a referenced file whose source is an entity list, which cannot be delivered until C8 |
+| `choice_list_csv_invalid` | Blocking | Added in C6a, reported by the build's `AttachmentCollector`: the table a host's `ChoiceListCsvProvider` returned for a choice-list file has no `name` heading, a blank or repeated heading, a row of another width or a cell that is not text |
 | `mapping_missing`, `mapping_table_not_permitted`, `variable_type_conflict` | Blocking | No table for the root; a table private to another owner; a question whose variable exists with another type |
 | `replacement_base_changed` | Warning | D5 |
 | `text_stale` | Warning | One per module or list with the count |

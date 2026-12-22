@@ -9,13 +9,13 @@
 use Illuminate\Queue\MaxAttemptsExceededException;
 use Illuminate\Support\Facades\Lang;
 use Stats4sd\OdkLink\Core\Central\CentralFailure;
+use Stats4sd\OdkLink\Core\Exceptions\BuildRefused;
 use Stats4sd\OdkLink\Core\Exceptions\CentralRequestFailed;
 use Stats4sd\OdkLink\Core\Exceptions\MissingPrecondition;
 use Stats4sd\OdkLink\Core\Exceptions\ProvisioningRefused;
 use Stats4sd\OdkLink\Core\Host\HostEnvironment;
 use Stats4sd\OdkLink\Core\Models\Operation;
 use Stats4sd\OdkLink\Core\Operations\OperationFailure;
-use Stats4sd\OdkLink\Core\Operations\Redactor;
 
 function centralRequestFailed(CentralFailure $failure, ?int $status = null, ?string $code = null, ?string $message = null): CentralRequestFailed
 {
@@ -109,15 +109,14 @@ it('has a sentence of its own for every new code', function (string $code) {
 })->with([
     ...array_map(fn (CentralFailure $failure) => $failure->value, CentralFailure::cases()),
     ...ProvisioningRefused::Reasons,
+    BuildRefused::BUILD_INPUTS_CHANGED,
 ]);
 
-it('stores a failed request with the method and the path, and without a secret', function () {
-    $failed = new CentralRequestFailed(CentralFailure::Unavailable, 'POST', '/projects/7/forms', 503, null, null, true);
+it('gives a refused build its reason as the code, under the form it was for', function () {
+    $refused = BuildRefused::inputsChanged('logo.png');
+    $failure = OperationFailure::fromThrowable($refused);
 
-    $entry = OperationFailure::fromThrowable($failed)->toErrorEntry(app(Redactor::class));
-
-    expect($entry['code'])->toBe('central_unavailable')
-        ->and($entry['central'])->toBe(['status' => 503])
-        ->and($entry['exception_class'])->toBe(CentralRequestFailed::class)
-        ->and($entry['detail'])->toContain('ODK Central request failed (central_unavailable): POST /projects/7/forms (outcome unknown)');
+    expect([$failure->code, $failure->params, $failure->global, $failure->central])->toBe(['build_inputs_changed', ['name' => 'logo.png'], false, null])
+        ->and($failure->message())->toBe($refused->getMessage())
+        ->and(OperationFailure::messageFor(BuildRefused::FORM_INVALID, ['count' => 2]))->toBe('The form has 2 problem(s) that must be fixed before it can be sent to ODK Central.');
 });

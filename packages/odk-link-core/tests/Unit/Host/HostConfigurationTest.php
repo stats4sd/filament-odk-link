@@ -2,6 +2,7 @@
 
 use Illuminate\Filesystem\Filesystem;
 use Stats4sd\OdkLink\Core\Contracts\AdministratorResolver;
+use Stats4sd\OdkLink\Core\Contracts\ChoiceListCsvProvider;
 use Stats4sd\OdkLink\Core\Contracts\FormOwner;
 use Stats4sd\OdkLink\Core\Contracts\OdkLinkAuthorizer;
 use Stats4sd\OdkLink\Core\Contracts\OperationNotifier;
@@ -103,6 +104,7 @@ it('reports a fault by its code and message', function (string $code, string $me
     'contract.submission_processor' => ['contract.submission_processor', 'odk-link.contracts.submission_processor [Acme\Missing] must be an instantiable implementation of ' . SubmissionProcessor::class . '.', setConfig('odk-link.contracts.submission_processor', 'Acme\Missing')],
     'contract.administrators' => ['contract.administrators', 'odk-link.contracts.administrators [' . Team::class . '] must be an instantiable implementation of ' . AdministratorResolver::class . '.', setConfig('odk-link.contracts.administrators', Team::class)],
     'contract.operation_notifier' => ['contract.operation_notifier', 'odk-link.contracts.operation_notifier [bool] must be an instantiable implementation of ' . OperationNotifier::class . '.', setConfig('odk-link.contracts.operation_notifier', false)],
+    'contract.choice_list_csv' => ['contract.choice_list_csv', 'odk-link.contracts.choice_list_csv [stdClass] must be an instantiable implementation of ' . ChoiceListCsvProvider::class . '.', setConfig('odk-link.contracts.choice_list_csv', stdClass::class)],
     'storage.disk.missing, unknown disk' => ['storage.disk.missing', 'odk-link.storage.disk [backups] is not defined in config/filesystems.php.', setConfig('odk-link.storage.disk', 'backups')],
     'storage.disk.missing, not set' => ['storage.disk.missing', 'odk-link.storage.disk [null] is not defined in config/filesystems.php.', setConfig('odk-link.storage.disk', null)],
     'storage.disk.public, the public disk' => ['storage.disk.public', 'odk-link.storage.disk [public] is publicly readable. Workbooks and submission files need a private disk.', setConfig('odk-link.storage.disk', 'public')],

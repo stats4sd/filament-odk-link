@@ -22,11 +22,15 @@ use Stats4sd\OdkLink\Core\Commands\CheckCommand;
 use Stats4sd\OdkLink\Core\Commands\CloseExpiredOperationsCommand;
 use Stats4sd\OdkLink\Core\Commands\InstallLanguagesCommand;
 use Stats4sd\OdkLink\Core\Contracts\AdministratorResolver;
+use Stats4sd\OdkLink\Core\Contracts\ChoiceListCsvProvider;
 use Stats4sd\OdkLink\Core\Contracts\OdkLinkAuthorizer;
 use Stats4sd\OdkLink\Core\Contracts\OperationNotifier;
 use Stats4sd\OdkLink\Core\Contracts\SubmissionProcessor;
 use Stats4sd\OdkLink\Core\Events\OperationFailed;
 use Stats4sd\OdkLink\Core\Events\TemplateImportCompleted;
+use Stats4sd\OdkLink\Core\Forms\Build\DefaultChoiceListCsv;
+use Stats4sd\OdkLink\Core\Forms\Build\EntityListAttachments;
+use Stats4sd\OdkLink\Core\Forms\Build\UnavailableEntityListAttachments;
 use Stats4sd\OdkLink\Core\Host\HostConfiguration;
 use Stats4sd\OdkLink\Core\Imports\Template\DatabaseFormModuleSynchroniser;
 use Stats4sd\OdkLink\Core\Imports\Template\FormModuleSynchroniser;
@@ -66,12 +70,15 @@ class OdkLinkCoreServiceProvider extends PackageServiceProvider
             SubmissionProcessor::class => ['submission_processor', NullSubmissionProcessor::class],
             AdministratorResolver::class => ['administrators', NoAdministrators::class],
             OperationNotifier::class => ['operation_notifier', NullOperationNotifier::class],
+            ChoiceListCsvProvider::class => ['choice_list_csv', DefaultChoiceListCsv::class],
         ] as $contract => [$name, $default]) {
             $this->app->bind($contract, fn ($app) => $app->make(ConfiguredContracts::class)->resolve($app, $name, $contract, $default));
         }
 
         $this->app->singleton(AccessGate::class);
         $this->app->bind(FormModuleSynchroniser::class, DatabaseFormModuleSynchroniser::class);
+        // Entity lists are delivered from C8 on: until then a form that refers to one is refused at build.
+        $this->app->bind(EntityListAttachments::class, UnavailableEntityListAttachments::class);
 
         // The connection is read when something is about to send a request, and refuses there when ODK Central
         // is not configured. The client is not a singleton: a test or a later release may use another connection.

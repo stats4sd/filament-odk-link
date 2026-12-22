@@ -457,3 +457,45 @@ Nothing public was removed in C5b. New: the actions `EnsureAppUser`, `CreateEnum
 2. Remove any reading of `TemplateImportCompleted::$centralChecked`, of the issue `central_check_skipped` and of `context.report.central_checked`.
 3. Set the ODK Central variables on every environment that imports, then run `php artisan odk-link:check`.
 4. In host tests that import a workbook, bind a `Central\WorkbookChecker` that passes, or fake ODK Central.
+
+## Part C, milestone C6a: builds
+
+C6a adds the build of a form: an immutable record with its XLSForm workbook and files. Nothing is removed or renamed. Deploying and publishing a build follow in C6b.
+
+### New contract
+
+`Contracts\ChoiceListCsvProvider` (`csvFor(ChoiceListCsvRequest $request): ?ChoiceListCsv`), named in `odk-link.contracts.choice_list_csv`. `null` selects `Forms\Build\DefaultChoiceListCsv`. A class named there that does not implement the contract is the start-up error `contract.choice_list_csv`.
+
+### New config keys
+
+| Key | Default | Purpose |
+| --- | --- | --- |
+| `contracts.choice_list_csv` | `null` | The host's provider of the table behind a choice-list CSV |
+| `attachments.max_file_kilobytes` | `10240` | The largest file `SetAttachmentFile` stores |
+
+Each key is read with its default, so a `config/odk-link.php` published before C6 keeps working; add the keys to change them.
+
+### New actions
+
+| Action | Ability |
+| --- | --- |
+| `Actions\SetAttachmentFile::handle(Actor $by, TemplateAttachment $attachment, string $path, string $originalName): TemplateAttachment` | `templates.manage`, Change, on the template |
+| `Actions\SetAttachmentChoiceList::handle(Actor $by, TemplateAttachment $attachment, ChoiceList $list): TemplateAttachment` | `templates.manage`, Change, on the template |
+| `Actions\ReadFormState::handle(Actor $by, Form $form): Forms\FormState` | `forms.manage`, View |
+| `Actions\DownloadBuildFile::handle(Actor $by, FormBuild $build, ?string $attachment = null): StreamedResponse` | `forms.deploy`, View, on the build's form |
+
+### Behaviour to know about
+
+- `MarkFormsStale` gains `consume()` and `restore()`, which belong to the build, and the reasons `ATTACHMENT` and `HOST_DATA`. A host whose CSV provider reads its own data calls `forForms($ids, MarkFormsStale::HOST_DATA)` when that data changes.
+- `Forms\ProblemCode` gains `AttachmentSourceUnavailable` and `ChoiceListCsvInvalid`, both blocking. A `match` over the enum needs the two arms.
+- `Enums\BuildStep::isBefore()` is new. `Imports\Template\Canonical::json()` is new.
+- `Events\BuildingForm` is defined and is not dispatched until C6b.
+
+### New failure codes and translations
+
+`odk-link::operations.failures` gains `form_invalid` and `build_inputs_changed`. `odk-link::forms.problems` gains `attachment_source_unavailable` and `choice_list_csv_invalid`, and `odk-link::forms.attachment_upload` (`unreadable`, `too_large`) is new. Re-publish or extend a published translation file.
+
+### Steps
+
+1. Supply every file a template's workbook names with `SetAttachmentFile` or `SetAttachmentChoiceList`; a form whose questions use a file that was not supplied cannot be built.
+2. If a choice-list CSV should come from your own data, implement `ChoiceListCsvProvider`, name it in `odk-link.contracts.choice_list_csv` and run `php artisan odk-link:check`.

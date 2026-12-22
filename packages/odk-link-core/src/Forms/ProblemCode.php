@@ -17,6 +17,10 @@ enum ProblemCode: string
     case MappingTableNotPermitted = 'mapping_table_not_permitted';
     case VariableTypeConflict = 'variable_type_conflict';
 
+    /** Found when the attachments of a build are collected (C6), not by the validator. */
+    case AttachmentSourceUnavailable = 'attachment_source_unavailable';
+    case ChoiceListCsvInvalid = 'choice_list_csv_invalid';
+
     case ReplacementBaseChanged = 'replacement_base_changed';
     case TextStale = 'text_stale';
     case DefaultLanguageUnavailable = 'default_language_unavailable';
