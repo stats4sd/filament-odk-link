@@ -2,7 +2,7 @@
 
 **Status**: In Progress
 
-Steps 1–6 are complete. Step 6b review is complete. The plans were revised on 2026-12-21 to reflect the [2 December decisions](docs/ODK%20Link%20Target%20Design.html#decisions) and [21 December confirmations](docs/plans/2026-11-27-target-design.md#9-decision-record). Part C has started: C1 (test harness) and C2 (fresh schema, models, host API, operations) are done. C3 (template import, revisions and distribution) is done. The five additional abilities are in place. C4 (owner actions and form resolution) is next. The packages currently offer no form workflow: C3 to C10 rebuild them. The step 7 UI has not started. Staging containment is handled outside this roadmap. Step 7 runs alongside the corresponding core work.
+Steps 1–6 are complete. Step 6b review is complete. The plans were revised on 2026-12-21 to reflect the [2 December decisions](docs/ODK%20Link%20Target%20Design.html#decisions) and [21 December confirmations](docs/plans/2026-11-27-target-design.md#9-decision-record). Part C has started: C1 (test harness) and C2 (fresh schema, models, host API, operations) are done. C3 (template import, revisions and distribution) is done. The five additional abilities are in place. C4 (owner actions, form resolution and validation) is done. C5 (Central transport, provisioning and access) is next. The packages currently offer no form workflow: C5 to C10 rebuild it. The step 7 UI has not started. Staging containment is handled outside this roadmap. Step 7 runs alongside the corresponding core work.
 
 **Branch**: one branch per step off `dev` (`restructure` for step 2, `reference-app` for step 3, `restructure-step-5-filament-package` for step 5, `restructure-step-6-renames` for step 6) **Started**: 2026-09-08 **Origin**: [docs/code-reviews/2026-07-06-architecture-package-vs-app.md](docs/code-reviews/2026-07-06-architecture-package-vs-app.md) and its companion [docs/code-reviews/2026-07-06-package-review.md](docs/code-reviews/2026-07-06-package-review.md). Documentation was added to version control in PR #153; implementation records now accompany the tracked roadmap.
 
@@ -93,7 +93,9 @@ Use milestone PRs off `dev`. Step 6b and step 7 share the [Part C verification r
     - [x] C3b. Template creation and import under the template lock, revisions, upsert, sweep, default data tables, events and the success notification. Core: 1,607 passed, 78 skipped. Filament: 25 passed, 1 skipped. Reference: 135 passed, 7 skipped.
     - [x] C3c. Module and choice list settings, distribution, form creation, withdrawal and form sync; performance test. Core: 1,698 passed, 78 skipped. Filament: 25 passed, 1 skipped. Reference: 147 passed, 7 skipped.
   - [x] Before C4. Separate form management, form and template deletion, app users and owner archive. [Change log](docs/change-logs/2026-12-22-part-c-abilities.md).
-  - [ ] C4. Owner adaptation, languages, form resolution and validation.
+  - [x] C4. Owner adaptation, languages, form resolution and validation. Change log: [docs/change-logs/2026-12-22-part-c-c4-owner-content.md](docs/change-logs/2026-12-22-part-c-c4-owner-content.md). Design: [docs/plans/2026-12-22-part-c-c4-implementation.md](docs/plans/2026-12-22-part-c-c4-implementation.md).
+    - [x] C4a. Module selection, owner choices, hidden choices, languages, owner text, form resolution and validation. Core: 1,943 passed, 78 skipped.
+    - [x] C4b. Replacements, an owner's own modules, questions and lists, data mapping. Core: 2,252 passed, 75 skipped. Filament: 25 passed, 1 skipped. Reference: 178 passed, 7 skipped.
   - [ ] C5. Central transport, provisioning and access.
   - [ ] C6. Immutable builds, resumable deployment and publication.
   - [ ] C7. Form translation round trip.

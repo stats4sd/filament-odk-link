@@ -2,19 +2,15 @@
 
 /** The bodies document the expected behaviour of code removed in C2a; each is re-pointed at the new models at the milestone its skip names. */
 
-use Illuminate\Support\Facades\Bus;
-use Spatie\MediaLibrary\HasMedia;
-use Stats4sd\OdkLink\Core\Jobs\AddMissingChoiceListStrings;
-use Stats4sd\OdkLink\Core\Jobs\FinishLanguageStringImport;
-use Stats4sd\OdkLink\Core\Jobs\ImportAllLanguageStrings;
-use Stats4sd\OdkLink\Core\Listeners\HandleXlsformTemplateAdded;
-use Stats4sd\OdkLink\Core\Models\OdkLink\LanguageString;
+use Stats4sd\OdkLink\Core\Actions\ImportModuleReplacement;
+use Stats4sd\OdkLink\Core\Enums\ManagedBy;
 use Stats4sd\OdkLink\Core\Models\Operation;
+use Stats4sd\OdkLink\Core\Models\SurveyRow;
 use Stats4sd\OdkLink\Core\Models\Template;
+use Stats4sd\OdkLink\Core\Models\Text;
 use Stats4sd\OdkLink\Core\Operations\OperationStatus;
+use Stats4sd\OdkLink\Core\Support\MorphAliases;
 use Stats4sd\OdkLink\Core\Tests\Models\Team;
-
-$fixture = fn () => __DIR__ . '/../../fixtures/valid-form.xlsx';
 
 // F14, F15: nothing imports a workbook because a file was attached. The explicit action does, in one job; the
 // job's own cases are in Unit/Jobs/ImportTemplateJobTest.php.
@@ -34,38 +30,27 @@ it('creates the template modules (and their template variants) from the workbook
         ->and(Operation::query()->count())->toBe(1);
 });
 
-it('passes the supplied workbook through an owner-backed module import without owner media support', function () use ($fixture) {
-    $owner = Team::factory()->create();
-    $version = addModuleVersion(makeXlsformTemplate(), 'demographics');
-    $version->updateQuietly(['owner_id' => $owner->id]);
-    $row = $version->surveyRows()->create(['type' => 'text', 'name' => 'full_name', 'row_number' => 2]);
-    makeLocale();
-    makeLanguageStringType();
-    makeLanguageStringType('hint');
+// L50: an owner replaces a module with the content of a workbook it supplies, by the explicit action.
+it('replaces an owner\'s module with the module of a supplied workbook, as the owner\'s content', function () {
+    prepareImports();
+    $template = importedTemplate();
+    $team = Team::factory()->create();
+    $form = formOf($template, $team);
+    $module = baseModule($template, 'household');
+    $module->update(['is_replaceable' => true]);
 
-    Bus::fake();
-    (new HandleXlsformTemplateAdded)->processXlsformTemplate($fixture(), $version);
-    $commands = (new ReflectionObject(Bus::getFacadeRoot()))->getProperty('commands')->getValue(Bus::getFacadeRoot());
-    $languageJob = null;
-    foreach ($commands as $instances) {
-        foreach ($instances as $command) {
-            foreach ($command->chained as $serialized) {
-                $job = unserialize($serialized);
-                if ($job instanceof ImportAllLanguageStrings) {
-                    $languageJob = $job;
-                }
-            }
-        }
-    }
+    $variant = app(ImportModuleReplacement::class)->handle(asSystem(), $form, $module, workbookUpload(workbookPath('template-v2.xlsx')));
 
-    expect($owner)->not->toBeInstanceOf(HasMedia::class)
-        ->and($languageJob)->toBeInstanceOf(ImportAllLanguageStrings::class)
-        ->and($languageJob->filePath)->toBe($fixture())
-        ->and($languageJob->translatableHeadings->flatten())->not->toBeEmpty();
+    $names = $variant->surveyRows()->orderBy('position')->pluck('name');
+    $row = $variant->surveyRows()->where('name', 'n_under5')->sole();
 
-    $languageJob->handle();
-    expect($languageJob->filePath)->toBe($fixture())
-        ->and(LanguageString::where('linked_entry_id', $row->id)->where('linked_entry_type', $row::class)->value('text'))->toBe('What is your name?');
-    Bus::assertDispatchedSync(FinishLanguageStringImport::class);
-    Bus::assertDispatchedSync(AddMissingChoiceListStrings::class);
-})->skip(restoreIn('C4', 'L50', 'the media-event listener was removed; owner module replacement from a supplied workbook'));
+    expect($variant->owner_id)->toBe($team->id)
+        ->and($variant->managed_by)->toBe(ManagedBy::Host)
+        ->and($names)->toContain('n_under5')->not->toContain('n_children')
+        ->and(Text::query()->where('item_type', MorphAliases::aliasFor(SurveyRow::class))->where('item_id', $row->id)->pluck('owner_id')->unique()->all())->toBe([$team->id])
+        ->and(resolvedModules($form))->toBe(['household (replacement)', 'crops', 'livelihoods', 'closing'])
+        ->and(resolveForm($form)->row('n_under5'))->not->toBeNull()
+        // the position of the module in the form is untouched, and the template's own content too
+        ->and(baseRow($template, 'n_children')->exists)->toBeTrue()
+        ->and(Operation::query()->count())->toBe(1);
+});

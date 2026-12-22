@@ -18,7 +18,8 @@ use Stats4sd\OdkLink\Core\Support\MorphAliases;
  * Reads a module variant as content, and stores content as an owner's variant.
  *
  * Storing replaces the variant's rows with the content. A row whose name is in both keeps its id, so text
- * written on it stays attached; a row that is no longer there goes with its text. Nothing is written for a
+ * written on it stays attached, whether or not the content repeats it; a row that is no longer there goes
+ * with its text. Nothing is written for a
  * row or a text that is already as the content has it. Used inside an owner change only.
  */
 class ModuleContentStore
@@ -64,12 +65,13 @@ class ModuleContentStore
 
     /**
      * @param  array<string, string>  $renames  Stored name => its name in the content, for a row that keeps its id under a new name.
+     * @param  list<string>  $exactTextOf  Names of rows whose owner text becomes exactly the given text: what the content leaves out is removed.
      * @param  bool  $mayBeEmpty  An owner's own module may hold no question yet; a replacement may not.
      * @return bool Whether anything was written.
      *
      * @throws OwnerContentRefused with every reason the content cannot be stored; nothing is written
      */
-    public function write(OwnerChange $change, ModuleVariant $variant, ModuleContent $content, array $renames = [], bool $mayBeEmpty = false): bool
+    public function write(OwnerChange $change, ModuleVariant $variant, ModuleContent $content, array $renames = [], bool $mayBeEmpty = false, array $exactTextOf = []): bool
     {
         $languages = Language::query()->pluck('id', 'tag')->map(fn (mixed $id): int => (int) $id)->all();
         $listIds = $this->listIds($change, $content->listNames());
@@ -125,12 +127,12 @@ class ModuleContentStore
                 $changed = true;
             }
 
-            $kept[] = [$model, $row['isClosing'] ? [] : $row['row']->texts];
+            $kept[] = [$model, $row['isClosing'] ? [] : $row['row']->texts, in_array($row['name'], $exactTextOf, true)];
         }
 
         $changed = $this->writeTexts($change, $kept, $languages) || $changed;
 
-        $variant->update(['content_hash' => $content->hash()]);
+        $this->rehash($variant);
 
         return $changed;
     }
@@ -161,9 +163,10 @@ class ModuleContentStore
     }
 
     /**
-     * The owner's text of each row becomes exactly the given text.
+     * Writes the given text as the owner's. Text the content does not mention is kept: an owner's wording
+     * of a row that stays is removed only with `SetOwnerText`.
      *
-     * @param  list<array{0: SurveyRow, 1: array<string, array<string, string>>}>  $rows
+     * @param  list<array{0: SurveyRow, 1: array<string, array<string, string>>, 2: bool}>  $rows
      * @param  array<string, int>  $languages
      */
     private function writeTexts(OwnerChange $change, array $rows, array $languages): bool
@@ -171,18 +174,19 @@ class ModuleContentStore
         $changed = false;
         $tags = array_flip($languages);
 
-        $stored = Text::query()
-            ->where('item_type', MorphAliases::aliasFor(SurveyRow::class))
-            ->whereIn('item_id', array_map(fn (array $row): mixed => $row[0]->getKey(), $rows))
-            ->where('owner_id', $change->ownerId())
-            ->get()
-            ->groupBy('item_id');
+        foreach ($rows as [$row, $texts, $exact]) {
+            if ($exact) {
+                $stored = Text::query()
+                    ->where('item_type', MorphAliases::aliasFor(SurveyRow::class))
+                    ->where('item_id', $row->getKey())
+                    ->where('owner_id', $change->ownerId())
+                    ->get();
 
-        foreach ($rows as [$row, $texts]) {
-            foreach ($stored->get($row->getKey(), []) as $text) {
-                if (! isset($texts[$text->field->value][$tags[(int) $text->language_id] ?? ''])) {
-                    $text->delete();
-                    $changed = true;
+                foreach ($stored as $text) {
+                    if (! isset($texts[$text->field->value][$tags[(int) $text->language_id] ?? ''])) {
+                        $text->delete();
+                        $changed = true;
+                    }
                 }
             }
 
