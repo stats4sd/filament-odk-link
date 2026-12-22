@@ -1,16 +1,34 @@
 {
-  "source": "documented in the ODK Central API reference, not yet recorded; the description is where the platform keeps its marker, on its last line",
+  "source": "recorded on ODK Central v2026.3.1 (C5, real-Central suite of the reference app, 2026-12-22); the description is where the platform keeps its marker, on its last line. Each project carries the verbs the account has on it: the list here is cut to a few of an administrator's fifty-six",
   "request": "GET /v1/projects",
   "body": [
     {
       "id": 8,
       "name": "Synthetic Platform - Synthetic Team",
-      "description": "Created and managed by Synthetic Platform.\nodk-link:00000000000000000000",
-      "archived": false,
+      "description": "Created and managed by Synthetic Platform. Keep the last line: it is how the platform finds this project.\nodk-link:00000000000000000000",
+      "archived": null,
       "keyId": null,
       "createdAt": "2026-06-01T10:01:00.000Z",
       "updatedAt": null,
-      "deletedAt": null
+      "deletedAt": null,
+      "verbs": [
+        "assignment.create",
+        "assignment.delete",
+        "assignment.list",
+        "field_key.create",
+        "field_key.delete",
+        "field_key.list",
+        "form.create",
+        "form.delete",
+        "form.list",
+        "form.read",
+        "form.update",
+        "project.delete",
+        "project.read",
+        "project.update",
+        "submission.list",
+        "submission.read"
+      ]
     }
   ]
 }

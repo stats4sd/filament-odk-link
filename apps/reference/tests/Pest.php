@@ -4,6 +4,8 @@ use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\ReferenceUsersSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Stats4sd\OdkLink\Core\Models\Project;
+use Tests\Central\Support\CentralExchanges;
 use Tests\Central\Support\CentralSandbox;
 use Tests\TestCase;
 
@@ -12,10 +14,13 @@ pest()->extend(TestCase::class)
     ->in('Feature');
 
 /**
- * Opt-in suite against a real ODK Central (`vendor/bin/pest --testsuite=Central`). No database.
- * Each test gets an authenticated sandbox and every project it created is deleted afterwards.
+ * Opt-in suite against a real ODK Central (`vendor/bin/pest --testsuite=Central`), on the MySQL test database.
+ * Each test gets an authenticated sandbox as `$this->central`, the package pointed at the same server with the
+ * sandbox's project prefix, and `$this->exchanges`, the requests it sent. Every project the test or the
+ * package created is deleted afterwards, including after a failed test.
  */
 pest()->extend(TestCase::class)
+    ->use(RefreshDatabase::class)
     ->group('central')
     ->beforeEach(function () {
         if (! CentralSandbox::isConfigured()) {
@@ -23,11 +28,17 @@ pest()->extend(TestCase::class)
         }
 
         $this->central = CentralSandbox::fromEnvironment();
+        $this->central->configurePackage();
+        $this->exchanges = CentralExchanges::listen($this->central, env('ODK_E2E_RECORD_DIR'));
         $this->central->authenticate();
     })
     ->afterEach(function () {
         if (! isset($this->central) || ! $this->central->isAuthenticated()) {
             return;
+        }
+
+        foreach (Project::query()->whereNotNull('central_project_id')->pluck('central_project_id') as $projectId) {
+            $this->central->track((int) $projectId);
         }
 
         $this->central->deleteCreatedProjects();

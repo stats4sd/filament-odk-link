@@ -69,6 +69,7 @@ it('parses revision 1 of the template to the documented shape', function () {
             'version' => '2026010101',
             'default_language' => 'English (en)',
             'instance_name' => 'concat(${respondent_name}, " - ", ${region})',
+            'allow_choice_duplicates' => 'yes',
         ])
         ->and($workbook->settings->defaultLanguageTag)->toBe('en')
         ->and($workbook->settings->instanceName)->toBe('concat(${respondent_name}, " - ", ${region})');

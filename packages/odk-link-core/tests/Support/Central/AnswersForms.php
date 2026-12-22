@@ -138,7 +138,7 @@ trait AnswersForms
         $key = "{$projectId}/{$xmlFormId}";
 
         if (isset($this->forms[$key])) {
-            return $this->alreadyExists(['projectId' => (string) $projectId, 'xmlFormId' => $xmlFormId]);
+            return $this->alreadyExists(['projectId' => (string) $projectId, 'xmlFormId' => $xmlFormId], 'forms');
         }
 
         $this->forms[$key] = [
@@ -294,7 +294,8 @@ trait AnswersForms
 
     /**
      * The form as Central describes it. Without a definition it is the live form: the latest
-     * published version, or nulls while the form has only a draft.
+     * published version, or, while the form has only a draft, that draft with its version and its
+     * `draftToken` (recorded on ODK Central v2026.3.1). A draft has no `enketoOnceId`.
      *
      * @param  array<string, mixed>  $form
      * @param  ?array<string, mixed>  $definition
@@ -302,15 +303,16 @@ trait AnswersForms
      */
     private function formBody(array $form, ?array $definition = null): array
     {
-        $definition ??= $form['versions'] === [] ? null : end($form['versions']);
+        $definition ??= $form['versions'] === [] ? $form['draft'] : end($form['versions']);
         $digest = $definition['digest'] ?? null;
+        $isDraft = ($definition['publishedAt'] ?? null) === null;
 
         return [
             'projectId' => $form['projectId'],
             'xmlFormId' => $form['xmlFormId'],
             'state' => $form['state'],
             'enketoId' => $digest === null ? null : substr($digest, 0, 32),
-            'enketoOnceId' => $digest === null ? null : substr($digest, 32, 32),
+            'enketoOnceId' => $digest === null || $isDraft ? null : substr($digest, 32, 32),
             'createdAt' => $form['createdAt'],
             'updatedAt' => $form['updatedAt'],
             'keyId' => null,

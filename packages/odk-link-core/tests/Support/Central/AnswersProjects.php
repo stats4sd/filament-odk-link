@@ -8,8 +8,14 @@ use Illuminate\Http\Client\Request;
 /**
  * Projects, app users and role assignments.
  *
- * Bodies are documented, not recorded. Recorded: roles are addressed by system name, a form-level
- * `app-user` assignment is what Collect needs, and a revoked app user's key is refused with 403.
+ * Recorded on ODK Central v2026.3.1 (review round 2, and the real-Central suite of C5 on 2026-12-22): roles
+ * are addressed by system name, a form-level `app-user` assignment is what Collect needs, and a revoked app
+ * user's key is refused with 403. The body of a project differs by route: the answer to its creation carries
+ * `acteeId`, each project of the list carries the `verbs` the account has on it, a single read carries
+ * neither, and `archived` is null until a project is archived. A new app user is answered with its `csrf`
+ * and `expiresAt` as well as its token; the list has the token only, null once "Revoke access" was used.
+ * The actors of `…/assignments/app-user` come without a token. Project-level assignments and the `PATCH` of a
+ * project are documented, not recorded.
  */
 trait AnswersProjects
 {
@@ -19,6 +25,13 @@ trait AnswersProjects
      * @var array<string, int>
      */
     private array $roleIds = ['admin' => 21, 'manager' => 22, 'viewer' => 23, 'formfill' => 24, 'app-user' => 25];
+
+    /**
+     * What the account may do on a project, as each project of the list says. A sample of an administrator's.
+     *
+     * @var list<string>
+     */
+    private const array AccountVerbs = ['assignment.create', 'assignment.delete', 'assignment.list', 'field_key.create', 'field_key.delete', 'field_key.list', 'form.create', 'form.delete', 'form.list', 'form.read', 'form.update', 'project.delete', 'project.read', 'project.update', 'submission.list', 'submission.read'];
 
     /** @var array<int, array<string, mixed>> */
     private array $projects = [];
@@ -37,7 +50,7 @@ trait AnswersProjects
             'id' => $id,
             'name' => $name,
             'description' => null,
-            'archived' => false,
+            'archived' => null,
             'keyId' => null,
             'createdAt' => $this->tick(),
             'updatedAt' => null,
@@ -45,6 +58,17 @@ trait AnswersProjects
         ];
 
         $this->lastProjectId = max($this->lastProjectId, $id);
+
+        return $this;
+    }
+
+    /**
+     * What "Revoke access" does in ODK Central: the app user's session is ended, so its token is gone, and
+     * the app user itself is still listed, with a null token. Recorded on ODK Central v2026.3.1.
+     */
+    public function endAppUserSession(int $actorId): static
+    {
+        $this->appUsers[$actorId]['token'] = null;
 
         return $this;
     }
@@ -70,7 +94,7 @@ trait AnswersProjects
     private function projectRoutes(): array
     {
         return [
-            ['GET', '#^/projects$#', fn () => $this->json(array_values($this->projects))],
+            ['GET', '#^/projects$#', fn () => $this->json(array_map(fn (array $project) => [...$project, 'verbs' => self::AccountVerbs], array_values($this->projects)))],
             ['POST', '#^/projects$#', fn (Request $request) => $this->createProject($request)],
             ['GET', '#^/projects/(\d+)$#', fn ($request, $query, $project) => $this->withProject($project, fn (array $found) => $this->json($found))],
             ['PATCH', '#^/projects/(\d+)$#', fn (Request $request, $query, $project) => $this->withProject($project, fn () => $this->updateProject((int) $project, $request))],
@@ -107,7 +131,7 @@ trait AnswersProjects
         $this->hasProject($id, (string) $request['name']);
         $this->projects[$id]['description'] = $request['description'] ?? null;
 
-        return $this->json($this->projects[$id]);
+        return $this->json([...$this->projects[$id], 'acteeId' => $this->acteeId("project-{$id}")]);
     }
 
     private function updateProject(int $projectId, Request $request): PromiseInterface
@@ -153,7 +177,8 @@ trait AnswersProjects
             'token' => hash('sha256', "synthetic-app-user-{$id}"),
         ];
 
-        return $this->json($this->appUsers[$id]);
+        // The answer to the creation describes the session too. The list does not.
+        return $this->json([...$this->appUsers[$id], 'csrf' => hash('sha256', "synthetic-app-user-csrf-{$id}"), 'expiresAt' => '9999-12-31T23:59:59.000Z']);
     }
 
     private function revokeAppUser(int $projectId, int $actorId): PromiseInterface
@@ -222,7 +247,10 @@ trait AnswersProjects
         }
 
         if (in_array($assignment, $this->assignments, true)) {
-            return $this->alreadyExists(['actorId' => (string) $actorId, 'roleId' => (string) $assignment['roleId']]);
+            return $this->alreadyExists(
+                ['actorId' => (string) $actorId, 'roleId' => (string) $assignment['roleId'], 'acteeId' => $this->acteeId("{$projectId}/{$xmlFormId}")],
+                'assignments',
+            );
         }
 
         $this->assignments[] = $assignment;

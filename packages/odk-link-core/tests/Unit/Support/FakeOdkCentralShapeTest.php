@@ -3,8 +3,9 @@
 /*
  * The fake Central must answer in the shapes of tests/fixtures/central: the key structure a real
  * ODK Central returns, with synthetic values. Each fixture says whether its shape was recorded
- * from ODK Central v2026.3.1 or written from the API reference. A key added to or dropped from
- * the fake without the fixture fails here.
+ * from ODK Central v2026.3.1 (in the round-two review, or by the real-Central suite of the reference
+ * app in C5) or written from the API reference. A key added to or dropped from the fake without the
+ * fixture fails here.
  */
 
 use Illuminate\Support\Facades\Http;
@@ -56,7 +57,7 @@ function submitSyntheticHousehold(FakeOdkCentral $central, string $instanceId): 
     ], attachments: ['photo.jpg' => null]);
 }
 
-it('opens a session in the documented shape', function () {
+it('opens a session in the recorded shape', function () {
     $session = Http::post('https://central.test/v1/sessions', ['email' => 'platform@central.test', 'password' => 'synthetic']);
 
     expectCentralShape('session', $session->json());
@@ -85,43 +86,96 @@ it('answers problems with Central\'s message and numeric code', function () {
         ->and([$droppedSession->status(), $droppedSession->json('code')])->toBe([401, 401.2]);
 });
 
-it('describes projects, app users and form assignments in the documented shapes', function () {
+it('describes a project as it was created, read and listed, each in its recorded shape', function () {
+    $api = centralApi();
+
+    $project = $api->post('/projects', ['name' => 'Synthetic Team Project', 'description' => "Synthetic description.\nodk-link:00000000000000000000"]);
+
+    expectCentralShape('project', $project->json());
+    expectCentralShape('project-read', $api->get("/projects/{$project->json('id')}")->json());
+    expectCentralShape('projects-list', $api->get('/projects')->json());
+    expect($project->json('description'))->toBe("Synthetic description.\nodk-link:00000000000000000000")
+        ->and($project->json('archived'))->toBeNull()
+        ->and($api->get('/projects')->json('0.archived'))->toBeNull();
+});
+
+it('describes a new app user and a form assignment in the recorded shapes', function () {
     $api = centralApi();
     uploadFormToCentral(7, 'template-v1.xlsx', publish: true);
 
-    $project = $api->post('/projects', ['name' => 'Synthetic Team Project']);
     $appUser = $api->post('/projects/7/app-users', ['displayName' => 'Synthetic Shared Device']);
     $assigned = $api->post(SYNTHETIC_FORM . "/assignments/app-user/{$appUser->json('id')}");
 
-    expectCentralShape('project', $project->json());
-    expectCentralShape('project', $api->get('/projects')->json(0));
     expectCentralShape('app-user', $appUser->json());
-    expectCentralShape('app-user', $api->get('/projects/7/app-users')->json(0));
     expectCentralShape('success', $assigned->json());
     expectCentralShape('form-assignments', $api->get(SYNTHETIC_FORM . '/assignments')->json());
 });
 
-it('lists projects and the actors that hold a role on a form in the documented shapes', function () {
+it('keeps an app user whose access was revoked in the list, with a null token', function () {
+    $api = centralApi();
+    $kept = $api->post('/projects/7/app-users', ['displayName' => 'Synthetic Shared Device']);
+    $revoked = $api->post('/projects/7/app-users', ['displayName' => 'Synthetic Revoked Device']);
+
+    $this->central->endAppUserSession($revoked->json('id'));
+    $listed = $api->get('/projects/7/app-users')->json();
+    $recorded = json_decode((string) file_get_contents(__DIR__ . '/../../fixtures/central/app-users-list.json'), true)['body'];
+
+    expect(array_map(keyStructure(...), $listed))->toBe(array_map(keyStructure(...), $recorded))
+        ->and(array_map(fn (array $appUser): bool => $appUser['token'] === null, $listed))->toBe([false, true])
+        ->and(array_map(fn (array $appUser): bool => $appUser['token'] === null, $recorded))->toBe([false, true]);
+});
+
+it('lists the actors that hold a role on a form in the recorded shape', function () {
     $api = centralApi();
     uploadFormToCentral(7, 'template-v1.xlsx', publish: true);
     $appUser = $api->post('/projects/7/app-users', ['displayName' => 'Synthetic Shared Device']);
     $api->post(SYNTHETIC_FORM . "/assignments/app-user/{$appUser->json('id')}");
 
-    expectCentralShape('projects-list', $api->get('/projects')->json());
     expectCentralShape('form-assignments-by-role', $api->get(SYNTHETIC_FORM . '/assignments/app-user')->json());
 });
 
-it('refuses a form id the project already has in the documented shape', function () {
+it('lists app users, and refuses the key of a revoked one, in the recorded shapes', function () {
+    $api = centralApi();
+    uploadFormToCentral(7, 'template-v1.xlsx', publish: true);
+    $appUser = $api->post('/projects/7/app-users', ['displayName' => 'Synthetic Shared Device']);
+    $api->post(SYNTHETIC_FORM . "/assignments/app-user/{$appUser->json('id')}");
+
+    $listed = $api->get('/projects/7/app-users');
+    $api->delete("/projects/7/app-users/{$appUser->json('id')}");
+    $refused = Http::get("https://central.test/v1/key/{$appUser->json('token')}" . SYNTHETIC_FORM);
+
+    expectCentralShape('app-users-list', $listed->json());
+    expectCentralShape('problem-403.1', $refused->json());
+    expect([$refused->status(), $refused->json('code')])->toBe([403, 403.1])
+        ->and($api->get('/projects/7/app-users')->json())->toBe([]);
+});
+
+it('refuses a repeated assignment with the recorded code, naming the table that refused it', function () {
+    $api = centralApi();
+    uploadFormToCentral(7, 'template-v1.xlsx', publish: true);
+    $appUser = $api->post('/projects/7/app-users', ['displayName' => 'Synthetic Shared Device']);
+    $api->post(SYNTHETIC_FORM . "/assignments/app-user/{$appUser->json('id')}");
+
+    $repeated = $api->post(SYNTHETIC_FORM . "/assignments/app-user/{$appUser->json('id')}");
+
+    expectCentralShape('problem-409.3', $repeated->json());
+    expect([$repeated->status(), $repeated->json('code')])->toBe([409, 409.3])
+        ->and($repeated->json('details.fields'))->toBe(['actorId', 'roleId', 'acteeId'])
+        ->and($repeated->json('details.table'))->toBe('assignments');
+});
+
+it('refuses a form id the project already has in the recorded shape', function () {
     uploadFormToCentral(7, 'template-v1.xlsx');
 
     $repeated = uploadFormToCentral(7, 'template-v1.xlsx');
 
     expectCentralShape('problem-409.3', $repeated->json());
-    expect([$repeated->status(), $repeated->json('code')])->toBe([409, 409.3]);
+    expect([$repeated->status(), $repeated->json('code')])->toBe([409, 409.3])
+        ->and($repeated->json('details'))->toBe(['fields' => ['projectId', 'xmlFormId'], 'values' => ['7', 'synthetic_household_survey'], 'table' => 'forms']);
 });
 
-// The fake does not convert workbooks: a test injects the answer of a conversion, in the documented shape.
-it('answers an injected conversion problem in the documented shape', function (string $fixture, float $code) {
+// The fake does not convert workbooks: a test injects the answer of a conversion, in the recorded shape.
+it('answers an injected conversion problem in the recorded shape', function (string $fixture, float $code) {
     $documented = json_decode((string) file_get_contents(__DIR__ . "/../../fixtures/central/{$fixture}.json"), true)['body'];
     $this->central->failNext('POST', '/projects/7/forms', 400, $code, $documented['message'], details: $documented['details']);
 
@@ -135,13 +189,18 @@ it('answers an injected conversion problem in the documented shape', function (s
     'a workbook that converts with warnings' => ['problem-400.16', 400.16],
 ]);
 
-it('describes a draft, its fields and its attachments in the documented shapes', function () {
+it('describes a draft in the recorded shape, and its fields and attachments in the documented ones', function () {
     $api = centralApi();
 
     $created = uploadFormToCentral(7, 'template-v1.xlsx');
+    $draft = $api->get(SYNTHETIC_FORM . '/draft')->json();
 
     expectCentralShape('form-draft', $created->json());
-    expectCentralShape('form-draft', $api->get(SYNTHETIC_FORM . '/draft')->json());
+    expectCentralShape('form-draft', $draft);
+    // Recorded: a form that has only a draft describes itself as that draft, version and draft token included.
+    expect($api->get(SYNTHETIC_FORM)->json())->toBe($draft)
+        ->and($draft['enketoOnceId'])->toBeNull()
+        ->and($draft['draftToken'])->not->toBeNull();
     expectCentralShape('form-fields', $api->get(SYNTHETIC_FORM . '/draft/fields?odata=true')->json());
     expectCentralShape('form-draft-attachments', $api->get(SYNTHETIC_FORM . '/draft/attachments')->json());
     expectCentralShape('success', $api->post(SYNTHETIC_FORM . '/draft/publish?version=2026010101-a')->json());

@@ -320,8 +320,10 @@ function templateWorkbook(int $revision): array
         ),
         'choices' => sheet(['list_name', 'name', 'label', 'region'], ['label'], TEMPLATE_LANGUAGES, $choices),
         'settings' => [
-            ['form_title', 'form_id', 'version', 'default_language', 'instance_name'],
-            ['Synthetic Household Survey', 'synthetic_household_survey', $isSecond ? '2026020202' : '2026010101', ENGLISH, 'concat(${respondent_name}, " - ", ${region})'],
+            // ODK Central refuses a choice name that a list has twice (`district/central`, once per region)
+            // unless the workbook says it is meant: recorded on a real ODK Central in C5.
+            ['form_title', 'form_id', 'version', 'default_language', 'instance_name', 'allow_choice_duplicates'],
+            ['Synthetic Household Survey', 'synthetic_household_survey', $isSecond ? '2026020202' : '2026010101', ENGLISH, 'concat(${respondent_name}, " - ", ${region})', 'yes'],
         ],
     ];
 }

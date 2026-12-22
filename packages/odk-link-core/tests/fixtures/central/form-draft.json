@@ -1,14 +1,15 @@
 {
-  "source": "documented in the ODK Central API reference, not recorded",
+  "source": "recorded on ODK Central v2026.3.1 (C5, real-Central suite of the reference app, 2026-12-22); a draft has no enketoOnceId, and updatedAt is null until the form changes. A form that has only a draft answers GET …/forms/{id} with this same body",
   "request": "GET /v1/projects/7/forms/synthetic_household_survey/draft",
   "body": {
     "projectId": 7,
     "xmlFormId": "synthetic_household_survey",
     "state": "open",
     "enketoId": "synthetic-enketo-id",
-    "enketoOnceId": "synthetic-enketo-once-id",
+    "enketoOnceId": null,
     "createdAt": "2026-06-01T10:01:00.000Z",
-    "updatedAt": "2026-06-01T10:01:00.000Z",
+    "updatedAt": null,
+    "webformsEnabled": true,
     "keyId": null,
     "version": "2026010101",
     "hash": "0cc175b9c0f1b6a831c399e269772661",
@@ -16,7 +17,6 @@
     "sha256": "ca978112ca1bbdcafac231b39a3e4d2c1f8f2a3d1e5b0c7f6a9d8e7c6b5a4f3e",
     "draftToken": "synthetic-draft-token",
     "publishedAt": null,
-    "name": "Synthetic Household Survey",
-    "webformsEnabled": true
+    "name": "Synthetic Household Survey"
   }
 }

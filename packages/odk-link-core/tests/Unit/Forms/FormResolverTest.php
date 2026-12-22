@@ -450,6 +450,8 @@ describe('settings', function () {
                 'form_title' => $form->title,
                 'form_id' => $form->central_form_id,
                 'instance_name' => 'concat(${respondent_name}, " - ", ${region})',
+                // The template's lists repeat a choice name per region, which ODK Central accepts only with this.
+                'allow_choice_duplicates' => 'yes',
             ])
             ->and($definition->settings['form_id'])->not->toBe('synthetic_household_survey')
             ->and($definition->title)->toBe($form->title)

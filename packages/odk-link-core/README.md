@@ -152,9 +152,9 @@ The core checks each `Authorization\Ability` with `Access::View` or `Access::Cha
 | `ownerChoices.manage` | Team choices and hidden choices (planned) | Owner |
 | `forms.manage` | `CreateForm`, `SyncFormWithTemplate`, module selection, replacements, questions and language selection (C4) | Owner |
 | `forms.delete` | `DeleteForm` | Owner |
-| `forms.deploy` | Deploy operation and build file downloads (View) | Owner |
+| `forms.deploy` | `EnsureProject` for an owner, deploy operation and build file downloads (View) | Owner |
 | `forms.publish` | Publish operation | Owner |
-| `appUsers.manage` | App users, form assignments and QR codes (C5) | Owner |
+| `appUsers.manage` | `EnsureAppUser`, `CreateEnumeratorAppUser`, `SetAppUserForms`, `RevokeAppUser`, `ReadAppUserCredential` (View) | Owner |
 | `owners.archive` | Start an archive operation | Platform |
 | `texts.manage` | Translation import operation | Form owner |
 | `entityLists.manage` | Entity list sync operation | List scope |
@@ -301,13 +301,14 @@ No delete removes content somebody depends on.
 - **Shared and owned rows.** Templates, data tables and entity lists with no owner are shared with every owner; with an owner they are private to it (`Template::visibleTo($owner)`). A row's owner cannot be changed after it is created.
 - **Morph aliases.** Polymorphic columns store stable aliases such as `odk_form`, merged into Eloquent's morph map. The package never enforces a morph map and never maps your models.
 - **ODK Central client and projects.** `Central\CentralClient` signs in with the platform account and makes every request, with timeouts, bounded retries of reads and a typed failure. `Actions\EnsureProject` gives an owner, or the platform, its project on ODK Central. See "ODK Central".
+- **App users and form access.** `Actions\EnsureAppUser` gives an owner its shared app user, `CreateEnumeratorAppUser` makes one for an enumerator limited to named forms, `SetAppUserForms` changes those forms, `RevokeAppUser` ends one and `ReadAppUserCredential` returns what a device needs. See "ODK Central".
 
 ## Not rebuilt yet
 
 Tracked in the [Part C plan](../../docs/plans/2026-12-01-part-c-redesign.md):
 
 - The translation file round trip, building a form, deployment and publishing to ODK Central. A form can be configured, resolved and validated; nothing can be built from it yet, and nothing reads its stale mark.
-- App users and form access on ODK Central (C5b), entity lists, pulling submissions, data tables and exports.
+- Entity lists, pulling submissions, data tables and exports. App users exist, and are assigned to a form only once it is published, which arrives with the build and publish of C6.
 - Most actions that use the gate: the table under "Authorisation" lists the ones that exist.
 
 ## ODK Central
@@ -318,13 +319,28 @@ The package talks to one ODK Central server with one account: `ODK_URL`, `ODK_US
 | --- | --- | --- |
 | `odk.platform_project_id` (`ODK_PLATFORM_PROJECT_ID`) | none | An existing project to use as the platform's own, where workbooks are checked. Without it one is created, named `{prefix} - template checks` |
 | `odk.project_prefix` (`ODK_PROJECT_PREFIX`) | `app.name` | Starts the name of every project the package creates: `{prefix} - {owner name}` |
-| `odk.shared_app_user_name` | `Shared access` | The display name of the shared app user (C5b) |
+| `odk.shared_app_user_name` | `Shared access` | The display name of an owner's shared app user. ODK Central records it as the submitter of what is sent with that credential |
 | `odk.http.connect_timeout`, `timeout`, `upload_timeout` | 5, 30, 120 seconds | Limits of every request. `upload_timeout` and `get_attempts x timeout` must each be below half of `operations.running_timeout` |
 | `odk.http.get_attempts` | 3 | How often a read is sent when ODK Central does not answer. A write is never repeated |
 
 **An import needs ODK Central.** Every workbook is converted by ODK Central before it is imported, on a draft-only form in the platform's project that is never published. While ODK Central is not configured or does not answer, an import fails with `central_check_unavailable` and the template is unchanged. `InspectTemplateWorkbook` runs the local checks only and needs no ODK Central.
 
 **Projects.** `Actions\EnsureProject::handle($actor, $owner)` returns the owner's `Project`, creating it on ODK Central the first time (`forms.deploy` at the owner's scope; without an owner it is the platform's project and needs `templates.manage` at platform scope). Creating an owner calls nothing. Asking again, or again after a failure, never makes a second project: a project that ODK Central created and the platform did not record is recognised by the last line of its description, so leave that line in place. A project that was recorded and is gone from ODK Central is refused (`project_missing_on_central`), never recreated. Projects are not renamed when an owner is.
+
+**App users.** An app user is ODK Central's credential for a device. There are two kinds, and both reach a form only through an assignment of the `app-user` role on that form: the package never gives an app user a role on a project.
+
+| Action | What it does |
+| --- | --- |
+| `EnsureAppUser::handle($actor, $owner)` | Returns the owner's one shared app user, creating it (and the owner's project) the first time. It reaches every published form of the owner, forms made later included. One that was revoked on ODK Central by hand is replaced |
+| `CreateEnumeratorAppUser::handle($actor, $owner, $displayName, $forms = [])` | Makes an app user for one enumerator, limited to the forms named. The display name is trimmed, holds 1 to 255 characters and is unique among the live app users of the owner's project |
+| `SetAppUserForms::handle($actor, $appUser, $forms)` | Sets an enumerator's forms to exactly the list. A form taken away is unassigned on ODK Central before it is forgotten here |
+| `RevokeAppUser::handle($actor, $appUser)` | Deletes the app user on ODK Central, which refuses its token at once, then stamps the row, clears its token and removes its forms |
+| `ReadAppUserCredential::handle($actor, $appUser)` | Returns a `Central\AppUserCredential`: `serverUrl()`, `collectSettings()` and `qrPayload()` for ODK Collect. `appUsers.manage` with `Access::View` is enough |
+
+- Each is an "ensure": calling it again after a failure finishes the work and never makes a second app user. An app user that ODK Central made and the platform did not record is found again by its display name.
+- A form is assigned on ODK Central only once it is published. Until then the rows of `odk_app_user_forms` record what is wanted; `Central\FormAccess::sync($form)` makes ODK Central agree, and the publish of C6 calls it.
+- The token is stored encrypted, hidden from the model's array and JSON, and never logged. `ReadAppUserCredential` is the only way it leaves the model, and `AppUserCredential` has no array, JSON or string form: show `serverUrl()` or draw a QR code from `qrPayload()` (JSON, zlib-compressed, base64) and store neither.
+- A request a user can cause to be refused throws `Exceptions\AppUserRefused` with `reason()`: `display_name_invalid`, `display_name_taken`, `shared_has_every_form`, `revoked` or `not_available`. The sentences are under `odk-link::access.refusals`.
 
 **Failures.** A failed request throws `Exceptions\CentralRequestFailed`, which carries a `Central\CentralFailure` (`central_unreachable`, `central_unavailable`, `central_authentication_failed`, `central_forbidden`, `central_not_found`, `central_conflict`, `central_rejected`, `central_unexpected_response`), ODK Central's own status, code and message, and `outcomeUnknown` for a write that may have happened. `Exceptions\ProvisioningRefused` carries `project_missing_on_central`, `project_archived` or `provisioning_busy`. Each code has a sentence under `odk-link::operations.failures`. Neither the exception nor the one log line per failure holds the password, a session token or an app-user token.
 
@@ -418,6 +434,11 @@ The issues of a run (local ones and ODK Central's) are in the operation's `conte
 | Errors | Warnings |
 | --- | --- |
 | `variable_type_conflict` (a question would change the type of a variable that another template also feeds) | `attachment_unlinked`, `attachment_unreferenced`, `possible_rename`, `owner_collision`, `content_retained`, `source_text_removed`, `mapping_path_absent`, `central_warning` (ODK Central converted the workbook with a warning) |
+
+Two answers of ODK Central that a valid workbook can get (recorded on ODK Central v2026.3.1):
+
+- A choice name that a list has more than once, which the package allows when the rows differ in their filter column (a district called `central` in two regions), is refused by ODK Central (`workbook_rejected_by_central`) unless the settings sheet has `allow_choice_duplicates` set to `yes`. ODK Central's message names the setting.
+- A regional language such as `French - Senegal (fr-SN)` converts with a `central_warning`: ODK Central's converter does not read the regional tag as a language code. The import succeeds.
 
 `owner_collision` means the import created a template question, choice, list or module with the name of one an owner already has under the template. Both rows are kept. Building a form will ask that owner to rename theirs.
 
@@ -522,6 +543,8 @@ composer format    # Pint
 ```
 
 The connection comes from `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME` and `DB_PASSWORD`; `phpunit.xml.dist` holds the defaults.
+
+No test of this package reaches an ODK Central: each fakes it with `tests/Support/FakeOdkCentral.php`, which is held to the answers in `tests/fixtures/central`. The answers of sessions, projects, app users, assignments, drafts and the problems 400.15, 400.16, 403.1 and 409.3 are recorded from ODK Central v2026.3.1; the rest are written from its API reference (`tests/fixtures/README.md`). The client, project provisioning, the workbook check and app-user access were also run against that real server, from the reference app's opt-in suite ([apps/reference/tests/Central](../../apps/reference/tests/Central/README.md), 20 tests, 2026-12-22). A stopped or slow ODK Central, a lost answer and parallel first requests are proved against the fake and on two MySQL connections only.
 
 ## Changelog
 

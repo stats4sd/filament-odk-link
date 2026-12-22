@@ -108,7 +108,7 @@ trait AnswersEntityLists
         $name = (string) $request['name'];
 
         if (isset($this->entityLists["{$projectId}/{$name}"])) {
-            return $this->alreadyExists(['name' => $name, 'projectId' => (string) $projectId]);
+            return $this->alreadyExists(['name' => $name, 'projectId' => (string) $projectId], 'datasets');
         }
 
         $this->hasEntityList($projectId, $name);
@@ -120,7 +120,7 @@ trait AnswersEntityLists
     private function addProperty(string $key, string $property): PromiseInterface
     {
         if (array_key_exists($property, $this->entityLists[$key]['properties'])) {
-            return $this->alreadyExists(['name' => $property, 'datasetId' => $this->entityLists[$key]['name']]);
+            return $this->alreadyExists(['name' => $property, 'datasetId' => $this->entityLists[$key]['name']], 'ds_properties');
         }
 
         $this->entityLists[$key]['properties'][$property] = $this->tick();
@@ -189,7 +189,7 @@ trait AnswersEntityLists
 
         foreach ($incoming as $entity) {
             if (isset($entity['uuid'], $this->entityLists[$key]['entities'][$entity['uuid']])) {
-                return $this->alreadyExists(['uuid' => $entity['uuid']]);
+                return $this->alreadyExists(['uuid' => $entity['uuid']], 'entities');
             }
         }
 

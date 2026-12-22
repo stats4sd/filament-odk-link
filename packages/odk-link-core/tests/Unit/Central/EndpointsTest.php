@@ -3,14 +3,18 @@
 /*
  * C5 design, section 3.1: the typed endpoints hold every URL. Each case states the request an endpoint method
  * sends and the few statuses it reads as an answer. Holds the three cases of the old OdkFormServiceTest that
- * C5 restores: the draft details and the two deletes (L88, P17).
+ * C5 restores: the draft details and the two deletes (L88, P17). The role in every assignment URL is `app-user`,
+ * on a form: no endpoint can give an app user a role on a project (P1).
  */
 
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
+use Stats4sd\OdkLink\Core\Central\AppUsersEndpoint;
+use Stats4sd\OdkLink\Core\Central\AssignmentsEndpoint;
 use Stats4sd\OdkLink\Core\Central\CentralFailure;
 use Stats4sd\OdkLink\Core\Central\FormsEndpoint;
 use Stats4sd\OdkLink\Core\Central\ProjectsEndpoint;
+use Stats4sd\OdkLink\Core\Central\RemoteAppUser;
 use Stats4sd\OdkLink\Core\Central\RemoteForm;
 use Stats4sd\OdkLink\Core\Central\RemoteProject;
 use Stats4sd\OdkLink\Core\Exceptions\CentralRequestFailed;
@@ -185,5 +189,153 @@ describe('forms', function () {
     it('fails with central_unexpected_response when a form comes without its id', function () {
         expect(fn () => RemoteForm::fromResponse(['version' => '1']))
             ->toThrow(fn (CentralRequestFailed $failed) => expect($failed->failure)->toBe(CentralFailure::UnexpectedResponse));
+    });
+});
+
+describe('app users', function () {
+    it('creates an app user with POST …/app-users, sending its display name, and reads its id and token', function () {
+        $created = app(AppUsersEndpoint::class)->create(7, 'Synthetic Shared Device');
+
+        $onCentral = centralApi()->get('/projects/7/app-users')->json(0);
+
+        expect($created)->toBeInstanceOf(RemoteAppUser::class)
+            ->and($created->id)->toBe($onCentral['id'])
+            ->and($created->displayName)->toBe('Synthetic Shared Device')
+            ->and($created->token)->toBe($onCentral['token']);
+
+        Http::assertSent(fn (Request $request) => $request->method() === 'POST'
+            && $request->url() === 'https://odk.test/v1/projects/7/app-users'
+            && $request->data() === ['displayName' => 'Synthetic Shared Device']);
+    });
+
+    it('lists the app users of a project with GET …/app-users, each with its token', function () {
+        $first = app(AppUsersEndpoint::class)->create(7, 'Synthetic Shared Device');
+        $second = app(AppUsersEndpoint::class)->create(7, 'Synthetic Enumerator');
+        $this->central->endAppUserSession($second->id);
+
+        $listed = app(AppUsersEndpoint::class)->list(7);
+
+        expect(array_map(fn (RemoteAppUser $appUser) => [$appUser->id, $appUser->displayName, $appUser->token], $listed))
+            ->toBe([[$first->id, 'Synthetic Shared Device', $first->token], [$second->id, 'Synthetic Enumerator', null]]);
+        expectCentralRequest('GET', '/projects/7/app-users');
+    });
+
+    it('revokes an app user with DELETE …/app-users/{id}', function () {
+        $appUser = app(AppUsersEndpoint::class)->create(7, 'Synthetic Shared Device');
+
+        app(AppUsersEndpoint::class)->revoke(7, $appUser->id);
+
+        expect(app(AppUsersEndpoint::class)->list(7))->toBe([]);
+        expectCentralRequest('DELETE', "/projects/7/app-users/{$appUser->id}");
+    });
+
+    it('takes an app user ODK Central no longer has as revoked', function () {
+        app(AppUsersEndpoint::class)->revoke(7, 999);
+
+        expect($this->central->requests('DELETE', '/projects/7/app-users/999'))->toHaveCount(1);
+    });
+
+    it('fails a revocation that ODK Central refuses for any other reason, the 404 page of a proxy included', function (int $status, ?float $code, CentralFailure $failure) {
+        $appUser = app(AppUsersEndpoint::class)->create(7, 'Synthetic Shared Device');
+        $this->central->failNext('DELETE', '/projects/7/app-users/*', $status, $code);
+
+        expect(fn () => app(AppUsersEndpoint::class)->revoke(7, $appUser->id))
+            ->toThrow(fn (CentralRequestFailed $failed) => expect($failed->failure)->toBe($failure));
+    })->with([
+        'forbidden' => [403, 403.1, CentralFailure::Forbidden],
+        'a 404 that is not ODK Central\'s own' => [404, null, CentralFailure::NotFound],
+    ]);
+
+    it('fails with central_unexpected_response when an app user comes without its id or its display name', function (array $body) {
+        expect(fn () => RemoteAppUser::fromResponse($body))
+            ->toThrow(fn (CentralRequestFailed $failed) => expect($failed->failure)->toBe(CentralFailure::UnexpectedResponse));
+    })->with([
+        'no id' => [['displayName' => 'Synthetic Shared Device', 'token' => 'synthetic']],
+        'no display name' => [['id' => 101, 'token' => 'synthetic']],
+    ]);
+
+    it('reads an app user without a usable token as having none', function (array $body) {
+        expect(RemoteAppUser::fromResponse(['id' => 101, 'displayName' => 'Synthetic Shared Device', ...$body])->token)->toBeNull();
+    })->with([
+        'a null token' => [['token' => null]],
+        'no token key' => [[]],
+        'an empty token' => [['token' => '']],
+    ]);
+});
+
+describe('assignments', function () {
+    beforeEach(function () {
+        uploadFormToCentral(7, 'template-v1.xlsx', publish: true);
+        $this->actor = app(AppUsersEndpoint::class)->create(7, 'Synthetic Shared Device')->id;
+        $this->assignments = '/projects/7/forms/' . ENDPOINT_FORM . '/assignments/app-user';
+    });
+
+    it('assigns an app user to a form with POST …/forms/{id}/assignments/app-user/{actor}, and to nothing else', function () {
+        app(AssignmentsEndpoint::class)->assign(7, ENDPOINT_FORM, $this->actor);
+
+        expect($this->central->formRolesOf(7, ENDPOINT_FORM, $this->actor))->toBe(['app-user'])
+            ->and($this->central->projectRolesOf(7, $this->actor))->toBe([]);
+        expectCentralRequest('POST', "{$this->assignments}/{$this->actor}");
+    });
+
+    it('takes an assignment ODK Central already has as made', function () {
+        app(AssignmentsEndpoint::class)->assign(7, ENDPOINT_FORM, $this->actor);
+
+        app(AssignmentsEndpoint::class)->assign(7, ENDPOINT_FORM, $this->actor);
+
+        expect($this->central->requests('POST', "{$this->assignments}/{$this->actor}"))->toHaveCount(2)
+            ->and($this->central->formRolesOf(7, ENDPOINT_FORM, $this->actor))->toBe(['app-user']);
+    });
+
+    it('fails an assignment to an actor or a form ODK Central does not have', function (Closure $call) {
+        expect(fn () => $call($this->actor))
+            ->toThrow(fn (CentralRequestFailed $failed) => expect($failed->failure)->toBe(CentralFailure::NotFound));
+    })->with([
+        'no such actor' => [fn () => app(AssignmentsEndpoint::class)->assign(7, ENDPOINT_FORM, 999)],
+        'no such form' => [fn (int $actor) => app(AssignmentsEndpoint::class)->assign(7, 'no_such_form', $actor)],
+    ]);
+
+    it('lists the actors assigned to a form with GET …/forms/{id}/assignments/app-user', function () {
+        $other = app(AppUsersEndpoint::class)->create(7, 'Synthetic Enumerator')->id;
+        app(AssignmentsEndpoint::class)->assign(7, ENDPOINT_FORM, $this->actor);
+        app(AssignmentsEndpoint::class)->assign(7, ENDPOINT_FORM, $other);
+
+        expect(app(AssignmentsEndpoint::class)->appUsersOf(7, ENDPOINT_FORM))->toBe([$this->actor, $other]);
+        expectCentralRequest('GET', $this->assignments);
+    });
+
+    it('removes an assignment with DELETE …/forms/{id}/assignments/app-user/{actor}', function () {
+        app(AssignmentsEndpoint::class)->assign(7, ENDPOINT_FORM, $this->actor);
+
+        app(AssignmentsEndpoint::class)->unassign(7, ENDPOINT_FORM, $this->actor);
+
+        expect(app(AssignmentsEndpoint::class)->appUsersOf(7, ENDPOINT_FORM))->toBe([]);
+        expectCentralRequest('DELETE', "{$this->assignments}/{$this->actor}");
+    });
+
+    it('takes an assignment ODK Central does not have as removed', function () {
+        app(AssignmentsEndpoint::class)->unassign(7, ENDPOINT_FORM, $this->actor);
+
+        expect($this->central->requests('DELETE', "{$this->assignments}/{$this->actor}"))->toHaveCount(1);
+    });
+
+    it('fails with central_unexpected_response when an assigned actor comes without its id', function () {
+        $this->central->answerNext('GET', $this->assignments, 200, json_encode([['displayName' => 'Synthetic Shared Device']]), ['Content-Type' => 'application/json']);
+
+        expect(fn () => app(AssignmentsEndpoint::class)->appUsersOf(7, ENDPOINT_FORM))
+            ->toThrow(fn (CentralRequestFailed $failed) => expect($failed->failure)->toBe(CentralFailure::UnexpectedResponse));
+    });
+
+    it('offers no way to name a role or to assign on a project', function () {
+        $methods = collect((new ReflectionClass(AssignmentsEndpoint::class))->getMethods(ReflectionMethod::IS_PUBLIC))
+            ->reject(fn (ReflectionMethod $method) => $method->isConstructor())
+            ->mapWithKeys(fn (ReflectionMethod $method) => [$method->getName() => array_map(fn (ReflectionParameter $parameter) => $parameter->getName(), $method->getParameters())])
+            ->all();
+
+        expect($methods)->toBe([
+            'appUsersOf' => ['project', 'xmlFormId'],
+            'assign' => ['project', 'xmlFormId', 'actorId'],
+            'unassign' => ['project', 'xmlFormId', 'actorId'],
+        ]);
     });
 });

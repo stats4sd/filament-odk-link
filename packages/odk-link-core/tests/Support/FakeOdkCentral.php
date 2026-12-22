@@ -42,11 +42,22 @@ use Stats4sd\OdkLink\Core\Tests\Support\Central\AnswersSubmissions;
  *   first draft; later drafts inherit the state and need `PATCH …/draft/attachments/<name>`.
  * - `webformsEnabled: true` on new forms.
  *
+ * RECORDED on ODK Central v2026.3.1, 2026-12-22, by the real-Central suite of the reference app
+ * (`apps/reference/tests/Central`; C5 design, "As verified on ODK Central"):
+ * - The session body; the three bodies of a project (created, listed, read) and `archived: null`; the app
+ *   user bodies (created, listed); the actors of `…/assignments/app-user`; a draft and a form that has only
+ *   a draft; `{"success": true}` for a deleted session, project, app user and assignment, for an assignment
+ *   made and for a replaced draft.
+ * - 409.3 for a form id the project has and for an assignment that exists, with `details.table`; 404.1 for
+ *   an assignment that is not there; 403.1 for an app user outside its forms and for a revoked key.
+ * - The `details` of the 400.15 and 400.16 conversion problems (injected here: the fake converts nothing).
+ * - An app user whose access was revoked ("Revoke access" ends its session) stays listed with a null
+ *   token: `endAppUserSession()`.
+ *
  * DOCUMENTED in the ODK Central API reference, NOT RECORDED (key sets written from the reference,
  * so prove them against a disposable Central before relying on a key the review did not measure):
- * - Session, project, app user, assignment, form, draft, form attachment, field, version, dataset
- *   and entity bodies; `{"success": true}` acknowledgements; the 409.3 and 409.15 conflicts; the actors
- *   of `…/assignments/{role}`; the `details` of the 400.15 and 400.16 conversion problems.
+ * - Published form, form attachment, field, version, dataset and entity bodies; the 409.15 conflict; the
+ *   409.3 of an entity list, a property and an entity, and the table each names; project-level assignments.
  * - The `$skiptoken` inside `@odata.nextLink`. It is opaque: follow the link, never build one.
  * - Error `message` texts. Assert on `code`, which is the contract; the wording here is approximate.
  * - `hash`, `sha`, `sha256`, `enketoId` and `draftToken` are synthetic digests of the uploaded bytes.
@@ -396,8 +407,11 @@ class FakeOdkCentral
         return $this->problem(403.1, 'The authentication you provided does not have rights to perform that action.');
     }
 
-    /** @param  array<string, string>  $fieldsAndValues */
-    private function alreadyExists(array $fieldsAndValues): PromiseInterface
+    /**
+     * @param  array<string, string>  $fieldsAndValues
+     * @param  string  $table  the table of ODK Central whose unique key refused the row
+     */
+    private function alreadyExists(array $fieldsAndValues, string $table): PromiseInterface
     {
         $fields = implode(',', array_keys($fieldsAndValues));
         $values = implode(',', $fieldsAndValues);
@@ -405,7 +419,16 @@ class FakeOdkCentral
         return $this->problem(409.3, "A resource already exists with {$fields} value(s) of {$values}.", [
             'fields' => array_keys($fieldsAndValues),
             'values' => array_values($fieldsAndValues),
+            'table' => $table,
         ]);
+    }
+
+    /** The id ODK Central gives everything a role can be held on (a project, a form), as a synthetic UUID. */
+    private function acteeId(string $of): string
+    {
+        $digest = md5("synthetic-actee-{$of}");
+
+        return sprintf('%s-%s-4%s-8%s-%s', substr($digest, 0, 8), substr($digest, 8, 4), substr($digest, 13, 3), substr($digest, 17, 3), substr($digest, 20, 12));
     }
 
     private function nextActorId(): int

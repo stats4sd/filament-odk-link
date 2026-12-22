@@ -53,7 +53,7 @@ The fourteen abilities all use that table: this app has one permission for viewi
 | `forms.delete` | Deleting a form | The team |
 | `forms.deploy` | Builds, build downloads and draft deployment | The team |
 | `forms.publish` | Publishing a team's form | The team |
-| `appUsers.manage` | Managing app users, assignments and QR codes (C5) | The team |
+| `appUsers.manage` | Managing app users and their forms; reading a credential for a QR code needs only View | The team |
 | `owners.archive` | Starting an owner archive | Platform |
 | `texts.manage` | Labels and translations | Platform for template text, the team for its overrides |
 | `entityLists.manage` | Entity lists and their sync | Platform for a shared list, the team for its own |
@@ -120,7 +120,7 @@ Optional, for a `.test` domain under Herd: `herd link odk-link-reference` inside
 
 ### ODK Central
 
-An import asks ODK Central to convert its workbook, and fails with `central_check_unavailable` while these keys are unset; nothing else in the app calls ODK Central yet, and creating a `Team` has no remote side effect. A team's project is created the first time something needs it (`Actions\EnsureProject`).
+An import asks ODK Central to convert its workbook, and fails with `central_check_unavailable` while these keys are unset; creating a `Team` has no remote side effect. A team's project is created the first time something needs it (`Actions\EnsureProject`, or the first app user), and a team's app users are made by `Actions\EnsureAppUser` and `CreateEnumeratorAppUser`. No screen calls these yet.
 
 ```
 ODK_URL=https://your-central.example.org
@@ -132,7 +132,7 @@ ODK_PROJECT_PREFIX=
 
 `ODK_PLATFORM_PROJECT_ID` is optional: an existing Central project to use as the platform's own, where workbooks are checked; without it one is created. `ODK_PROJECT_PREFIX` is optional: it starts the name of every project the app creates, and defaults to `APP_NAME`.
 
-The test suite runs with these keys unset. Its import tests bind `tests/Support/PassingWorkbookChecker.php` in place of the check.
+The test suite runs with these keys unset. Its import tests bind `tests/Support/PassingWorkbookChecker.php` in place of the check, and `tests/Feature/Access` runs the app-user actions on the seeded profiles against `tests/Support/FakedCentral.php`, the app's own small stand-in over `Http::fake`.
 
 ## Tests
 

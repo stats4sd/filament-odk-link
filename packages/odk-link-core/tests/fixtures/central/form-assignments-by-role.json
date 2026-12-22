@@ -1,5 +1,5 @@
 {
-  "source": "documented in the ODK Central API reference, not yet recorded; an actor is listed without its token",
+  "source": "recorded on ODK Central v2026.3.1 (C5, real-Central suite of the reference app, 2026-12-22); an actor is listed without its token",
   "request": "GET /v1/projects/7/forms/synthetic_household_survey/assignments/app-user",
   "body": [
     {

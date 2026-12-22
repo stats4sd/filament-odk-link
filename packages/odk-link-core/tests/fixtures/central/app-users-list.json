@@ -1,0 +1,26 @@
+{
+  "source": "recorded on ODK Central v2026.3.1 (C5, real-Central suite of the reference app, 2026-12-22); each app user is listed with its token (sixty-four zeros here, never a real one). The second one had its session ended, which is what \"Revoke access\" does: it stays listed, with a null token. A deleted app user is not listed",
+  "request": "GET /v1/projects/7/app-users",
+  "body": [
+    {
+      "projectId": 7,
+      "id": 101,
+      "type": "field_key",
+      "displayName": "Synthetic Shared Device",
+      "createdAt": "2026-06-01T10:01:00.000Z",
+      "updatedAt": null,
+      "deletedAt": null,
+      "token": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "projectId": 7,
+      "id": 102,
+      "type": "field_key",
+      "displayName": "Synthetic Revoked Device",
+      "createdAt": "2026-06-01T10:02:00.000Z",
+      "updatedAt": null,
+      "deletedAt": null,
+      "token": null
+    }
+  ]
+}

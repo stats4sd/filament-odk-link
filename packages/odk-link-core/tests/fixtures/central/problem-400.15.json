@@ -1,13 +1,12 @@
 {
-  "source": "documented in the ODK Central API reference, not yet recorded; the fake does not convert workbooks, so a test injects this body with failNext()",
+  "source": "recorded on ODK Central v2026.3.1 (C5, real-Central suite of the reference app, 2026-12-22); the error is pyxform's own sentence, warnings is null, and no form is kept. The fake does not convert workbooks, so a test injects this body with failNext()",
   "request": "POST /v1/projects/7/forms?publish=false&ignoreWarnings=false with a workbook that does not convert",
   "body": {
     "message": "The given XLSForm file was not valid. Please see the error details for more information.",
     "code": 400.15,
     "details": {
-      "error": "The survey sheet is either empty or missing important column headers.",
-      "result": null,
-      "warnings": []
+      "error": "The survey element named 'consent' has no label or hint.",
+      "warnings": null
     }
   }
 }

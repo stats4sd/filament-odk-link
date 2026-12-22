@@ -16,6 +16,7 @@ require_once __DIR__ . '/Support/ImportHelpers.php';
 require_once __DIR__ . '/Support/TwoConnections.php';
 require_once __DIR__ . '/Support/FormHelpers.php';
 require_once __DIR__ . '/Support/SourceFiles.php';
+require_once __DIR__ . '/Support/AccessHelpers.php';
 
 uses(TestCase::class)->in('Unit', 'Smoke', 'Schema', 'Architecture', 'Performance', 'ArchTest.php', 'ExampleTest.php');
 uses(HeadlessTestCase::class)->in('Headless');

@@ -392,9 +392,9 @@ Hosts that check individual abilities should update their authoriser or `odk-lin
 
 Reserve `appUsers.manage` for app users, assignments and QR codes in C5. Distribution still checks `templates.publish` once on the template. Build downloads still use `forms.deploy` with View. Pulls still use `submissions.view` with Change. Hosts that decide by scope and access alone retain their existing grants.
 
-## Part C, milestone C5: the ODK Central client, the workbook check and projects
+## Part C, milestone C5: the ODK Central client, the workbook check, projects and app users
 
-C5a rebuilds the client and adds the check of a workbook on ODK Central and an owner's project there. App users and form access follow in C5b.
+C5a rebuilds the client and adds the check of a workbook on ODK Central and an owner's project there. C5b adds app users and form access.
 
 ### Imports now need ODK Central
 
@@ -419,11 +419,19 @@ Every import asks ODK Central to convert the workbook, and an import whose workb
 | Key | Default | Purpose |
 | --- | --- | --- |
 | `odk.project_prefix` | `env('ODK_PROJECT_PREFIX')`, then `app.name` | Starts the name of every project the package creates |
-| `odk.shared_app_user_name` | `Shared access` | The display name of the shared app user (used from C5b) |
+| `odk.shared_app_user_name` | `Shared access` | The display name of an owner's shared app user |
 | `odk.http.connect_timeout`, `odk.http.timeout`, `odk.http.upload_timeout` | `5`, `30`, `120` | Seconds allowed for a connection, a request and an upload |
 | `odk.http.get_attempts` | `3` | How often a read is sent when ODK Central does not answer |
 
 A published `config/odk-link.php` replaces the package's `odk` block. Each key is read with its default, so a file published before C5 keeps working; add the keys to change them.
+
+### App users (C5b)
+
+Nothing public was removed in C5b. New: the actions `EnsureAppUser`, `CreateEnumeratorAppUser`, `SetAppUserForms`, `RevokeAppUser` and `ReadAppUserCredential`, all under `appUsers.manage` (reserved before C4), the exception `Exceptions\AppUserRefused` and the translation file `resources/lang/en/access.php` (`odk-link::access.refusals.*`). A host that published the package's translations publishes them again to get the new file.
+
+- The old `createProjectAppUser()` made the app user a manager of its project. Nothing does that now: an app user holds the `app-user` role on named forms only, and has no access until a form is published and assigned.
+- A token is read only through `ReadAppUserCredential`, which needs `appUsers.manage` with `Access::View`. A host that decides by ability should treat that as "may hand a device its credential".
+- Nothing is assigned on ODK Central before a form is published (C6).
 
 ### New preconditions
 
