@@ -1,5 +1,5 @@
 {
-  "source": "documented in the ODK Central API reference, not recorded; webformsEnabled true on new forms is recorded on ODK Central v2026.3.1 (review round 2, 2026-12-01)",
+  "source": "recorded on ODK Central v2026.3.1 (C6, real-Central suite of the reference app, 2026-12-22); a published form, which may also have a draft: its draftToken is null either way, and the draft is read at …/draft. Each entry of GET …/forms/{id}/versions has this shape, and a version that is no longer the live one has a null enketoId and enketoOnceId",
   "request": "GET /v1/projects/7/forms/synthetic_household_survey",
   "body": {
     "projectId": 7,
@@ -8,15 +8,15 @@
     "enketoId": "synthetic-enketo-id",
     "enketoOnceId": "synthetic-enketo-once-id",
     "createdAt": "2026-06-01T10:01:00.000Z",
-    "updatedAt": "2026-06-01T10:01:00.000Z",
+    "updatedAt": "2026-06-01T10:02:00.000Z",
+    "webformsEnabled": true,
     "keyId": null,
     "version": "2026010101",
     "hash": "0cc175b9c0f1b6a831c399e269772661",
     "sha": "86f7e437faa5a7fce15d1ddcb9eaeaea377667b8",
     "sha256": "ca978112ca1bbdcafac231b39a3e4d2c1f8f2a3d1e5b0c7f6a9d8e7c6b5a4f3e",
     "draftToken": null,
-    "publishedAt": "2026-06-01T10:01:00.000Z",
-    "name": "Synthetic Household Survey",
-    "webformsEnabled": true
+    "publishedAt": "2026-06-01T10:02:00.000Z",
+    "name": "Synthetic Household Survey"
   }
 }

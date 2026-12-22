@@ -193,7 +193,11 @@ it('lets everyone who may view the team\'s content download the workbook of a bu
 
     $response = app(DownloadBuildFile::class)->handle(Actor::user($user), FormBuild::query()->sole());
 
-    expect(str_starts_with((string) $response->streamedContent(), 'PK'))->toBeTrue();
+    ob_start();
+    $response->sendContent();
+
+    // An .xlsx is a zip.
+    expect(str_starts_with((string) ob_get_clean(), 'PK'))->toBeTrue();
 })->with([
     'the platform admin, who changes nothing' => [ReferenceUsersSeeder::PlatformAdminEmail],
     'a panel admin, of another team' => [ReferenceUsersSeeder::PanelAdminEmail],

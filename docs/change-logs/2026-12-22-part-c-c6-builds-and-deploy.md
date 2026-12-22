@@ -6,15 +6,16 @@ Implements [C6 of the Part C plan](../plans/2026-12-01-part-c-redesign.md#c6-bui
 
 A form can be sent to ODK Central. A deploy records the form as an immutable build (its XLSForm workbook, the files it carries, the data mapping it was made with), stores the files privately and makes the build the form's draft in its owner's project. A publish makes the draft the live version, gives the owner's app users access to it and puts a draft of the same version back. Every step reads ODK Central before it writes, so a run that failed or was killed is finished by the next one without a second form, a second version or a second upload. An unchanged form is never built or published twice.
 
-**Nothing in C6 ran against a real ODK Central.** Every test runs against the package's `FakeOdkCentral`, with the concurrency cases on two MySQL connections. No Central fixture was recorded. The real-Central test files of section 13.5 of the design are not written. The plan's proof "through the reference app on MySQL with three workers" was not run either. See "Owed" below.
+**C6 ran against a real ODK Central.** The package tests run against `FakeOdkCentral`, with the concurrency cases on two MySQL connections. The real-Central steps of section 13.5 of the design were then written in `apps/reference/tests/Central` and run on 2026-12-22 against ODK Central v2026.3.1, driving the package's actions end to end: 14 new tests, 34 in the suite, all passing. See "On a real ODK Central" below for what the server showed and what was corrected. The plan's proof "through the reference app on MySQL with three workers" was not run. See "Owed" below.
 
 | Suite | Before C6 | After C6b |
 | --- | --- | --- |
-| Core | 2,639 passed, 73 skipped | CORECOUNT |
-| Filament | 25 passed, 1 skipped | FILCOUNT |
-| Reference | 196 passed, 7 skipped | REFCOUNT |
+| Core | 2,639 passed, 73 skipped | 2,938 passed, 57 skipped |
+| Filament | 25 passed, 1 skipped | 25 passed, 1 skipped |
+| Reference | 196 passed, 7 skipped | 219 passed, 7 skipped |
+| Central (reference app, opt-in) | 20 passed | 34 passed against ODK Central v2026.3.1; 34 skipped when `ODK_E2E_*` are not set |
 
-PHPStan passes in the core package with an empty baseline, and Pint passes there. The Filament package and the reference app had no `vendor/` in the C6 working trees: their suites, PHPStan and Pint were not run during the work, and the reference app's new tests were written by following their neighbours. No migration was added. No `restore in C6` skip remains.
+PHPStan passes in both packages with empty baselines, and Pint passes in the core package and the reference app. The reference app's new tests were written by following their neighbours before the app had a `vendor/` in the C6 working trees; they were run afterwards and needed two corrections (the workbook download is read with `sendContent()`, and the app's stand-in for ODK Central now describes a form that has only a draft as that draft). No migration was added. No `restore in C6` skip remains.
 
 ## C6a: builds
 
@@ -38,25 +39,35 @@ PHPStan passes in the core package with an empty baseline, and Pint passes there
 - `Unit/Scenarios/DeployAndPublishScenarioTest` runs two teams through deploy, publish, changes, undone changes, a replaced file, a second revision, a new mapping and a killed worker, asserting the fake's state at each step.
 - The remaining `restore in C6` skips are restored against the new jobs and endpoints; the export case of the notification pipeline is re-labelled for C10.
 - Reference app: a `BuildingForm` listener, the deploy routes in its own `FakedCentral`, and `tests/Feature/Deploy/DeployAndPublishTest.php` on the four seeded profiles.
-- Ledger: L01–L05, L28–L32, L34–L39, L52, L57, L58, L61, L64, L67, L68 and L89–L91 name their passing tests. L52, L58, L64 and L91 say what is still owed.
+- Ledger: L01–L05, L28–L32, L34–L39, L52, L57, L58, L61, L64, L67, L68 and L89–L91 name their passing tests. L52, L58, L64 and L91 name the reference-app and real-Central tests that now pass.
 
 ## Decisions taken during implementation
 
 The design's "As built in C6a" and "As built in C6b" lists are the full record. The ones that change behaviour:
 
 - A publish sets the draft pointer as well as the published one in its last write. Without it, a change that was deployed, undone and then published left the form pointing at the abandoned draft build.
-- `DeployTemplateDrafts` has no gate of its own. An actor with no grant is not refused: every form of the template comes back as denied. A screen should check `templates.manage` or similar before it offers the action.
+- `DeployTemplateDrafts` is gated by `templates.publish` on the template, as `DistributeTemplate` is, before it reads a form: its result names forms of every owner. Each form is then asked for with `forms.deploy`, and the ones refused are reported.
 - A batch reports closed forms instead of passing over them silently.
 - A host's `ChoiceListCsvProvider` is called inside the snapshot's transaction with the form row locked. It could not be moved out without building from tables older than the content they are hashed with. It must be quick and make no request.
 - `DeleteForm` counts submissions of the published form only. Test submissions sent to a draft are not counted and go with the draft.
 - A failed publish puts the stale mark back even when the draft had already been replaced. The form reads as out of date until the next deploy, which reuses the build.
 - `Operations\Redactor` also removes the token of a draft's `/v1/test/<token>` address.
 
+## On a real ODK Central
+
+Run on 2026-12-22 against ODK Central v2026.3.1 with `cd apps/reference && vendor/bin/pest --testsuite=Central`. The design's "As verified on ODK Central" list is the full record; [the suite's README](../../apps/reference/tests/Central/README.md) names each file against its runbook row.
+
+- **Tests.** `DraftDeployTest` (3), `InterruptedDeployTest` (1), `WarningsTest` (1), `DraftSubmissionTest` (1), `PublishTest` (2), `RepeatPublishTest` (3), `DeleteFormTest` (3), and C5's `AppUserAccessTest` (7) now on forms published by `PublishForm`. `CentralSandbox` gained `versionsOf()`, `draftOf()`, `draftSubmissionCount()` and `submitToDraft()` and lost `publishForm()`; `Support/TeamForms.php` holds what the files share.
+- **One defect in the package.** ODK Central describes a form that has only a draft as that draft, with the draft's version. `FormPublisher::isLive()` compared the version alone, so publishing a deployed draft found it "live already", published nothing and restored no draft. `RemoteForm::publishedVersion()` is null while `publishedAt` is null, and `FormPublisher` and `DraftDeployer` compare that. The package's own tests caught it as soon as the fake answered as the server does.
+- **What the fake had wrong.** A draft that replaces another keeps its draft token (a new one comes only with the draft made after a publication); an attachment upload is answered with the attachment; an attachment without a file has neither `updatedAt` nor `size`; a superseded version has no `enketoId`; a 400.15 has `warnings: null` and no `result`. None of these changed `src/` beyond a comment.
+- **Confirmed as assumed.** `POST …/draft` with no body copies the published version with its files; an attachment's `hash` is the MD5 of its bytes; a replaced draft keeps the earlier files by name; `$top=0&$count=true` gives the count with no next link, and 404.1 for a form that has only a draft.
+- **Fixtures.** `form.json`, `form-fields.json` and `form-draft-attachments.json` are recorded; `form-draft.json`, `success.json` and `problem-400.16.json` say what was recorded again. `FakeOdkCentralShapeTest` holds the fake to them.
+- **The recorder.** `CentralExchanges` now replaces a draft token in an address (`/v1/test/{token}/…`) as it does an app user's.
+
 ## Owed
 
-- **Real ODK Central.** `DraftDeployTest`, `DraftSubmissionTest`, `PublishTest`, `RepeatPublishTest`, `InterruptedDeployTest`, `WarningsTest`, `DeleteFormTest` and C5's `AppUserAccessTest` on a real publish, in `apps/reference/tests/Central`, with the `CentralSandbox` additions (design, section 13.5). [The suite's README](../../apps/reference/tests/Central/README.md) names each against its runbook row.
-- **Recorded fixtures.** `form-draft.json` after a restore, `form-draft-attachments.json` with a `hash`, `problem-400.16.json` for a real warning, and the bodies of `POST …/draft` and `POST …/draft/publish`. Two behaviours the code relies on are documented and not recorded: `POST …/draft` with no body copies the published version with its files and gives a new token, and an attachment's `hash` is the MD5 of its bytes.
-- **The reference app's suite.** `tests/Feature/Deploy/DeployAndPublishTest.php` and the additions to `tests/Support/FakedCentral.php` have not been run.
+- **What a running ODK Central cannot show.** A worker killed between two requests, a lost answer, a 409.6 and a delete refused after the local commit are proved against the fake only.
+- **Not tried on the server.** `DeployOwnerDrafts` and `DeployTemplateDrafts`, a closed form, and a 400.15 on a team's form.
 - **Three workers.** The plan's race of real queue workers in the reference app. The lock is the database's and is proved on two connections; the end-to-end pass is the release-readiness check.
 
 ## Left for later milestones

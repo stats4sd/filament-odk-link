@@ -143,7 +143,10 @@ class FakedCentral
         $published = $form['versions'] === [] ? null : $form['versions'][array_key_last($form['versions'])];
 
         return match (true) {
-            $method === 'GET' && $rest === '' => Http::response($this->formBody($form, $published, null)),
+            // Recorded on ODK Central: a form that has only a draft describes itself as that draft.
+            $method === 'GET' && $rest === '' => Http::response($published === null && $draft !== null
+                ? $this->formBody($form, $draft['version'], $draft['draftToken'])
+                : $this->formBody($form, $published, null)),
             $method === 'DELETE' && $rest === '' => $this->deleteForm($key),
             // No submission is ever sent to this stand-in.
             $method === 'GET' && $rest === '.svc/Submissions' => Http::response(['value' => [], '@odata.count' => 0]),

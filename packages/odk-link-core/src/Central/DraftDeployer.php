@@ -117,7 +117,7 @@ class DraftDeployer
             return;
         }
 
-        if ($form->version === $build->central_version) {
+        if ($form->publishedVersion() === $build->central_version) {
             // What is live is this build: its draft is a copy of the published version.
             $this->restoreDraft($build, $project, $xmlFormId);
 
@@ -264,8 +264,8 @@ class DraftDeployer
 
     /**
      * Step 3: nothing the draft expects is missing, and the build keeps what ODK Central read from it. The
-     * schema is written once. The draft token is read last, because ODK Central issues a new one with a
-     * new draft, and is kept encrypted.
+     * schema is written once. The draft token is read last and kept encrypted: ODK Central issues a new one
+     * for the draft it makes after a publication, while a draft that replaces another keeps the one it had.
      */
     private function readBack(FormBuild $build, int $project, string $xmlFormId): void
     {

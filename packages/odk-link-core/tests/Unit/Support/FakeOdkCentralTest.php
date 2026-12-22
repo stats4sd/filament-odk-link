@@ -215,20 +215,23 @@ it('accepts a draft that repeats the published version, refuses to publish it, a
         ->and($api->get(FAKED_FORM . '/draft')->json('code'))->toBe(404.1);
 });
 
-it('keeps an uploaded attachment when the draft is replaced and refuses a file the form does not expect', function () {
+it('keeps an uploaded attachment and the draft token when the draft is replaced, and refuses a file the form does not expect', function () {
     $api = centralApi();
     uploadFormToCentral(7, 'template-v1.xlsx');
     $xlsx = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
     $uploaded = centralApi()->withBody(workbookFixture('attachments/villages.csv'), 'text/csv')->post(FAKED_FORM . '/draft/attachments/villages.csv');
     $unexpected = centralApi()->withBody('synthetic', 'text/csv')->post(FAKED_FORM . '/draft/attachments/not-in-the-form.csv');
+    $firstToken = $api->get(FAKED_FORM . '/draft')->json('draftToken');
     centralApi()->withBody(workbookFixture('template-v2.xlsx'), $xlsx)->post(FAKED_FORM . '/draft?ignoreWarnings=true');
 
     $attachments = collect($api->get(FAKED_FORM . '/draft/attachments')->json())->keyBy('name');
 
-    expect($uploaded->json('success'))->toBeTrue()
+    // Recorded: an upload is answered with the attachment, and the draft that replaces another keeps its token.
+    expect($uploaded->json())->toMatchArray(['name' => 'villages.csv', 'blobExists' => true, 'hash' => md5(workbookFixture('attachments/villages.csv'))])
         ->and($unexpected->json('code'))->toBe(404.1)
         ->and($api->get(FAKED_FORM . '/draft')->json('version'))->toBe('2026020202')
+        ->and($api->get(FAKED_FORM . '/draft')->json('draftToken'))->toBe($firstToken)
         ->and($attachments['villages.csv'])->toMatchArray(['exists' => true, 'blobExists' => true, 'datasetExists' => false])
         ->and($attachments['logo.png']['exists'])->toBeFalse()
         ->and($api->get(FAKED_FORM . '/draft/attachments/villages.csv')->body())->toBe(workbookFixture('attachments/villages.csv'));
@@ -499,9 +502,9 @@ it('lists an entity a submission created next to the ones the platform pushed (d
         ->and(array_column($feed['value'], 'village', '__id'))->toMatchArray(['22222222-2222-4222-8222-222222222222' => 'v_lower_1']);
 });
 
-// ─── What C6 added: the deploy and publish of a build (not recorded: see tests/fixtures/README.md) ───
+// ─── What C6 added: the deploy and publish of a build (recorded on ODK Central: see tests/fixtures/README.md) ───
 
-it('copies the published version into a new draft, its attachments included, under a new draft token (documented)', function () {
+it('copies the published version into a new draft, its attachments included, under a new draft token', function () {
     $api = centralApi();
     uploadFormToCentral(7, 'template-v1.xlsx');
     centralApi()->withBody('synthetic logo', 'image/png')->post(FAKED_FORM . '/draft/attachments/logo.png');
@@ -541,7 +544,7 @@ it('answers 400.15 to every upload of a form it was told to reject, waived or no
     $rejected = centralApi()->withBody(workbookFixture('template-v1.xlsx'), $xlsx)->post('/projects/7/forms?publish=false&ignoreWarnings=true');
 
     expect($rejected->json('code'))->toBe(400.15)
-        ->and($rejected->json('details.error'))->toBe('Synthetic conversion error')
+        ->and($rejected->json('details'))->toBe(['error' => 'Synthetic conversion error', 'warnings' => null])
         ->and($this->central->draftOf(7, 'synthetic_household_survey'))->toBeNull()
         ->and($this->central->versionsOf(7, 'synthetic_household_survey'))->toBe([]);
 });

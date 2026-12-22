@@ -42,7 +42,7 @@ class FormPublisher
             }
 
             // One read: when the build's version is what is live, the publication happened, or was this build's all along.
-            if ($this->forms()->find($project, $xmlFormId)?->version === $build->central_version) {
+            if ($this->forms()->find($project, $xmlFormId)?->publishedVersion() === $build->central_version) {
                 return;
             }
 
@@ -59,7 +59,7 @@ class FormPublisher
     {
         [$project, $xmlFormId] = $this->target($build);
 
-        return $this->forms()->find($project, $xmlFormId)?->version === $build->central_version;
+        return $this->forms()->find($project, $xmlFormId)?->publishedVersion() === $build->central_version;
     }
 
     /** @return array{0: int, 1: string} */

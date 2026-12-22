@@ -1,11 +1,74 @@
 {
-  "source": "documented in the ODK Central API reference, not recorded",
-  "request": "GET /v1/projects/7/forms/synthetic_household_survey/draft/fields?odata=true",
+  "source": "recorded on ODK Central v2026.3.1 (C6, real-Central suite of the reference app, 2026-12-22); binary and selectMultiple are true or null, never false",
+  "request": "GET /v1/projects/7/forms/synthetic_household_survey/draft/fields?odata=false",
   "body": [
     {
       "path": "/hh_group",
       "name": "hh_group",
       "type": "structure",
+      "binary": null,
+      "selectMultiple": null
+    },
+    {
+      "path": "/hh_group/respondent_name",
+      "name": "respondent_name",
+      "type": "string",
+      "binary": null,
+      "selectMultiple": null
+    },
+    {
+      "path": "/hh_group/hh_size",
+      "name": "hh_size",
+      "type": "int",
+      "binary": null,
+      "selectMultiple": null
+    },
+    {
+      "path": "/hh_group/location",
+      "name": "location",
+      "type": "geopoint",
+      "binary": null,
+      "selectMultiple": null
+    },
+    {
+      "path": "/hh_group/photo",
+      "name": "photo",
+      "type": "binary",
+      "binary": true,
+      "selectMultiple": null
+    },
+    {
+      "path": "/crop_rep",
+      "name": "crop_rep",
+      "type": "repeat",
+      "binary": null,
+      "selectMultiple": null
+    },
+    {
+      "path": "/crop_rep/area",
+      "name": "area",
+      "type": "decimal",
+      "binary": null,
+      "selectMultiple": null
+    },
+    {
+      "path": "/crop_rep/crop_uses",
+      "name": "crop_uses",
+      "type": "string",
+      "binary": null,
+      "selectMultiple": true
+    },
+    {
+      "path": "/meta",
+      "name": "meta",
+      "type": "structure",
+      "binary": null,
+      "selectMultiple": null
+    },
+    {
+      "path": "/meta/instanceID",
+      "name": "instanceID",
+      "type": "string",
       "binary": null,
       "selectMultiple": null
     }

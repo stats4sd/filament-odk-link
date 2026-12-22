@@ -133,7 +133,8 @@ class FormsEndpoint
     }
 
     /**
-     * Sends the bytes of one file the draft expects.
+     * Sends the bytes of one file the draft expects. ODK Central answers with the attachment; read
+     * `draftAttachments()` for what it holds.
      *
      * @throws CentralRequestFailed
      */

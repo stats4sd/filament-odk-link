@@ -10,11 +10,20 @@ use LogicException;
 /**
  * Forms, drafts, form attachments, publishing and versions.
  *
- * Recorded: a draft may reuse the published version string and publishing it is 409.6 unless
- * `?version=` names a new one; an entity list is linked automatically only at the form's first
- * draft and later drafts inherit the state; new forms have `webformsEnabled: true`.
- * Documented, not recorded: every body here, attachments carried over to the next draft by name,
- * and a draft-only form reporting null `name`, `version` and digests on the form itself.
+ * Recorded in the round-two review: a draft may reuse the published version string and publishing it is
+ * 409.6 unless `?version=` names a new one; an entity list is linked automatically only at the form's
+ * first draft and later drafts inherit the state; new forms have `webformsEnabled: true`.
+ *
+ * Recorded by the real-Central suite of the reference app (C5 and C6, ODK Central v2026.3.1): the body of
+ * a form, of a draft, of a version, of a field and of a form attachment; a form that has only a draft
+ * describes itself as that draft; a draft that replaces another keeps its files by name and its draft
+ * token, and a draft made from the published version (`POST …/draft` with no body) has that version's
+ * files and a new token; an attachment's `hash` is the MD5 of its bytes, and an attachment without a file
+ * has neither `updatedAt` nor `size`; an upload of an attachment is answered with the attachment; in the
+ * list of versions only the live one has an `enketoId`; 400.15 has `details.error` and a null
+ * `details.warnings`.
+ *
+ * Documented, not recorded: the body of an attachment linked to an entity list, and the message of 409.6.
  */
 trait AnswersForms
 {
@@ -100,8 +109,7 @@ trait AnswersForms
         if (isset($this->uploadRejections[$xmlFormId])) {
             return $this->problem(400.15, 'The given XLSForm file was not valid. Please see the error details for more information.', [
                 'error' => $this->uploadRejections[$xmlFormId],
-                'result' => null,
-                'warnings' => [],
+                'warnings' => null,
             ]);
         }
 
@@ -307,7 +315,8 @@ trait AnswersForms
 
     /**
      * Attachments keep the file or link the previous definition had under the same name. An entity
-     * list is linked without being asked only when this is the form's first draft.
+     * list is linked without being asked only when this is the form's first draft. A draft that
+     * replaces another keeps its draft token (recorded).
      *
      * @return array<string, mixed>
      */
@@ -336,7 +345,7 @@ trait AnswersForms
             'fields' => $upload->fields,
             'attachments' => $attachments,
             'publishedAt' => null,
-            'draftToken' => $this->draftToken($key),
+            'draftToken' => $form['draft']['draftToken'] ?? $this->draftToken($key),
         ];
     }
 
@@ -404,6 +413,13 @@ trait AnswersForms
     {
         $versions = array_map(fn (array $definition) => $this->formBody($form, $definition), array_reverse($form['versions']));
 
+        // Recorded: a version that is no longer the live one has no web form.
+        foreach (array_keys($versions) as $position) {
+            if ($position > 0) {
+                $versions[$position] = [...$versions[$position], 'enketoId' => null, 'enketoOnceId' => null];
+            }
+        }
+
         return $this->json($versions);
     }
 
@@ -468,6 +484,9 @@ trait AnswersForms
     }
 
     /**
+     * Recorded: `hash` is the MD5 of the file; `updatedAt` is absent until the attachment has been given
+     * something, and `size` is there only with a file.
+     *
      * @param  array{type: string, bytes: ?string, dataset: bool, updatedAt: ?string}  $attachment
      * @return array<string, mixed>
      */
@@ -476,11 +495,12 @@ trait AnswersForms
         return [
             'name' => $name,
             'type' => $attachment['type'],
+            'hash' => $attachment['bytes'] === null ? null : md5($attachment['bytes']),
             'exists' => $attachment['bytes'] !== null || $attachment['dataset'],
             'blobExists' => $attachment['bytes'] !== null,
             'datasetExists' => $attachment['dataset'],
-            'hash' => $attachment['bytes'] === null ? null : md5($attachment['bytes']),
-            'updatedAt' => $attachment['updatedAt'],
+            ...($attachment['updatedAt'] === null ? [] : ['updatedAt' => $attachment['updatedAt']]),
+            ...($attachment['bytes'] === null ? [] : ['size' => strlen($attachment['bytes'])]),
         ];
     }
 
@@ -503,7 +523,7 @@ trait AnswersForms
             'updatedAt' => $this->tick(),
         ];
 
-        return $this->success();
+        return $this->json($this->attachmentBody($name, $this->forms[$key]['draft']['attachments'][$name]));
     }
 
     private function linkFormAttachment(int $projectId, string $xmlFormId, string $name, bool $link): PromiseInterface

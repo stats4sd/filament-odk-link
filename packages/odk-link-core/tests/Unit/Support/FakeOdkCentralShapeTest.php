@@ -4,7 +4,7 @@
  * The fake Central must answer in the shapes of tests/fixtures/central: the key structure a real
  * ODK Central returns, with synthetic values. Each fixture says whether its shape was recorded
  * from ODK Central v2026.3.1 (in the round-two review, or by the real-Central suite of the reference
- * app in C5) or written from the API reference. A key added to or dropped from the fake without the
+ * app in C5 and C6) or written from the API reference. A key added to or dropped from the fake without the
  * fixture fails here.
  */
 
@@ -189,7 +189,7 @@ it('answers an injected conversion problem in the recorded shape', function (str
     'a workbook that converts with warnings' => ['problem-400.16', 400.16],
 ]);
 
-it('describes a draft in the recorded shape, and its fields and attachments in the documented ones', function () {
+it('describes a draft and its fields in the recorded shapes', function () {
     $api = centralApi();
 
     $created = uploadFormToCentral(7, 'template-v1.xlsx');
@@ -201,16 +201,36 @@ it('describes a draft in the recorded shape, and its fields and attachments in t
     expect($api->get(SYNTHETIC_FORM)->json())->toBe($draft)
         ->and($draft['enketoOnceId'])->toBeNull()
         ->and($draft['draftToken'])->not->toBeNull();
-    expectCentralShape('form-fields', $api->get(SYNTHETIC_FORM . '/draft/fields?odata=true')->json());
-    expectCentralShape('form-draft-attachments', $api->get(SYNTHETIC_FORM . '/draft/attachments')->json());
+    expectCentralShape('form-fields', $api->get(SYNTHETIC_FORM . '/draft/fields?odata=false')->json());
     expectCentralShape('success', $api->post(SYNTHETIC_FORM . '/draft/publish?version=2026010101-a')->json());
+    // Recorded: a draft made from the published version is answered like any other write.
+    expectCentralShape('success', $api->post(SYNTHETIC_FORM . '/draft')->json());
+    expectCentralShape('form-draft', $api->get(SYNTHETIC_FORM . '/draft')->json());
 });
 
-it('describes a published form and its versions in the documented shape', function () {
+it('describes the files a draft expects in the recorded shapes, with and without a file', function () {
+    $api = centralApi();
+    uploadFormToCentral(7, 'template-v1.xlsx');
+    $recorded = json_decode((string) file_get_contents(__DIR__ . '/../../fixtures/central/form-draft-attachments.json'), true)['body'];
+
+    $uploaded = $api->withBody('name,label', 'text/csv')->post(SYNTHETIC_FORM . '/draft/attachments/farms.csv')->json();
+    $listed = array_slice($api->get(SYNTHETIC_FORM . '/draft/attachments')->json(), 0, 2);
+
+    // An attachment that has no file yet has neither `updatedAt` nor `size`, so each entry is held to its own.
+    expect(array_column($listed, 'name'))->toBe(array_column($recorded, 'name'))
+        ->and(array_map(keyStructure(...), $listed))->toBe(array_map(keyStructure(...), $recorded))
+        ->and(keyStructure($uploaded))->toBe(keyStructure($recorded[0]))
+        ->and($listed[0]['hash'])->toBe(md5('name,label'))
+        ->and($listed[0]['size'])->toBe(10)
+        ->and($listed[1]['hash'])->toBeNull();
+});
+
+it('describes a published form and its versions in the recorded shape', function () {
     $api = centralApi();
     uploadFormToCentral(7, 'template-v1.xlsx', publish: true);
 
     expectCentralShape('form', $api->get(SYNTHETIC_FORM)->json());
+    // The list of a project's forms is documented, not recorded.
     expectCentralShape('form', $api->get('/projects/7/forms')->json(0));
     expectCentralShape('form', $api->get(SYNTHETIC_FORM . '/versions')->json(0));
 });

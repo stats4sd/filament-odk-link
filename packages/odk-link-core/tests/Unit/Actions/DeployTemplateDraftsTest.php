@@ -12,6 +12,7 @@ use Stats4sd\OdkLink\Core\Actions\DeployTemplateDrafts;
 use Stats4sd\OdkLink\Core\Authorization\Ability;
 use Stats4sd\OdkLink\Core\Authorization\Access;
 use Stats4sd\OdkLink\Core\Authorization\Actor;
+use Stats4sd\OdkLink\Core\Exceptions\AccessDenied;
 use Stats4sd\OdkLink\Core\Exceptions\MissingPrecondition;
 use Stats4sd\OdkLink\Core\Models\Form;
 use Stats4sd\OdkLink\Core\Models\Operation;
@@ -30,14 +31,25 @@ beforeEach(function () {
         ->create(['template_id' => $this->template->id, 'owner_id' => ($team ?? Team::factory()->create())->id]);
 });
 
-it('starts nothing for a user with no grant, and reports every form as denied', function () {
-    $forms = [($this->formFor)(), ($this->formFor)()];
-    GrantTable::install();
+it('is guarded by templates.publish on the template', function () {
+    expectGuarded(
+        fn (Actor $by) => app(DeployTemplateDrafts::class)->handle($by, $this->template),
+        Ability::TemplatesPublish,
+        $this->template,
+        Access::Change,
+    );
+});
 
-    $result = app(DeployTemplateDrafts::class)->handle(Actor::user(User::create(['name' => 'Ungranted user'])), $this->template);
+it('tells a user who may not publish the template nothing about its forms, even one who may deploy a form', function () {
+    $grants = GrantTable::install();
+    $user = User::create(['name' => 'Manager of one team']);
+    $team = Team::factory()->create();
+    $grants->grant($user, Ability::FormsDeploy, [Access::View, Access::Change], $team);
+    ($this->formFor)($team);
+    ($this->formFor)();
 
-    expect($result->started)->toBe([])
-        ->and($result->denied)->toBe([$forms[0]->id, $forms[1]->id])
+    expect(fn () => app(DeployTemplateDrafts::class)->handle(Actor::user($user), $this->template))
+        ->toThrow(AccessDenied::class)
         ->and(Operation::query()->count())->toBe(0);
     Queue::assertNothingPushed();
 });
@@ -47,6 +59,7 @@ it('starts the forms the actor may deploy and reports the others, an inactive ow
     $user = User::create(['name' => 'Granted for two teams']);
     [$allowed, $inactive, $other] = [Team::factory()->create(), Team::factory()->create(), Team::factory()->create()];
     $grants->grant($user, Ability::FormsDeploy, [Access::View, Access::Change], $allowed);
+    $grants->grant($user, Ability::TemplatesPublish, [Access::View, Access::Change]);
     $grants->grant($user, Ability::FormsDeploy, [Access::View, Access::Change], $inactive);
     $allowedForm = ($this->formFor)($allowed);
     $inactiveForm = ($this->formFor)($inactive);

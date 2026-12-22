@@ -511,7 +511,7 @@ C6b sends a build to ODK Central as a draft and publishes it. Nothing public is 
 | `Actions\DeployDraft::handle(Actor $by, Form $form): Operation` | `forms.deploy`, Change |
 | `Actions\PublishForm::handle(Actor $by, Form $form): Operation` | `forms.publish`, Change |
 | `Actions\DeployOwnerDrafts::handle(Actor $by, Model&FormOwner $owner, bool $onlyChanged = true): DraftBatchResult` | `forms.deploy`, Change, on the owner |
-| `Actions\DeployTemplateDrafts::handle(Actor $by, Template $template, bool $onlyChanged = true): DraftBatchResult` | `forms.deploy`, Change, asked per form; refused forms are returned in `denied` |
+| `Actions\DeployTemplateDrafts::handle(Actor $by, Template $template, bool $onlyChanged = true): DraftBatchResult` | `templates.publish`, Change, on the template; then `forms.deploy`, Change, asked per form, and refused forms are returned in `denied` |
 | `Actions\ReadDraftCredential::handle(Actor $by, Form $form): Central\DraftCredential` | `forms.deploy`, View |
 
 The old `app:update-xlsform-drafts` command has no successor: call `DeployOwnerDrafts` or `DeployTemplateDrafts`.

@@ -102,12 +102,12 @@ class CentralExchanges
         );
     }
 
-    /** The path after `/v1`, with the token of an app user's address and of a session replaced. */
+    /** The path after `/v1`, with the token of an app user's address, of a draft's and of a session replaced. */
     private function route(string $path): string
     {
         $route = Str::after(rawurldecode($path), '/v1');
 
-        return (string) preg_replace(['#^/key/[^/]+#', '#^/sessions/[^/]+#'], ['/key/<token>', '/sessions/<token>'], $route);
+        return (string) preg_replace(['#^/key/[^/]+#', '#^/test/[^/]+#', '#^/sessions/[^/]+#'], ['/key/<token>', '/test/<token>', '/sessions/<token>'], $route);
     }
 
     private function cleaned(mixed $value, ?string $key = null): mixed
@@ -131,8 +131,8 @@ class CentralExchanges
 
     private function cleanedText(string $text): string
     {
-        // An address inside an answer (the download links of a form list) carries the app user's token, encoded.
-        $text = (string) preg_replace(['#/key/[^/\\s"<]+#', '#/sessions/[^/\\s"<]+#', '/\\b(st|token)=[^&\\s"<]+/'], ['/key/<token>', '/sessions/<token>', '$1=<token>'], $text);
+        // An address inside an answer (the download links of a form list) carries the app user's or the draft's token, encoded.
+        $text = (string) preg_replace(['#/key/[^/\\s"<]+#', '#/test/[^/\\s"<]+#', '#/sessions/[^/\\s"<]+#', '/\\b(st|token)=[^&\\s"<]+/'], ['/key/<token>', '/test/<token>', '/sessions/<token>', '$1=<token>'], $text);
         $text = str_replace($this->central->secrets(), '<secret>', $text);
         $text = str_replace($this->central->host(), 'central.example', $text);
         $text = (string) preg_replace('/[A-Za-z0-9!$]{64}/', str_repeat('0', 64), $text);

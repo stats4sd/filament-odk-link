@@ -2,7 +2,7 @@
 
 A headless Laravel package for managing ODK forms from a multi-owner application: questionnaire templates, one form per owner, deployment to ODK Central and the collected data. It has no UI dependency. The Filament admin UI lives in the companion package [`stats4sd/odk-link-filament`](../odk-link-filament/README.md), which requires this one.
 
-**The package is being rebuilt and is not usable for collecting data yet.** What exists today is the foundation: the database schema, its Eloquent models and factories, the host contracts, start-up validation, authorisation, the language list, private file storage with an authorised download route, the ODK Central session, template import, distributing a template to owners as forms, and an owner's choices about its form (modules, replacements, its own modules and questions, choices, languages, wording) with form resolution and validation, and deploying a form to ODK Central as a draft and publishing it. Nothing has yet been run against a real ODK Central: every test uses a recorded fake. The translation file, entity lists, pulling submissions and exports are rebuilt milestone by milestone in the [Part C plan](../../docs/plans/2026-12-01-part-c-redesign.md). See "Not rebuilt yet" below.
+**The package is being rebuilt and is not usable for collecting data yet.** What exists today is the foundation: the database schema, its Eloquent models and factories, the host contracts, start-up validation, authorisation, the language list, private file storage with an authorised download route, the ODK Central session, template import, distributing a template to owners as forms, and an owner's choices about its form (modules, replacements, its own modules and questions, choices, languages, wording) with form resolution and validation, and deploying a form to ODK Central as a draft and publishing it. The package's own tests use a recorded fake of ODK Central; projects, the workbook check, app users, deploying, publishing and deleting a form have also been run against a real ODK Central v2026.3.1 from the reference app. The translation file, entity lists, pulling submissions and exports are rebuilt milestone by milestone in the [Part C plan](../../docs/plans/2026-12-01-part-c-redesign.md). See "Not rebuilt yet" below.
 
 ## Requirements
 
@@ -312,7 +312,7 @@ Tracked in the [Part C plan](../../docs/plans/2026-12-01-part-c-redesign.md):
 
 - The translation file round trip (C7).
 - Entity lists (C8), so a form whose questions read one cannot be built yet. Pulling submissions, closing a form and archiving an owner (C9). Exports (C10).
-- A run against a real ODK Central. Deploy, publish, projects and app users are proved against a fake of ODK Central's API.
+- What a running ODK Central cannot show: a stopped or slow server, a lost answer and a worker killed between two requests are proved against a fake of ODK Central's API only. Deploy, publish, projects and app users also pass against a real ODK Central v2026.3.1 (the reference app's `tests/Central`).
 - Most actions that use the gate: the table under "Authorisation" lists the ones that exist.
 
 ## ODK Central

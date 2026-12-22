@@ -1,24 +1,24 @@
 {
-  "source": "documented in the ODK Central API reference, not recorded; datasetExists reflects the link behaviour that is recorded on ODK Central v2026.3.1 (review round 2, 2026-12-01)",
+  "source": "recorded on ODK Central v2026.3.1 (C6, real-Central suite of the reference app, 2026-12-22); hash is the MD5 of the file's bytes. An attachment that has no file yet has neither updatedAt nor size. The answer to POST …/draft/attachments/{name} is the one attachment, in the shape of the first entry. datasetExists true for a linked entity list is recorded in round two (2026-12-01); the rest of that body is not recorded",
   "request": "GET /v1/projects/7/forms/synthetic_household_survey/draft/attachments",
   "body": [
     {
       "name": "farms.csv",
       "type": "file",
+      "hash": "9e107d9d372bb6826bd81d3542a419d6",
       "exists": true,
-      "blobExists": false,
-      "datasetExists": true,
-      "hash": null,
-      "updatedAt": null
+      "blobExists": true,
+      "datasetExists": false,
+      "updatedAt": "2026-06-01T10:01:30.000Z",
+      "size": 33
     },
     {
       "name": "logo.png",
       "type": "image",
+      "hash": null,
       "exists": false,
       "blobExists": false,
-      "datasetExists": false,
-      "hash": null,
-      "updatedAt": null
+      "datasetExists": false
     }
   ]
 }
