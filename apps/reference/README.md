@@ -109,13 +109,13 @@ DB_PASSWORD=
 - Roles are global (Spatie teams mode is off); which team a user acts in comes from `team_user`.
 - In tests: `seededUser(ReferenceUsersSeeder::TeamManagerEmail)` (in `tests/Pest.php`) seeds and returns one profile; `seededAdmin()` is the platform admin.
 
-`composer dev` (server, worker and log tail in one) needs Node, because `php artisan dev` runs its process multiplexer through `npx`. No package job exists until C3.
+`composer dev` (server, worker and log tail in one) needs Node, because `php artisan dev` runs its process multiplexer through `npx`. The one package job so far is the template import (`ImportTemplateJob`, C3b); no screen starts it yet, so it runs only from code or a test.
 
 Optional, for a `.test` domain under Herd: `herd link odk-link-reference` inside `apps/reference`.
 
 ### ODK Central
 
-Nothing in the app calls ODK Central at present: creating a `Team` has no remote side effect, and the core keeps only the session and project calls of its client until C5. The keys below are read by config and will be used again from C3 (template check) and C5:
+Nothing in the app calls ODK Central at present: creating a `Team` has no remote side effect, and the core keeps only the session and project calls of its client until C5. An import does not ask Central to check its workbook until C5. The keys below are read by config and will be used again from C5:
 
 ```
 ODK_URL=https://your-central.example.org

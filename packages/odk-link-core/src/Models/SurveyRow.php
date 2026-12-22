@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Stats4sd\OdkLink\Core\Database\Factories\SurveyRowFactory;
+use Stats4sd\OdkLink\Core\Imports\Workbook\ParsedSurveyRow;
 use Stats4sd\OdkLink\Core\Models\Contracts\Owned;
 
 /** One survey sheet row of a module variant. The expression columns are stored exactly as authored and never cast. */
@@ -57,6 +58,12 @@ class SurveyRow extends Model implements Owned
     public function ownerId(): ?int
     {
         return $this->variant?->ownerId();
+    }
+
+    /** True for the row that closes a group or repeat. It is stored under `__end:{opener}` and is never a question. */
+    public function isClosing(): bool
+    {
+        return str_starts_with((string) $this->name, ParsedSurveyRow::CLOSING_PREFIX);
     }
 
     /** @return BelongsTo<ModuleVariant, $this> */

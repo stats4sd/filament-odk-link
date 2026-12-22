@@ -127,7 +127,8 @@ class DeletionScenarios
     }
 
     /**
-     * Polymorphic rows whose owning row is gone. No foreign key guards these: only the delete actions do.
+     * Polymorphic rows whose owning row is gone. No foreign key guards these: only the delete actions and the
+     * import do.
      *
      * @return array{texts: int, media: int, operations: int}
      */

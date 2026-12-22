@@ -222,6 +222,9 @@ final class Operations
      * @template T
      *
      * @param  Closure(): T  $callback
+     *
+     * @param-immediately-invoked-callable $callback
+     *
      * @return T
      *
      * @throws OperationSuperseded

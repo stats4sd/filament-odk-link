@@ -9,21 +9,30 @@ use Stats4sd\OdkLink\Core\Jobs\FinishLanguageStringImport;
 use Stats4sd\OdkLink\Core\Jobs\ImportAllLanguageStrings;
 use Stats4sd\OdkLink\Core\Listeners\HandleXlsformTemplateAdded;
 use Stats4sd\OdkLink\Core\Models\OdkLink\LanguageString;
+use Stats4sd\OdkLink\Core\Models\Operation;
+use Stats4sd\OdkLink\Core\Models\Template;
+use Stats4sd\OdkLink\Core\Operations\OperationStatus;
 use Stats4sd\OdkLink\Core\Tests\Models\Team;
 
 $fixture = fn () => __DIR__ . '/../../fixtures/valid-form.xlsx';
 
-it('creates the template modules (and default versions) from the workbook', function () use ($fixture) {
-    $template = makeXlsformTemplate('Valid Test Form');
+// F14, F15: nothing imports a workbook because a file was attached. The explicit action does, in one job; the
+// job's own cases are in Unit/Jobs/ImportTemplateJobTest.php.
+it('creates the template modules (and their template variants) from the workbook', function () {
+    prepareImports();
+    $template = Template::factory()->create();
 
-    $defaultVersions = (new HandleXlsformTemplateAdded)->createModules($fixture(), $template);
+    $operation = importWorkbook($template, workbookPath('template-v1.xlsx'));
 
-    expect($template->xlsformModules()->count())->toBe(3)
-        ->and($template->xlsformModules()->pluck('name'))->toContain('demographics', 'repeats')
-        // one default module version returned per module
-        ->and($defaultVersions)->toHaveCount(3)
-        ->and($defaultVersions->every(fn ($v) => $v->is_default))->toBeTrue();
-})->skip(restoreIn('C3', 'F14, F15', 'the media-event listener was removed; an explicit C3 action imports the workbook'));
+    $modules = $template->modules()->with('variants')->get();
+
+    expect($operation->status)->toBe(OperationStatus::Succeeded)
+        ->and($modules)->toHaveCount(4)
+        ->and($modules->pluck('key'))->toContain('household', 'crops')
+        // one template variant per module, and no owner's
+        ->and($modules->every(fn ($module) => $module->variants->count() === 1 && $module->variants[0]->owner_id === null))->toBeTrue()
+        ->and(Operation::query()->count())->toBe(1);
+});
 
 it('passes the supplied workbook through an owner-backed module import without owner media support', function () use ($fixture) {
     $owner = Team::factory()->create();

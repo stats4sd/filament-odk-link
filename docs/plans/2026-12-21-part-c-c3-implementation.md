@@ -2,7 +2,7 @@
 
 **Status**: In Progress
 
-C3a (workbook reading, parsing and validation) is done. C3b (import) and C3c (distribution) remain.
+C3a (workbook reading, parsing and validation) and C3b (template creation and import) are done. C3c (distribution) remains.
 
 Implementation design for [C3 of the Part C plan](2026-12-01-part-c-redesign.md#c3-import-revisions-and-distribution). It turns [section 4 of the target design](2026-11-27-target-design.md#4-template-import-and-distribution) into classes, signatures, write order and tests, on the schema and services built by [C2](2026-12-21-part-c-c2-implementation.md). Acceptance is in the [requirements ledger](2026-11-27-hotfix-requirements-ledger.md) (L12–L20, L22, L26, L27, L55, L56, L63, L65, L85). The findings it closes are in the [round-two review](../code-reviews/2026-12-01-package-review-round-2.md) (F1–F4, F6, F11, F14–F17, F21, F26, F28, F32, F34, F37, U1–U4, U27–U30).
 
@@ -29,6 +29,20 @@ Out of scope: owner adaptation and form resolution (C4), the real Central client
 - Fixtures: `unknown-language.xlsx` and `duplicate-question-names.xlsx` were regenerated to carry one fault each. `valid-form.xlsx` has a row without a module and reports `module_missing`.
 - The 13 restored expectations were rewritten in place in their existing files, not moved.
 - The architecture rule cannot name `Maatwebsite\Excel`, because Pest's loader fails on one of its classes. "No Laravel Excel in the workbook layer" is by convention.
+
+**As built in C3b.** Where the code differs from sections 4 to 8 and 11:
+
+- **A removed repeat's default table is deleted** with its shared variables when no other mapping, no record and no owner variable uses it. The design said the table is kept; kept, it would be an orphan `DeleteTemplate` cannot find. An override mapping is kept and reported (`mapping_path_absent`).
+- `DeleteTemplate` removes only data tables mapped by this template alone and holding no record. An owner's variable in such a table is an `owner_content_exists` blocker.
+- `FormModuleSynchroniser` is an interface bound to a no-op until C3c. `TemplateLock` is an injectable class. `WorkbookLoader` wraps read, parse and validate as a test seam.
+- `variable_type_conflict` is raised only when another template mapping to the same table has a live question of that name with a different type; otherwise the type is updated.
+- A retired base row that still names a list keeps the list.
+- `revision_missing` also covers a stored file whose checksum is not the revision's.
+- An identical upload takes a short path: lock, make current, complete unchanged. No parse and no Central call.
+- A worker cannot be superseded at `complete()` once `write()` holds the row lock; the superseded case is proven at the checkpoint before the write.
+- The Central test double is a scripted checker, not HTTP against the fake. `central_check_unavailable` exists as a code but nothing raises it until C5.
+- Rename detection is a heuristic: same type or filter with the same default-language label, or the same slot among unchanged items.
+- `DeletionScenarios::orphans()` is not extended; a test imports two revisions and a failing workbook, deletes the template and asserts every table count returns to its start.
 
 Conventions used below:
 

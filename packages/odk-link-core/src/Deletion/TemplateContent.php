@@ -18,7 +18,7 @@ use Stats4sd\OdkLink\Core\Support\MorphAliases;
  * Every row that exists only as part of one template, as queries. The template's deletion impact counts them
  * and DeleteTemplate deletes them, so the two cannot disagree about what goes.
  *
- * Data tables and variables are not here: two templates may feed one data table.
+ * Data tables and variables are here only when no other template feeds the table and it holds no record.
  */
 final readonly class TemplateContent
 {
@@ -91,6 +91,25 @@ final readonly class TemplateContent
     public function dataMappings(): Builder
     {
         return $this->database->table('odk_data_mappings')->where('template_id', $this->templateId);
+    }
+
+    /**
+     * The data tables that exist only for this template: at least one mapping of this template points at
+     * them, no mapping of another template does, and they hold no record. Every import creates such tables.
+     * A table with records, or one another template also maps to, is not here and is kept.
+     */
+    public function exclusiveDataTables(): Builder
+    {
+        return $this->database->table('odk_data_tables')
+            ->whereIn('id', $this->dataMappings()->select('data_table_id'))
+            ->whereNotIn('id', $this->database->table('odk_data_mappings')->where('template_id', '<>', $this->templateId)->select('data_table_id'))
+            ->whereNotIn('id', $this->database->table('odk_records')->select('data_table_id'));
+    }
+
+    /** The variables of those tables, shared and owned. */
+    public function exclusiveVariables(): Builder
+    {
+        return $this->database->table('odk_variables')->whereIn('data_table_id', $this->exclusiveDataTables()->select('id'));
     }
 
     public function operations(): Builder

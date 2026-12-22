@@ -50,6 +50,8 @@ it('reports a template\'s blockers with their counts and owners, and the rows th
             ['kind' => 'choices', 'count' => 2],
             ['kind' => 'texts', 'count' => 4],
             ['kind' => 'data_mappings', 'count' => 1],
+            ['kind' => 'data_tables', 'count' => 1],
+            ['kind' => 'variables', 'count' => 1],
             ['kind' => 'operations', 'count' => 1],
             ['kind' => 'media', 'count' => 3],
         ],
