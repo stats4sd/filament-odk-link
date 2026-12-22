@@ -2,7 +2,7 @@
 
 A headless Laravel package for managing ODK forms from a multi-owner application: questionnaire templates, one form per owner, deployment to ODK Central and the collected data. It has no UI dependency. The Filament admin UI lives in the companion package [`stats4sd/odk-link-filament`](../odk-link-filament/README.md), which requires this one.
 
-**The package is being rebuilt and is not usable for collecting data yet.** What exists today is the foundation: the database schema, its Eloquent models and factories, the host contracts, start-up validation, authorisation, the language list, private file storage with an authorised download route, the ODK Central session, template import, and distributing a template to owners as forms. Form configuration by an owner, deployment, pulling submissions and exports are rebuilt milestone by milestone in the [Part C plan](../../docs/plans/2026-12-01-part-c-redesign.md). See "Not rebuilt yet" below.
+**The package is being rebuilt and is not usable for collecting data yet.** What exists today is the foundation: the database schema, its Eloquent models and factories, the host contracts, start-up validation, authorisation, the language list, private file storage with an authorised download route, the ODK Central session, template import, distributing a template to owners as forms, and an owner's choices about its form (modules, choices, languages, wording) with form resolution and validation. An owner's own modules and questions, deployment, pulling submissions and exports are rebuilt milestone by milestone in the [Part C plan](../../docs/plans/2026-12-01-part-c-redesign.md). See "Not rebuilt yet" below.
 
 ## Requirements
 
@@ -306,7 +306,7 @@ No delete removes content somebody depends on.
 
 Tracked in the [Part C plan](../../docs/plans/2026-12-01-part-c-redesign.md):
 
-- Per-owner form configuration (choosing and ordering modules, an owner's own modules, choices and replacements), translation, building a form, deployment and publishing to ODK Central. A form exists and follows its template; nothing can be built from it yet, and nothing reads its stale mark.
+- An owner's own modules, questions and replacements of template modules, the translation file round trip, building a form, deployment and publishing to ODK Central. A form can be configured, resolved and validated; nothing can be built from it yet, and nothing reads its stale mark.
 - The check of a workbook by ODK Central itself, which arrives with the rebuilt client in C5. Until then every import records the warning `central_check_skipped`.
 - App users, entity lists, pulling submissions, data tables and exports.
 - Most actions that use the gate: the table under "Authorisation" lists the ones that exist.
@@ -448,6 +448,33 @@ The new form takes the template's title and has one selection for each module of
 **Keeping forms in step.** When an import adds a module to the template, every form of an active owner gets a selection for it in the same transaction, placed immediately after the nearest earlier template module the form has (first when there is none), included unless the module is optional. Nothing the owner arranged is touched: selections are never removed, re-included or reordered, and a module the owner left out stays out. A module that left the workbook while forms select it is retired and stays in those forms until the owner takes it out. The forms of an inactive owner, or of an owner your application no longer returns, are passed over and caught up by the first import after the owner is active again. `SyncFormWithTemplate` does the same for one form on request, and changes nothing when the form is already in step.
 
 **Stale forms.** `odk_forms.stale_since` and `stale_reason` say that a form's deployed version may no longer match its template: `template_import` when an import changed the template or gave the form a module, `module_settings` when a module became mandatory. The earliest unresolved change wins; a later one does not move it. An upload that changes nothing marks no form. Building a form (C4) clears the mark. The counters `forms_synced`, `forms_skipped_inactive` and `forms_marked` of an import's operation say what happened.
+
+## An owner's form
+
+Each owner has one form per template. These actions change what that form is built from. Each takes the acting `Actor` and the `Form`, asks the host's authoriser, and marks the form as possibly out of date when it changed something.
+
+| Action | Ability | What it does |
+| --- | --- | --- |
+| `SetFormModules` | `forms.manage` | The order of the form's modules and which optional ones are included |
+| `AddOwnerChoice`, `UpdateOwnerChoice`, `DeleteOwnerChoice` | `ownerChoices.manage` | The owner's own choices in a list that allows additions |
+| `HideChoice`, `UnhideChoice` | `ownerChoices.manage` | Leaves a template choice out of this owner's form, in a list that allows it |
+| `SetOwnerLanguages` | `forms.manage` | The languages of all the owner's forms, in order (takes the owner, not a form) |
+| `SetOwnerText` | `texts.manage` | The owner's wording of one label, hint or message in one language; `null` removes it |
+
+A refusal the user can act on is an `Exceptions\OwnerContentRefused` with a `reason()` and a translated message (`odk-link::forms.refusals.*`).
+
+```php
+$definition = app(ResolveFormDefinition::class)->handle($actor, $form);   // what the form contains now
+$validation = app(ValidateFormDefinition::class)->handle($actor, $form);  // why it cannot be built, and warnings
+
+$validation->passes();
+foreach ($validation->blocking() as $problem) {
+    $problem->code;      // Forms\ProblemCode
+    $problem->message(); // odk-link::forms.problems.*
+}
+```
+
+Both need `forms.manage` with `Access::View`. The definition lists the form's languages, modules, rows, choice lists, text (with whether it is the owner's and whether its source has changed since), attachments and data mappings.
 
 ## Testing
 
