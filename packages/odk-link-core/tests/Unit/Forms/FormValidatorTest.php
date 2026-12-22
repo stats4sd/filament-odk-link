@@ -9,6 +9,7 @@
 use Illuminate\Support\Facades\DB;
 use Stats4sd\OdkLink\Core\Enums\AttachmentSource;
 use Stats4sd\OdkLink\Core\Enums\TextField;
+use Stats4sd\OdkLink\Core\Exceptions\DeployRefused;
 use Stats4sd\OdkLink\Core\Exceptions\OwnerContentRefused;
 use Stats4sd\OdkLink\Core\Forms\DefinitionProblem;
 use Stats4sd\OdkLink\Core\Forms\ProblemCode;
@@ -444,7 +445,8 @@ describe('sentences', function () {
         $sentences = trans('odk-link::forms.refusals');
 
         expect($reasons)->not->toBe([])
-            ->and(array_keys($sentences))->toEqualCanonicalizing(array_values($reasons))
+            // The two refusals of a deploy share the file: `Unit/Central/DeployTranslationsTest` holds them.
+            ->and(array_keys($sentences))->toEqualCanonicalizing([...array_values($reasons), ...DeployRefused::Reasons])
             ->and(array_filter($sentences, fn (mixed $sentence): bool => ! is_string($sentence) || trim($sentence) === ''))->toBe([]);
 
         foreach ($reasons as $reason) {

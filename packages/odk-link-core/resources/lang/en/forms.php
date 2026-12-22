@@ -40,6 +40,10 @@ return [
         'mapping_path_unknown' => 'The template has no repeat at ":path".',
         'mapping_table_not_permitted' => 'This data table is not available to this template.',
         'variable_type_conflict' => 'The question ":name" is of type :incoming, and the data table already holds it as :existing.',
+
+        // Why a deploy, a publish or a draft's test address was refused. The reasons of Exceptions\DeployRefused.
+        'form_closed' => 'This form is closed, so it cannot be sent to ODK Central.',
+        'draft_not_current' => 'This form has no up-to-date draft on ODK Central to test. Send the draft first.',
     ],
 
     // One sentence per problem a form's validation can report. The parameters hold names typed by a

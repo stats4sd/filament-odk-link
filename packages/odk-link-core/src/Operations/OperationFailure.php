@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Lang;
 use Stats4sd\OdkLink\Core\Central\CentralFailure;
 use Stats4sd\OdkLink\Core\Exceptions\BuildRefused;
 use Stats4sd\OdkLink\Core\Exceptions\CentralRequestFailed;
+use Stats4sd\OdkLink\Core\Exceptions\DeploymentFailed;
 use Stats4sd\OdkLink\Core\Exceptions\MissingPrecondition;
 use Stats4sd\OdkLink\Core\Exceptions\ProvisioningRefused;
 use Stats4sd\OdkLink\Core\Models\Operation;
@@ -44,7 +45,7 @@ final readonly class OperationFailure
 
     /**
      * The failure of a run whose worker threw or was killed. A worker stopped by the queue has timed out. A
-     * failed request to ODK Central and a refused provisioning keep their own code, so an outage notifies
+     * failed request to ODK Central, a refused provisioning, a refused build and a failed deployment keep their own code, so an outage notifies
      * once whatever it interrupted.
      */
     public static function fromThrowable(Throwable $exception): self
@@ -59,6 +60,10 @@ final readonly class OperationFailure
 
         if ($exception instanceof BuildRefused) {
             return new self($exception->reason(), $exception->params, $exception);
+        }
+
+        if ($exception instanceof DeploymentFailed) {
+            return $exception->toOperationFailure();
         }
 
         if ($exception instanceof MissingPrecondition && in_array($exception->preconditionCode(), self::CentralNotConfigured, true)) {

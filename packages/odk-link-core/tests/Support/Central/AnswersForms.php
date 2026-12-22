@@ -23,6 +23,105 @@ trait AnswersForms
     /** @var array<string, array<string, mixed>> keyed by "<projectId>/<xmlFormId>" */
     private array $forms = [];
 
+    /** @var array<string, array{warnings: array<mixed>, times: int}> keyed by xmlFormId */
+    private array $uploadWarnings = [];
+
+    /** @var array<string, string> xmlFormId => the message of the 400.15 */
+    private array $uploadRejections = [];
+
+    /**
+     * Answer the next upload(s) of a workbook for this form with 400.16 and these warnings, unless the
+     * upload waives them with `ignoreWarnings=true`, which is accepted. Nothing is stored for a warned upload.
+     *
+     * @param  array<mixed>  $warnings  the `details.warnings` of the problem: a list, or `xlsFormWarnings` and `workflowWarnings`
+     */
+    public function warnOnUpload(string $xmlFormId, array $warnings, int $times = 1): static
+    {
+        $this->uploadWarnings[$xmlFormId] = ['warnings' => $warnings, 'times' => $times];
+
+        return $this;
+    }
+
+    /** Answer every upload of a workbook for this form with 400.15, whether or not warnings are waived. */
+    public function rejectUpload(string $xmlFormId, string $message): static
+    {
+        $this->uploadRejections[$xmlFormId] = $message;
+
+        return $this;
+    }
+
+    /**
+     * The form's draft as Central holds it, or null when it has none: its version, the uploaded workbook,
+     * the draft token and each expected attachment with the MD5 of its file (null while it has none).
+     *
+     * @return ?array{version: string, workbook: ?string, draftToken: string, attachments: array<string, ?string>}
+     */
+    public function draftOf(int $projectId, string $xmlFormId): ?array
+    {
+        $draft = $this->forms["{$projectId}/{$xmlFormId}"]['draft'] ?? null;
+
+        if ($draft === null) {
+            return null;
+        }
+
+        return [
+            'version' => $draft['version'],
+            'workbook' => $draft['workbook'],
+            'draftToken' => $draft['draftToken'],
+            'attachments' => array_map(fn (array $attachment): ?string => $attachment['bytes'] === null ? null : md5($attachment['bytes']), $draft['attachments']),
+        ];
+    }
+
+    /** @return list<string> The versions Central has published for the form, oldest first. Empty for a form it does not have. */
+    public function versionsOf(int $projectId, string $xmlFormId): array
+    {
+        return array_values(array_column($this->forms["{$projectId}/{$xmlFormId}"]['versions'] ?? [], 'version'));
+    }
+
+    /** @return list<int> The actors assigned to the form as app users, in order. */
+    public function assignedAppUsers(int $projectId, string $xmlFormId): array
+    {
+        $actors = [];
+
+        foreach ($this->assignments as $assignment) {
+            if ($assignment['projectId'] === $projectId && $assignment['xmlFormId'] === $xmlFormId && $assignment['roleId'] === $this->roleIds['app-user']) {
+                $actors[] = (int) $assignment['actorId'];
+            }
+        }
+
+        sort($actors);
+
+        return $actors;
+    }
+
+    /** @param  array<string, mixed>  $query */
+    private function conversionProblem(string $xmlFormId, array $query): ?PromiseInterface
+    {
+        if (isset($this->uploadRejections[$xmlFormId])) {
+            return $this->problem(400.15, 'The given XLSForm file was not valid. Please see the error details for more information.', [
+                'error' => $this->uploadRejections[$xmlFormId],
+                'result' => null,
+                'warnings' => [],
+            ]);
+        }
+
+        if (! isset($this->uploadWarnings[$xmlFormId]) || ($query['ignoreWarnings'] ?? 'false') === 'true') {
+            return null;
+        }
+
+        $warnings = $this->uploadWarnings[$xmlFormId]['warnings'];
+
+        if (--$this->uploadWarnings[$xmlFormId]['times'] <= 0) {
+            unset($this->uploadWarnings[$xmlFormId]);
+        }
+
+        return $this->problem(
+            400.16,
+            'The Form is valid, but with warnings. Please check the warnings and if they are acceptable resubmit with ?ignoreWarnings=true',
+            ['warnings' => $warnings],
+        );
+    }
+
     /**
      * A form that is already live, without going through an upload.
      *
@@ -75,7 +174,7 @@ trait AnswersForms
             ['GET', "#^{$form}/versions$#", fn ($request, $query, $project, $id) => $this->withForm($project, $id, fn (array $found) => $this->listVersions($found))],
 
             ['GET', "#^{$form}/draft$#", fn ($request, $query, $project, $id) => $this->withDraft($project, $id, fn (array $found) => $this->json($this->formBody($found, $found['draft'])))],
-            ['POST', "#^{$form}/draft$#", fn (Request $request, $query, $project, $id) => $this->withForm($project, $id, fn () => $this->replaceDraft("{$project}/{$id}", $request))],
+            ['POST', "#^{$form}/draft$#", fn (Request $request, array $query, $project, $id) => $this->withForm($project, $id, fn () => $this->replaceDraft("{$project}/{$id}", $request, $query))],
             ['DELETE', "#^{$form}/draft$#", fn ($request, $query, $project, $id) => $this->withDraft($project, $id, fn () => $this->deleteDraft("{$project}/{$id}"))],
             ['POST', "#^{$form}/draft/publish$#", fn ($request, array $query, $project, $id) => $this->withDraft($project, $id, fn () => $this->publish("{$project}/{$id}", $query['version'] ?? null))],
             ['GET', "#^{$form}/draft/fields$#", fn ($request, $query, $project, $id) => $this->withDraft($project, $id, fn (array $found) => $this->json($found['draft']['fields']))],
@@ -141,6 +240,12 @@ trait AnswersForms
             return $this->alreadyExists(['projectId' => (string) $projectId, 'xmlFormId' => $xmlFormId], 'forms');
         }
 
+        $problem = $this->conversionProblem($xmlFormId, $query);
+
+        if ($problem !== null) {
+            return $problem;
+        }
+
         $this->forms[$key] = [
             'projectId' => $projectId,
             'xmlFormId' => $xmlFormId,
@@ -163,8 +268,12 @@ trait AnswersForms
         return $this->json($this->formBody($form, $form['draft']));
     }
 
-    /** A workbook in the body (a zip, so it starts with PK) replaces the draft; without one the published version is copied. */
-    private function replaceDraft(string $key, Request $request): PromiseInterface
+    /**
+     * A workbook in the body (a zip, so it starts with PK) replaces the draft; without one the published version is copied.
+     *
+     * @param  array<string, mixed>  $query
+     */
+    private function replaceDraft(string $key, Request $request, array $query = []): PromiseInterface
     {
         $form = $this->forms[$key];
 
@@ -182,6 +291,12 @@ trait AnswersForms
 
         if ($upload->formId !== null && $upload->formId !== $form['xmlFormId']) {
             throw new LogicException("FakeOdkCentral: a draft for [{$form['xmlFormId']}] was uploaded with form_id [{$upload->formId}]. Central refuses this; its answer was not recorded.");
+        }
+
+        $problem = $this->conversionProblem($form['xmlFormId'], $query);
+
+        if ($problem !== null) {
+            return $problem;
         }
 
         $this->forms[$key]['draft'] = $this->definition($key, $upload, $request->body(), isFirstDraft: false);

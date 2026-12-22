@@ -79,6 +79,89 @@ class FormsEndpoint
         }
     }
 
+    /**
+     * Makes a draft from the published version: ODK Central copies its definition and its attachments into
+     * a new draft, with a new draft token. Sent with no body.
+     *
+     * @throws CentralRequestFailed
+     */
+    public function restoreDraft(int $project, string $xmlFormId): void
+    {
+        $this->client->post($this->path($project, $xmlFormId) . '/draft');
+    }
+
+    /**
+     * Publishes the draft under the version named. Always the explicit version: ODK Central refuses a
+     * version it has published before with 409.6.
+     *
+     * @throws CentralRequestFailed
+     */
+    public function publish(int $project, string $xmlFormId, string $version): void
+    {
+        $this->client->post($this->path($project, $xmlFormId) . '/draft/publish', query: ['version' => $version]);
+    }
+
+    /**
+     * The fields ODK Central read from the draft: the schema a build keeps.
+     *
+     * @return list<array<string, mixed>>
+     *
+     * @throws CentralRequestFailed
+     */
+    public function draftFields(int $project, string $xmlFormId): array
+    {
+        $fields = $this->client->get($this->path($project, $xmlFormId) . '/draft/fields', ['odata' => 'false']);
+
+        return array_values(array_filter($fields, is_array(...)));
+    }
+
+    /**
+     * The files the draft expects, each with whether ODK Central has it.
+     *
+     * @return list<RemoteAttachment>
+     *
+     * @throws CentralRequestFailed
+     */
+    public function draftAttachments(int $project, string $xmlFormId): array
+    {
+        $attachments = $this->client->get($this->path($project, $xmlFormId) . '/draft/attachments');
+
+        return array_values(array_map(
+            fn (mixed $attachment): RemoteAttachment => RemoteAttachment::fromResponse(is_array($attachment) ? $attachment : []),
+            $attachments,
+        ));
+    }
+
+    /**
+     * Sends the bytes of one file the draft expects.
+     *
+     * @throws CentralRequestFailed
+     */
+    public function uploadDraftAttachment(int $project, string $xmlFormId, string $name, string $path, string $contentType): void
+    {
+        $this->client->upload($this->path($project, $xmlFormId) . '/draft/attachments/' . rawurlencode($name), $path, $contentType);
+    }
+
+    /**
+     * How many submissions ODK Central holds for the form. Null when it has no such published form.
+     *
+     * @throws CentralRequestFailed
+     */
+    public function submissionCount(int $project, string $xmlFormId): ?int
+    {
+        try {
+            $feed = $this->client->get($this->path($project, $xmlFormId) . '.svc/Submissions', ['$top' => 0, '$count' => 'true']);
+        } catch (CentralRequestFailed $failed) {
+            return $failed->isNotFound() ? null : throw $failed;
+        }
+
+        if (! is_int($feed['@odata.count'] ?? null)) {
+            throw CentralRequestFailed::missingKey('submissions', '@odata.count');
+        }
+
+        return $feed['@odata.count'];
+    }
+
     private function read(string $path): ?RemoteForm
     {
         try {
