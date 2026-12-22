@@ -65,10 +65,6 @@ class SendTemplateImportCompletedNotification
             $body[] = __('odk-link::operations.notifications.import_completed_warnings', ['count' => $event->warnings]);
         }
 
-        if ($event->changed && ! $event->centralChecked) {
-            $body[] = __('odk-link::operations.notifications.import_completed_unchecked');
-        }
-
         $body[] = __('odk-link::operations.notifications.operation', ['id' => $event->operationId]);
 
         return new OperationNotification(

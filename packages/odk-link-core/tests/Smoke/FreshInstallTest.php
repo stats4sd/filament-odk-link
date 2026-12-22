@@ -4,6 +4,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Stats4sd\OdkLink\Core\Models\Language;
 use Stats4sd\OdkLink\Core\Tests\Support\ChangesSchema;
+use Stats4sd\OdkLink\Core\Tests\Support\FakeOdkCentral;
 use Stats4sd\OdkLink\Core\Tests\Support\HostDouble;
 
 uses(ChangesSchema::class);
@@ -17,6 +18,9 @@ class UserModelWithoutTable extends HostDouble
 {
     protected $table = 'absent_users';
 }
+
+// The check asks ODK Central about the configured account and platform project (C5).
+beforeEach(fn () => (new FakeOdkCentral)->hasProject(1)->fake());
 
 it('passes the check after migrating and installing languages, with nothing else seeded', function () {
     $this->artisan('migrate:fresh')->assertSuccessful();

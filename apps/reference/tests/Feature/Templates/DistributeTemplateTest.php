@@ -17,6 +17,7 @@ use Stats4sd\OdkLink\Core\Models\Form;
 use Stats4sd\OdkLink\Core\Models\Language;
 use Stats4sd\OdkLink\Core\Models\Template;
 use Stats4sd\OdkLink\Core\Operations\OperationStatus;
+use Tests\Support\PassingWorkbookChecker;
 
 use function Pest\Laravel\artisan;
 
@@ -27,6 +28,8 @@ use function Pest\Laravel\artisan;
 
 beforeEach(function () {
     Storage::fake(config('odk-link.storage.disk'));
+    // This suite has no ODK Central: an import needs its workbook checked, so the check is stood in for.
+    PassingWorkbookChecker::install();
     Http::preventStrayRequests();
     artisan('odk-link:install-languages')->assertSuccessful();
     // The core's template workbook has a column for Senegalese French, which no install adds by itself.

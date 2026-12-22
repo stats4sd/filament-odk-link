@@ -101,6 +101,40 @@ it('describes projects, app users and form assignments in the documented shapes'
     expectCentralShape('form-assignments', $api->get(SYNTHETIC_FORM . '/assignments')->json());
 });
 
+it('lists projects and the actors that hold a role on a form in the documented shapes', function () {
+    $api = centralApi();
+    uploadFormToCentral(7, 'template-v1.xlsx', publish: true);
+    $appUser = $api->post('/projects/7/app-users', ['displayName' => 'Synthetic Shared Device']);
+    $api->post(SYNTHETIC_FORM . "/assignments/app-user/{$appUser->json('id')}");
+
+    expectCentralShape('projects-list', $api->get('/projects')->json());
+    expectCentralShape('form-assignments-by-role', $api->get(SYNTHETIC_FORM . '/assignments/app-user')->json());
+});
+
+it('refuses a form id the project already has in the documented shape', function () {
+    uploadFormToCentral(7, 'template-v1.xlsx');
+
+    $repeated = uploadFormToCentral(7, 'template-v1.xlsx');
+
+    expectCentralShape('problem-409.3', $repeated->json());
+    expect([$repeated->status(), $repeated->json('code')])->toBe([409, 409.3]);
+});
+
+// The fake does not convert workbooks: a test injects the answer of a conversion, in the documented shape.
+it('answers an injected conversion problem in the documented shape', function (string $fixture, float $code) {
+    $documented = json_decode((string) file_get_contents(__DIR__ . "/../../fixtures/central/{$fixture}.json"), true)['body'];
+    $this->central->failNext('POST', '/projects/7/forms', 400, $code, $documented['message'], details: $documented['details']);
+
+    $answer = uploadFormToCentral(7, 'template-v1.xlsx');
+
+    expectCentralShape($fixture, $answer->json());
+    expect([$answer->status(), $answer->json('code')])->toBe([400, $code])
+        ->and(centralApi()->get('/projects/7/forms')->json())->toBe([]);
+})->with([
+    'a workbook that does not convert' => ['problem-400.15', 400.15],
+    'a workbook that converts with warnings' => ['problem-400.16', 400.16],
+]);
+
 it('describes a draft, its fields and its attachments in the documented shapes', function () {
     $api = centralApi();
 

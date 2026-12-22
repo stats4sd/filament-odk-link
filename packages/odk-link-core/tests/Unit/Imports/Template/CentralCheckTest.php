@@ -1,53 +1,19 @@
 <?php
 
 /*
- * Section 8 and U27, as decided for C3: no real ODK Central client exists before C5, so the shipped checker
- * never answers and an import goes on with a recorded warning. The contract is exercised with a double: a
- * checker that answers decides the import, and its issues stay apart from the local ones.
+ * Section 8 and U27: what an import does with the answer of ODK Central's check. The contract is exercised
+ * with the scripted checker: a checker that answers decides the import, and its issues stay apart from the
+ * local ones. A check that did not answer fails the import (C5): that is in `Unit/Jobs/ImportTemplateJobTest`,
+ * and the shipped checker is in `Unit/Central/CentralWorkbookCheckerTest`.
  */
 
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Http;
-use Stats4sd\OdkLink\Core\Central\UnavailableWorkbookChecker;
-use Stats4sd\OdkLink\Core\Central\WorkbookChecker;
-use Stats4sd\OdkLink\Core\Central\WorkbookCheckStatus;
 use Stats4sd\OdkLink\Core\Models\Template;
 use Stats4sd\OdkLink\Core\Operations\OperationFailure;
 use Stats4sd\OdkLink\Core\Operations\OperationStatus;
 use Stats4sd\OdkLink\Core\Tests\Support\Central\FakeCentralWorkbookChecker;
 
 beforeEach(fn () => prepareImports());
-
-it('ships a checker that never answers and makes no request', function () {
-    Http::fake();
-
-    $result = app(WorkbookChecker::class)->check(Template::factory()->create(), workbookPath('template-v1.xlsx'));
-
-    expect(app(WorkbookChecker::class))->toBeInstanceOf(UnavailableWorkbookChecker::class)
-        ->and($result->status)->toBe(WorkbookCheckStatus::NotConfigured)
-        ->and($result->status->answered())->toBeFalse()
-        ->and($result->issues)->toBe([]);
-
-    Http::assertNothingSent();
-});
-
-it('imports with a recorded warning while no checker can answer', function (Closure $arrange, string $reason) {
-    $arrange();
-
-    $template = importedTemplate();
-    $operation = $template->operations()->firstOrFail();
-    $skipped = importIssues($operation, 'central_check_skipped');
-
-    expect($operation->status)->toBe(OperationStatus::Succeeded)
-        ->and($skipped)->toHaveCount(1)
-        ->and($skipped[0]->isError())->toBeFalse()
-        ->and($skipped[0]->source->value)->toBe('central')
-        ->and($skipped[0]->params)->toBe(['reason' => $reason])
-        ->and($operation->context['report']['central_checked'])->toBeFalse();
-})->with([
-    'the shipped checker' => [fn () => null, 'not_configured'],
-    'a checker whose server cannot be reached' => [fn () => FakeCentralWorkbookChecker::install()->unavailable(), 'unavailable'],
-]);
 
 it('asks an available checker once, outside any write, with the stored workbook', function () {
     $checker = FakeCentralWorkbookChecker::install();
@@ -60,8 +26,8 @@ it('asks an available checker once, outside any write, with the stored workbook'
         ->and($checker->calls[0]['template'])->toBe($template->id)
         ->and($checker->calls[0]['checksum'])->toBe($template->currentRevision->checksum)
         ->and($checker->levels)->toBe([$baseLevel])
-        ->and($operation->context['report']['central_checked'])->toBeTrue()
-        ->and(importIssues($operation, 'central_check_skipped'))->toBe([]);
+        ->and($operation->context['report'])->toBe(['changed' => true, 'identical' => false])
+        ->and(importIssues($operation, 'central_warning'))->toBe([]);
 });
 
 it('keeps a warning from ODK Central apart from the local ones, and imports', function () {

@@ -35,8 +35,24 @@ return [
         'username' => env('ODK_USERNAME'),
         'password' => env('ODK_PASSWORD'),
 
-        // Optional: an existing Central project to adopt as the shared project.
+        // Optional: an existing Central project to adopt as the platform's own project, where template
+        // workbooks are checked. Without it the platform creates one the first time it needs it.
         'platform_project_id' => env('ODK_PLATFORM_PROJECT_ID'),
+
+        // Starts the name of every project this platform creates on ODK Central. Null uses the application name.
+        'project_prefix' => env('ODK_PROJECT_PREFIX'),
+
+        // The display name of an owner's shared app user. It is the submitter name on submissions sent with it.
+        'shared_app_user_name' => 'Shared access',
+
+        // Seconds, and the most times a GET is sent when ODK Central does not answer. A write is sent once.
+        // upload_timeout and get_attempts x timeout must each stay below half of operations.running_timeout.
+        'http' => [
+            'connect_timeout' => 5,
+            'timeout' => 30,
+            'upload_timeout' => 120,
+            'get_attempts' => 3,
+        ],
     ],
 
     'storage' => [

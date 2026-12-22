@@ -3,6 +3,10 @@
 namespace Stats4sd\OdkLink\Core\Host;
 
 use Spatie\MediaLibrary\MediaCollections\Models\Media;
+use Stats4sd\OdkLink\Core\Central\CentralConnection;
+use Stats4sd\OdkLink\Core\Central\CentralSessions;
+use Stats4sd\OdkLink\Core\Central\ProjectsEndpoint;
+use Stats4sd\OdkLink\Core\Exceptions\CentralRequestFailed;
 use Stats4sd\OdkLink\Core\Models\Language;
 use Stats4sd\OdkLink\Core\Operations\OperationJob;
 use Stats4sd\OdkLink\Core\Support\MorphAliases;
@@ -46,6 +50,21 @@ final class HostEnvironment
     public static function centralCredentialsMissing(): Precondition
     {
         return Precondition::warning('central.credentials', 'ODK_USERNAME or ODK_PASSWORD is not set. Template checks, deploys and pulls will be refused until both are.');
+    }
+
+    public static function platformProjectMissing(int $projectId): Precondition
+    {
+        return Precondition::error('central.platform_project', "ODK_PLATFORM_PROJECT_ID is {$projectId}, and the platform's account finds no such project on ODK Central. Set it to a project that exists, or remove it to have one created.");
+    }
+
+    public static function platformProjectInUse(int $projectId): Precondition
+    {
+        return Precondition::error('central.platform_project', "ODK_PLATFORM_PROJECT_ID is {$projectId}, which is already the project of an owner. Set it to a project nothing else uses, or remove it to have one created.");
+    }
+
+    public static function centralSignInFailed(string $failure): Precondition
+    {
+        return Precondition::warning('central.sign_in', "ODK Central could not be used with the platform's account ({$failure}). Template checks, deploys and pulls will fail until it can.");
     }
 
     /** @return list<Precondition> */
@@ -118,7 +137,36 @@ final class HostEnvironment
             $problems[] = self::centralCredentialsMissing();
         }
 
-        return $problems;
+        $connection = CentralConnection::fromConfig();
+
+        return $connection === null ? $problems : [...$problems, ...self::centralAccountProblems($connection)];
+    }
+
+    /**
+     * The two checks that ask ODK Central: one sign-in with the configured account, never a cached session,
+     * and one read of the configured platform project.
+     *
+     * @return list<Precondition>
+     */
+    private static function centralAccountProblems(CentralConnection $connection): array
+    {
+        $sessions = app(CentralSessions::class);
+        $projectId = config('odk-link.odk.platform_project_id');
+
+        try {
+            $sessions->forget($connection);
+            $sessions->token($connection);
+
+            if (! is_numeric($projectId) || (int) $projectId <= 0) {
+                return [];
+            }
+
+            return app(ProjectsEndpoint::class)->find((int) $projectId) === null
+                ? [self::platformProjectMissing((int) $projectId)]
+                : [];
+        } catch (CentralRequestFailed $failed) {
+            return [self::centralSignInFailed($failed->failure->value)];
+        }
     }
 
     public static function queueRetryAfterTooLow(string $connection, int $retryAfter, int $timeout): Precondition

@@ -4,11 +4,14 @@ use App\Models\Team;
 use Database\Seeders\ReferenceUsersSeeder;
 use Filament\Notifications\BroadcastNotification;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Stats4sd\OdkLink\Core\Actions\CreateTemplate;
 use Stats4sd\OdkLink\Core\Actions\DistributeTemplate;
 use Stats4sd\OdkLink\Core\Actions\ImportTemplate;
 use Stats4sd\OdkLink\Core\Authorization\Actor;
+use Stats4sd\OdkLink\Core\Central\CentralWorkbookChecker;
+use Stats4sd\OdkLink\Core\Central\WorkbookChecker;
 use Stats4sd\OdkLink\Core\Exceptions\AccessDenied;
 use Stats4sd\OdkLink\Core\Imports\Workbook\WorkbookUpload;
 use Stats4sd\OdkLink\Core\Jobs\ImportTemplateJob;
@@ -16,6 +19,7 @@ use Stats4sd\OdkLink\Core\Models\Language;
 use Stats4sd\OdkLink\Core\Models\Operation;
 use Stats4sd\OdkLink\Core\Models\Template;
 use Stats4sd\OdkLink\Core\Operations\OperationStatus;
+use Tests\Support\PassingWorkbookChecker;
 
 use function Pest\Laravel\artisan;
 
@@ -26,6 +30,8 @@ use function Pest\Laravel\artisan;
 
 beforeEach(function () {
     Storage::fake(config('odk-link.storage.disk'));
+    // This suite has no ODK Central: an import needs its workbook checked, so the check is stood in for.
+    PassingWorkbookChecker::install();
     artisan('odk-link:install-languages')->assertSuccessful();
     // The core's template workbook has a column for Senegalese French, which no install adds by itself.
     Language::query()->firstOrCreate(['tag' => 'fr-SN'], ['name' => 'French (Senegal)']);
@@ -128,4 +134,23 @@ it('imports a workbook through the database queue when a worker takes the job', 
         ->and($template->currentRevision->created_by)->toBe($admin->id)
         ->and($template->modules()->orderBy('position')->pluck('key')->all())->toBe(['household', 'crops', 'livelihoods', 'closing'])
         ->and(Operation::query()->count())->toBe(1);
+});
+
+it('fails an import, and leaves the template without a revision, while ODK Central is not configured', function () {
+    Http::fake();
+    // The shipped checker, as the app runs it: this suite's environment leaves ODK_URL unset.
+    app()->forgetInstance(WorkbookChecker::class);
+    $template = app(CreateTemplate::class)->handle(Actor::system('reference test'), 'Household survey');
+
+    $operation = app(ImportTemplate::class)->handle(Actor::system('reference test'), $template, templateWorkbook())->refresh();
+
+    expect(config('odk-link.odk.url'))->toBeEmpty()
+        ->and(app(WorkbookChecker::class))->toBeInstanceOf(CentralWorkbookChecker::class)
+        ->and($operation->status)->toBe(OperationStatus::Failed)
+        ->and($operation->failure_code)->toBe('central_check_unavailable')
+        ->and($operation->errors[0]['params'])->toBe(['reason' => 'not_configured'])
+        ->and($template->refresh()->current_revision_id)->toBeNull()
+        ->and($template->modules()->count())->toBe(0);
+
+    Http::assertNothingSent();
 });

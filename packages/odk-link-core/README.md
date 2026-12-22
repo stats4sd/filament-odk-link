@@ -300,16 +300,35 @@ No delete removes content somebody depends on.
 - **Schema and models.** 27 models in `Stats4sd\OdkLink\Core\Models`, with factories in `Stats4sd\OdkLink\Core\Database\Factories`. They work with Eloquent's default mass-assignment guard; do not call `Model::unguard()` globally.
 - **Shared and owned rows.** Templates, data tables and entity lists with no owner are shared with every owner; with an owner they are private to it (`Template::visibleTo($owner)`). A row's owner cannot be changed after it is created.
 - **Morph aliases.** Polymorphic columns store stable aliases such as `odk_form`, merged into Eloquent's morph map. The package never enforces a morph map and never maps your models.
-- **ODK Central session.** `Services\OdkLinkService` authenticates the platform account and creates, renames and archives Central projects.
+- **ODK Central client and projects.** `Central\CentralClient` signs in with the platform account and makes every request, with timeouts, bounded retries of reads and a typed failure. `Actions\EnsureProject` gives an owner, or the platform, its project on ODK Central. See "ODK Central".
 
 ## Not rebuilt yet
 
 Tracked in the [Part C plan](../../docs/plans/2026-12-01-part-c-redesign.md):
 
 - The translation file round trip, building a form, deployment and publishing to ODK Central. A form can be configured, resolved and validated; nothing can be built from it yet, and nothing reads its stale mark.
-- The check of a workbook by ODK Central itself, which arrives with the rebuilt client in C5. Until then every import records the warning `central_check_skipped`.
-- App users, entity lists, pulling submissions, data tables and exports.
+- App users and form access on ODK Central (C5b), entity lists, pulling submissions, data tables and exports.
 - Most actions that use the gate: the table under "Authorisation" lists the ones that exist.
+
+## ODK Central
+
+The package talks to one ODK Central server with one account: `ODK_URL`, `ODK_USERNAME` and `ODK_PASSWORD`. The account must be able to create projects, or be given `ODK_PLATFORM_PROJECT_ID` and manage that project and each owner's.
+
+| Key | Default | Purpose |
+| --- | --- | --- |
+| `odk.platform_project_id` (`ODK_PLATFORM_PROJECT_ID`) | none | An existing project to use as the platform's own, where workbooks are checked. Without it one is created, named `{prefix} - template checks` |
+| `odk.project_prefix` (`ODK_PROJECT_PREFIX`) | `app.name` | Starts the name of every project the package creates: `{prefix} - {owner name}` |
+| `odk.shared_app_user_name` | `Shared access` | The display name of the shared app user (C5b) |
+| `odk.http.connect_timeout`, `timeout`, `upload_timeout` | 5, 30, 120 seconds | Limits of every request. `upload_timeout` and `get_attempts x timeout` must each be below half of `operations.running_timeout` |
+| `odk.http.get_attempts` | 3 | How often a read is sent when ODK Central does not answer. A write is never repeated |
+
+**An import needs ODK Central.** Every workbook is converted by ODK Central before it is imported, on a draft-only form in the platform's project that is never published. While ODK Central is not configured or does not answer, an import fails with `central_check_unavailable` and the template is unchanged. `InspectTemplateWorkbook` runs the local checks only and needs no ODK Central.
+
+**Projects.** `Actions\EnsureProject::handle($actor, $owner)` returns the owner's `Project`, creating it on ODK Central the first time (`forms.deploy` at the owner's scope; without an owner it is the platform's project and needs `templates.manage` at platform scope). Creating an owner calls nothing. Asking again, or again after a failure, never makes a second project: a project that ODK Central created and the platform did not record is recognised by the last line of its description, so leave that line in place. A project that was recorded and is gone from ODK Central is refused (`project_missing_on_central`), never recreated. Projects are not renamed when an owner is.
+
+**Failures.** A failed request throws `Exceptions\CentralRequestFailed`, which carries a `Central\CentralFailure` (`central_unreachable`, `central_unavailable`, `central_authentication_failed`, `central_forbidden`, `central_not_found`, `central_conflict`, `central_rejected`, `central_unexpected_response`), ODK Central's own status, code and message, and `outcomeUnknown` for a write that may have happened. `Exceptions\ProvisioningRefused` carries `project_missing_on_central`, `project_archived` or `provisioning_busy`. Each code has a sentence under `odk-link::operations.failures`. Neither the exception nor the one log line per failure holds the password, a session token or an app-user token.
+
+`odk-link:check` signs in with the configured account and reads the configured platform project: `central.sign_in` is a warning, `central.platform_project` and `central.http_timeouts` are errors.
 
 ## Templates and imports
 
@@ -394,15 +413,15 @@ What an import does:
 - **Data tables.** The root and each repeat get a data table, a mapping and one variable per question that holds an answer. Table names start with the workbook's `form_id` and never collide: a taken name gets a numeric suffix. A mapping an administrator changed is left alone. A variable whose question left is retired.
 - **Nothing else.** No form is deployed, republished or sent to ODK Central, and no other operation is started.
 
-The issues of a run (local ones and, from C5, ODK Central's) are in the operation's `context.issues`, errors first, as arrays for `WorkbookIssue::fromArray()`. At most `import.max_stored_issues` (500) are kept; `context.issues_omitted` counts the rest. `counts` holds what was created, updated, removed and retired, and `context.report` says whether anything `changed`, whether the upload was `identical` and whether ODK Central checked it (`central_checked`). Beside the codes above an import can raise:
+The issues of a run (local ones and ODK Central's) are in the operation's `context.issues`, errors first, as arrays for `WorkbookIssue::fromArray()`. At most `import.max_stored_issues` (500) are kept; `context.issues_omitted` counts the rest. `counts` holds what was created, updated, removed and retired, and `context.report` says whether anything `changed` and whether the upload was `identical`. Beside the codes above an import can raise:
 
 | Errors | Warnings |
 | --- | --- |
-| `variable_type_conflict` (a question would change the type of a variable that another template also feeds) | `attachment_unlinked`, `attachment_unreferenced`, `possible_rename`, `owner_collision`, `content_retained`, `source_text_removed`, `mapping_path_absent`, `central_check_skipped` |
+| `variable_type_conflict` (a question would change the type of a variable that another template also feeds) | `attachment_unlinked`, `attachment_unreferenced`, `possible_rename`, `owner_collision`, `content_retained`, `source_text_removed`, `mapping_path_absent`, `central_warning` (ODK Central converted the workbook with a warning) |
 
 `owner_collision` means the import created a template question, choice, list or module with the name of one an owner already has under the template. Both rows are kept. Building a form will ask that owner to rename theirs.
 
-A run fails with one of these codes (`odk-link::operations.failures.{code}`): `workbook_invalid`, `workbook_rejected_by_central`, `revision_missing` (the stored file is gone or is not the file that was uploaded), or one of the general operation codes. `central_check_unavailable` is reserved for C5.
+A run fails with one of these codes (`odk-link::operations.failures.{code}`): `workbook_invalid`, `workbook_rejected_by_central`, `revision_missing` (the stored file is gone or is not the file that was uploaded), `central_check_unavailable` (ODK Central is not configured or did not answer the check; the template is unchanged and the import can be started again), or one of the general operation codes.
 
 Events: `Events\TemplateImportCompleted` (after the import commits) and `Events\TemplateImportFailed`. A completed import sends one notification that is not kept (`id` `template_import_completed`) to the person who uploaded, or to the administrators when the system did; a failed one sends the usual failure notification. `TemplateRevision::state()` gives `current`, `imported`, `pending`, `failed` or `abandoned`. Every revision keeps its workbook, served by the download route.
 

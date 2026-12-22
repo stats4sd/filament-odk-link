@@ -76,7 +76,6 @@ return [
 
         'central_error' => 'ODK Central refused the workbook: :message',
         'central_warning' => 'ODK Central accepted the workbook with a warning: :message',
-        'central_check_skipped' => 'ODK Central did not check this workbook (:reason).',
     ],
 
 ];

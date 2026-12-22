@@ -25,6 +25,7 @@ use Stats4sd\OdkLink\Core\Services\OdkLinkService;
 use Stats4sd\OdkLink\Core\Support\ConfiguredModels;
 use Stats4sd\OdkLink\Core\Support\OperationNotification;
 use Stats4sd\OdkLink\Filament\Support\FilamentOperationNotifier;
+use Tests\Support\PassingWorkbookChecker;
 
 class ReferenceSubmissionRecorder
 {
@@ -56,6 +57,7 @@ it('selects no recipients before the host administrator role exists', function (
 
 it('imports a workbook and routes its notification through the hosts administrator policy', function () {
     Storage::fake(config('odk-link.storage.disk'));
+    PassingWorkbookChecker::install();
     Language::query()->create(['tag' => 'en', 'name' => 'English']);
     Language::query()->create(['tag' => 'fr', 'name' => 'French']);
     $admin = User::factory()->create();

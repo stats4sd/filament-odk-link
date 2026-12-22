@@ -5,6 +5,10 @@ namespace Stats4sd\OdkLink\Core\Operations;
 use Illuminate\Queue\MaxAttemptsExceededException;
 use Illuminate\Queue\TimeoutExceededException;
 use Illuminate\Support\Facades\Lang;
+use Stats4sd\OdkLink\Core\Central\CentralFailure;
+use Stats4sd\OdkLink\Core\Exceptions\CentralRequestFailed;
+use Stats4sd\OdkLink\Core\Exceptions\MissingPrecondition;
+use Stats4sd\OdkLink\Core\Exceptions\ProvisioningRefused;
 use Stats4sd\OdkLink\Core\Models\Operation;
 use Throwable;
 
@@ -34,9 +38,28 @@ final readonly class OperationFailure
         public bool $global = false,
     ) {}
 
-    /** The failure of a run whose worker threw or was killed. A worker stopped by the queue has timed out. */
+    /** The preconditions that mean ODK Central is not set up, by their code. */
+    private const array CentralNotConfigured = ['central.url', 'central.credentials'];
+
+    /**
+     * The failure of a run whose worker threw or was killed. A worker stopped by the queue has timed out. A
+     * failed request to ODK Central and a refused provisioning keep their own code, so an outage notifies
+     * once whatever it interrupted.
+     */
     public static function fromThrowable(Throwable $exception): self
     {
+        if ($exception instanceof CentralRequestFailed) {
+            return $exception->toOperationFailure();
+        }
+
+        if ($exception instanceof ProvisioningRefused) {
+            return new self($exception->reason(), exception: $exception);
+        }
+
+        if ($exception instanceof MissingPrecondition && in_array($exception->preconditionCode(), self::CentralNotConfigured, true)) {
+            return new self(CentralFailure::NotConfigured->value, exception: $exception, global: true);
+        }
+
         $code = $exception instanceof TimeoutExceededException || $exception instanceof MaxAttemptsExceededException
             ? self::TimedOut
             : self::Unexpected;

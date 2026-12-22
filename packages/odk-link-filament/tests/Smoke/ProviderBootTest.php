@@ -1,14 +1,15 @@
 <?php
 
 use Filament\Support\Facades\FilamentAsset;
+use Stats4sd\OdkLink\Core\Central\CentralWorkbookChecker;
+use Stats4sd\OdkLink\Core\Central\WorkbookChecker;
 use Stats4sd\OdkLink\Core\Contracts\OperationNotifier;
 use Stats4sd\OdkLink\Core\OdkLinkCoreServiceProvider;
-use Stats4sd\OdkLink\Core\Services\OdkLinkService;
 use Stats4sd\OdkLink\Filament\Support\FilamentOperationNotifier;
 
 it('registers core through the UI provider and binds the Filament notifier', function () {
     expect(app()->getProviders(OdkLinkCoreServiceProvider::class))->toHaveCount(1)
-        ->and(app(OdkLinkService::class))->toBeInstanceOf(OdkLinkService::class)
+        ->and(app(WorkbookChecker::class))->toBeInstanceOf(CentralWorkbookChecker::class)
         ->and(app(OperationNotifier::class))->toBeInstanceOf(FilamentOperationNotifier::class);
 });
 

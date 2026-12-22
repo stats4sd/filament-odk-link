@@ -3,6 +3,7 @@
 namespace Stats4sd\OdkLink\Core\Tests\Support;
 
 use Carbon\CarbonImmutable;
+use Closure;
 use GuzzleHttp\Promise\PromiseInterface;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
@@ -44,7 +45,8 @@ use Stats4sd\OdkLink\Core\Tests\Support\Central\AnswersSubmissions;
  * DOCUMENTED in the ODK Central API reference, NOT RECORDED (key sets written from the reference,
  * so prove them against a disposable Central before relying on a key the review did not measure):
  * - Session, project, app user, assignment, form, draft, form attachment, field, version, dataset
- *   and entity bodies; `{"success": true}` acknowledgements; the 409.3 and 409.15 conflicts.
+ *   and entity bodies; `{"success": true}` acknowledgements; the 409.3 and 409.15 conflicts; the actors
+ *   of `…/assignments/{role}`; the `details` of the 400.15 and 400.16 conversion problems.
  * - The `$skiptoken` inside `@odata.nextLink`. It is opaque: follow the link, never build one.
  * - Error `message` texts. Assert on `code`, which is the contract; the wording here is approximate.
  * - `hash`, `sha`, `sha256`, `enketoId` and `draftToken` are synthetic digests of the uploaded bytes.
@@ -70,8 +72,14 @@ class FakeOdkCentral
     /** @var ?array{email: string, password: string} */
     private ?array $credentials = null;
 
-    /** @var array<int, array{method: string, route: string, times: int, status: ?int, code: ?float, message: ?string}> */
+    /** @var array<int, array{method: string, route: string, times: int, status: ?int, code: ?float, message: ?string, details: ?array<string, mixed>, raw?: array{body: string, headers: array<string, string>}}> */
     private array $failures = [];
+
+    /** @var array<int, array{method: string, route: string, times: int}> */
+    private array $lostAnswers = [];
+
+    /** @var array<int, array{method: string, route: string, callback: Closure}> */
+    private array $inFlight = [];
 
     /** @var array<int, string> */
     private array $requests = [];
@@ -128,10 +136,11 @@ class FakeOdkCentral
      * HTML page a proxy in front of Central returns for a 502 or 503, which is not JSON.
      *
      * @param  string  $route  the path after `/v1`, with `*` wildcards, for example `/projects/99/forms/*`
+     * @param  ?array<string, mixed>  $details  the `details` of the problem, for the 400.15 and 400.16 answers of a conversion, which the fake cannot produce itself
      */
-    public function failNext(string $method, string $route, int $status = 503, ?float $code = null, ?string $message = null, int $times = 1): static
+    public function failNext(string $method, string $route, int $status = 503, ?float $code = null, ?string $message = null, int $times = 1, ?array $details = null): static
     {
-        $this->failures[] = ['method' => strtoupper($method), 'route' => $route, 'times' => $times, 'status' => $status, 'code' => $code, 'message' => $message];
+        $this->failures[] = ['method' => strtoupper($method), 'route' => $route, 'times' => $times, 'status' => $status, 'code' => $code, 'message' => $message, 'details' => $details];
 
         return $this;
     }
@@ -139,7 +148,44 @@ class FakeOdkCentral
     /** Make the next matching request(s) fail to connect, as a timeout does. State is untouched. */
     public function timeOutNext(string $method, string $route, int $times = 1): static
     {
-        $this->failures[] = ['method' => strtoupper($method), 'route' => $route, 'times' => $times, 'status' => null, 'code' => null, 'message' => null];
+        $this->failures[] = ['method' => strtoupper($method), 'route' => $route, 'times' => $times, 'status' => null, 'code' => null, 'message' => null, 'details' => null];
+
+        return $this;
+    }
+
+    /**
+     * Answer the next matching request(s) with exactly this body and these headers instead of handling them,
+     * for what only something in front of Central or an unusual Central says: a 429 with `Retry-After`, a
+     * successful answer that is not JSON. State is untouched.
+     *
+     * @param  array<string, string>  $headers
+     */
+    public function answerNext(string $method, string $route, int $status, string $body = '', array $headers = [], int $times = 1): static
+    {
+        $this->failures[] = ['method' => strtoupper($method), 'route' => $route, 'times' => $times, 'status' => $status, 'code' => null, 'message' => null, 'details' => null, 'raw' => ['body' => $body, 'headers' => $headers]];
+
+        return $this;
+    }
+
+    /**
+     * Handle the next matching request(s) and then lose the answer: Central did what was asked and the client
+     * sees a failed connection. `failNext()` and `timeOutNext()` leave the state untouched, so only this can
+     * stand for "it happened and nobody was told".
+     */
+    public function loseAnswerOf(string $method, string $route, int $times = 1): static
+    {
+        $this->lostAnswers[] = ['method' => strtoupper($method), 'route' => $route, 'times' => $times];
+
+        return $this;
+    }
+
+    /**
+     * Run the callback once while the next matching request is "in flight": after the client sent it and
+     * before Central handles it. For what another process does in the meantime.
+     */
+    public function duringNext(string $method, string $route, Closure $callback): static
+    {
+        $this->inFlight[] = ['method' => strtoupper($method), 'route' => $route, 'callback' => $callback];
 
         return $this;
     }
@@ -180,6 +226,18 @@ class FakeOdkCentral
             return $failure($request);
         }
 
+        $this->runInFlight($method, $route);
+
+        $answer = $this->handle($request, $method, $route, $query);
+
+        return $this->takeLostAnswer($method, $route)
+            ? Http::failedConnection('cURL error 52: Empty reply from server (synthetic)')($request)
+            : $answer;
+    }
+
+    /** @param  array<string, mixed>  $query */
+    private function handle(Request $request, string $method, string $route, array $query): PromiseInterface
+    {
         if ($route === '/sessions' && $method === 'POST') {
             return $this->openSession($request);
         }
@@ -229,8 +287,10 @@ class FakeOdkCentral
         return Http::response([
             'token' => $token,
             'csrf' => "synthetic-csrf-{$this->sessionsOpened}",
-            'expiresAt' => $this->clock->addDay()->format('Y-m-d\TH:i:s.v\Z'),
-            'createdAt' => $this->timestamp(),
+            // A session lasts a day from when it is opened. The application clock, not the fake's own: a client
+            // decides how long to keep the token by comparing this with the time it knows.
+            'expiresAt' => now()->utc()->addDay()->format('Y-m-d\TH:i:s.v\Z'),
+            'createdAt' => now()->utc()->format('Y-m-d\TH:i:s.v\Z'),
         ], 200);
     }
 
@@ -256,8 +316,13 @@ class FakeOdkCentral
             }
 
             return match (true) {
+                isset($failure['raw']) => fn () => Http::response($failure['raw']['body'], (int) $failure['status'], $failure['raw']['headers']),
                 $failure['status'] === null => Http::failedConnection('cURL error 28: Operation timed out (synthetic)'),
-                $failure['code'] !== null => fn () => Http::response(['message' => $failure['message'] ?? 'Synthetic failure.', 'code' => $failure['code']], $failure['status']),
+                $failure['code'] !== null => fn () => Http::response([
+                    'message' => $failure['message'] ?? 'Synthetic failure.',
+                    'code' => $failure['code'],
+                    ...($failure['details'] === null ? [] : ['details' => $failure['details']]),
+                ], $failure['status']),
                 default => fn () => Http::response(
                     "<html><head><title>{$failure['status']} Synthetic Gateway Failure</title></head><body></body></html>",
                     $failure['status'],
@@ -267,6 +332,37 @@ class FakeOdkCentral
         }
 
         return null;
+    }
+
+    private function takeLostAnswer(string $method, string $route): bool
+    {
+        foreach ($this->lostAnswers as $index => $lost) {
+            if ($lost['method'] !== $method || ! Str::is($lost['route'], $route)) {
+                continue;
+            }
+
+            $this->lostAnswers[$index]['times']--;
+
+            if ($this->lostAnswers[$index]['times'] <= 0) {
+                unset($this->lostAnswers[$index]);
+            }
+
+            return true;
+        }
+
+        return false;
+    }
+
+    private function runInFlight(string $method, string $route): void
+    {
+        foreach ($this->inFlight as $index => $waiting) {
+            if ($waiting['method'] === $method && Str::is($waiting['route'], $route)) {
+                unset($this->inFlight[$index]);
+                $waiting['callback']();
+
+                return;
+            }
+        }
     }
 
     /** @param  array<mixed>|string  $body */

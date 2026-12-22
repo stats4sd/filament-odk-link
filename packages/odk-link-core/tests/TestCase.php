@@ -3,6 +3,7 @@
 namespace Stats4sd\OdkLink\Core\Tests;
 
 use Illuminate\Database\Eloquent\Factories\Factory;
+use Illuminate\Support\Facades\Http;
 use Maatwebsite\Excel\ExcelServiceProvider;
 use Orchestra\Testbench\TestCase as Orchestra;
 use Spatie\MediaLibrary\MediaLibraryServiceProvider;
@@ -18,6 +19,9 @@ class TestCase extends Orchestra
     protected function setUp(): void
     {
         parent::setUp();
+
+        // No test reaches a server: a request nothing fakes fails the test.
+        Http::preventStrayRequests();
 
         // Static state of the owner double: every test starts with teams that receive every template.
         Team::$receives = null;
@@ -49,8 +53,7 @@ class TestCase extends Orchestra
         config()->set('odk-link.models.form_owner', Team::class);
         config()->set('odk-link.models.user_model', User::class);
 
-        // A known host for service-layer tests: the OdkLinkService singleton derives its endpoint from it.
-        // Tests fake the HTTP layer.
+        // A configured ODK Central for the transport tests, which fake the HTTP layer (FakeOdkCentral).
         config()->set('odk-link.odk.url', 'https://odk.test');
         config()->set('odk-link.odk.username', 'platform@odk.test');
         config()->set('odk-link.odk.password', 'secret');

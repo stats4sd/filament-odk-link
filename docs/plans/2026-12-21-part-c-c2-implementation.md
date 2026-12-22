@@ -895,6 +895,9 @@ As built, `HostConfiguration` is a static class and `HostTables` asserts it whol
 | `tables.odk` | error | `ODK Link tables are missing: odk_forms, …. Run: php artisan vendor:publish --tag=odk-link-migrations && php artisan migrate` |
 | `languages.none` | error | `No languages are installed. Run: php artisan odk-link:install-languages` |
 | `central.url`, `central.credentials` | warning | `ODK_URL is not set. Template checks, deploys and pulls will be refused until it is.` |
+| `central.http_timeouts` (C5) | error | `odk-link.odk.http: connect_timeout, timeout, upload_timeout and get_attempts must be whole numbers above zero, and upload_timeout and get_attempts x timeout must each be below 300 seconds, half of odk-link.operations.running_timeout.` |
+| `central.platform_project` (C5, in `odk-link:check` and when the project is first needed) | error | `ODK_PLATFORM_PROJECT_ID is 44, and the platform's account finds no such project on ODK Central. Set it to a project that exists, or remove it to have one created.` |
+| `central.sign_in` (C5, in `odk-link:check` only) | warning | `ODK Central could not be used with the platform's account (central_authentication_failed). Template checks, deploys and pulls will fail until it can.` |
 | `queue.sync` | warning | `The queue connection is sync. Operations will run inside the request.` |
 | `storage.media_default_public` | warning | `The media library's default disk is public. ODK Link stores its own files on [X] regardless.` |
 

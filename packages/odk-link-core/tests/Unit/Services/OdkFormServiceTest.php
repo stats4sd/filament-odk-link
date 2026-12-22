@@ -1,6 +1,10 @@
 <?php
 
-/** The bodies document the expected behaviour of code removed in C2a; each is re-pointed at the new models at the milestone its skip names. */
+/*
+ * The bodies document the expected behaviour of code removed in C2a; each is re-pointed at the new models at
+ * the milestone its skip names. The draft details and the two delete cases were restored in C5a as
+ * `Unit/Central/EndpointsTest` (`FormsEndpoint::draft()` and `delete()`).
+ */
 
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -51,32 +55,6 @@ function arrangeFormService(object $test): void
     $test->xlsform = Xlsform::find($xlsformId);
 }
 
-// ─── getXlsformDraftDetails ───────────────────────────────────────────────────
-
-it('getXlsformDraftDetails GETs the draft from ODK Central and returns the decoded JSON', function () {
-    arrangeFormService($this);
-    Http::fake([
-        'https://odk.test/v1/sessions' => Http::response(['token' => 'fake'], 200),
-        'https://odk.test/v1/projects/99/forms/test-form-001/draft' => Http::response([
-            'xmlFormId' => 'test-form-001',
-            'draftToken' => 'tok123',
-            'version' => '2024-01-01',
-            'enketoId' => 'enketo-abc',
-            'updatedAt' => '2024-01-01T00:00:00Z',
-        ], 200),
-    ]);
-
-    $result = app(OdkLinkService::class)->getXlsformDraftDetails($this->xlsform);
-
-    expect($result['xmlFormId'])->toBe('test-form-001')
-        ->and($result['draftToken'])->toBe('tok123')
-        ->and($result['enketoId'])->toBe('enketo-abc');
-
-    Http::assertSent(
-        fn ($req) => $req->url() === 'https://odk.test/v1/projects/99/forms/test-form-001/draft'
-    );
-})->skip(restoreIn('C5', 'L88', 'OdkFormService was removed; request shapes of the C5 transport'));
-
 // ─── archiveForm ─────────────────────────────────────────────────────────────
 
 it('archiveForm PATCHes state=closed to the form URL', function () {
@@ -125,33 +103,3 @@ it('unArchiveForm PATCHes state=open to the form URL', function () {
         && $req['state'] === 'open'
     );
 })->skip(restoreIn('C9', 'L97', 'OdkFormService was removed; reopening a form'));
-
-// ─── deleteForm ───────────────────────────────────────────────────────────────
-
-it('deleteForm DELETEs the form on ODK Central and returns true', function () {
-    arrangeFormService($this);
-    Http::fake([
-        'https://odk.test/v1/sessions' => Http::response(['token' => 'fake'], 200),
-        'https://odk.test/v1/projects/99/forms/test-form-001' => Http::response([], 200),
-    ]);
-
-    $result = app(OdkLinkService::class)->deleteForm($this->xlsform);
-
-    expect($result)->toBeTrue();
-    Http::assertSent(
-        fn ($req) => $req->url() === 'https://odk.test/v1/projects/99/forms/test-form-001'
-        && $req->method() === 'DELETE'
-    );
-})->skip(restoreIn('C5', 'L88, P17', 'OdkFormService was removed; review "delete on Central first" (P17) at restore'));
-
-it('deleteForm returns true without re-throwing when ODK Central responds 404', function () {
-    arrangeFormService($this);
-    Http::fake([
-        'https://odk.test/v1/sessions' => Http::response(['token' => 'fake'], 200),
-        'https://odk.test/v1/projects/99/forms/test-form-001' => Http::response(['message' => 'not found'], 404),
-    ]);
-
-    $result = app(OdkLinkService::class)->deleteForm($this->xlsform);
-
-    expect($result)->toBeTrue();
-})->skip(restoreIn('C5', 'L88, P17', 'OdkFormService was removed; review "delete on Central first" (P17) at restore'));

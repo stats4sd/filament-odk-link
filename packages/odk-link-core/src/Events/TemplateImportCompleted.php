@@ -6,13 +6,13 @@ use Illuminate\Contracts\Events\ShouldDispatchAfterCommit;
 
 /**
  * A template import succeeded and its revision is now the template's current one. Dispatched after the
- * transaction that applied the content commits.
+ * transaction that applied the content commits. An applied workbook was always checked by ODK Central, and an
+ * identical upload repeats one that was.
  */
 final readonly class TemplateImportCompleted implements ShouldDispatchAfterCommit
 {
     /**
      * @param  bool  $changed  False when the workbook held what the template already had.
-     * @param  bool  $centralChecked  False when ODK Central did not check this workbook.
      */
     public function __construct(
         public int $templateId,
@@ -22,7 +22,6 @@ final readonly class TemplateImportCompleted implements ShouldDispatchAfterCommi
         public ?int $ownerId,
         public ?int $requestedBy,
         public bool $changed,
-        public bool $centralChecked,
         public int $warnings,
     ) {}
 }

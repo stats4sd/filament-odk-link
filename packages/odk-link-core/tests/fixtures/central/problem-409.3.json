@@ -1,0 +1,12 @@
+{
+  "source": "documented in the ODK Central API reference, not yet recorded; answered for a form whose id the project already has and for an assignment that already exists",
+  "request": "POST /v1/projects/7/forms?publish=false with a form_id the project already has",
+  "body": {
+    "message": "A resource already exists with projectId,xmlFormId value(s) of 7,synthetic_household_survey.",
+    "code": 409.3,
+    "details": {
+      "fields": ["projectId", "xmlFormId"],
+      "values": ["7", "synthetic_household_survey"]
+    }
+  }
+}

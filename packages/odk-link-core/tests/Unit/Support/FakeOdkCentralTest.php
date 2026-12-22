@@ -81,6 +81,44 @@ it('times out a chosen request', function () {
         ->and($api->get('/projects/7')->status())->toBe(200);
 });
 
+it('does what a request asks and then loses the answer', function () {
+    $api = centralApi();
+    $this->central->loseAnswerOf('POST', '/projects');
+
+    expect(fn () => $api->post('/projects', ['name' => 'Synthetic Team Project']))->toThrow(ConnectionException::class)
+        ->and($api->get('/projects')->json())->toHaveCount(2)
+        ->and($api->post('/projects', ['name' => 'Another Synthetic Project'])->status())->toBe(200);
+});
+
+it('runs a callback once while a chosen request is in flight, before it is handled', function () {
+    $api = centralApi();
+    $seen = [];
+    $this->central->duringNext('POST', '/projects', function () use (&$seen) {
+        $seen[] = count($this->central->requests('POST', '/projects')) . ' sent, ' . count(centralApi()->get('/projects')->json()) . ' stored';
+    });
+
+    $api->post('/projects', ['name' => 'Synthetic Team Project']);
+    $api->post('/projects', ['name' => 'Another Synthetic Project']);
+
+    expect($seen)->toBe(['1 sent, 1 stored']);
+});
+
+it('lists the actors that hold a role on a form, by the role\'s system name', function () {
+    $api = centralApi();
+    uploadFormToCentral(7, 'template-v1.xlsx', publish: true);
+    $form = '/projects/7/forms/synthetic_household_survey';
+    $assigned = $api->post('/projects/7/app-users', ['displayName' => 'Synthetic Shared Device'])->json('id');
+    $api->post('/projects/7/app-users', ['displayName' => 'Synthetic Other Device']);
+    $api->post("{$form}/assignments/app-user/{$assigned}");
+
+    $actors = $api->get("{$form}/assignments/app-user")->json();
+
+    expect(array_column($actors, 'id'))->toBe([$assigned])
+        ->and($actors[0])->not->toHaveKey('token')
+        ->and($api->get("{$form}/assignments/manager")->json())->toBe([])
+        ->and($api->get("{$form}/assignments/no-such-role")->json('code'))->toBe(404.1);
+});
+
 it('throws rather than answer a request it does not fake', function () {
     expect(fn () => centralApi()->get('/projects/7/forms/any/submissions.csv.zip'))->toThrow(LogicException::class);
 });

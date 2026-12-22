@@ -123,6 +123,34 @@ it('reports a fault by its code and message', function (string $code, string $me
     ])->all(),
 ]);
 
+it('reports limits for ODK Central requests that an operation could not survive', function (Closure $breakHost, int $half = 300) {
+    $breakHost();
+
+    $problems = HostConfiguration::problems();
+
+    expect(array_map(fn ($problem) => [$problem->code, $problem->isError()], $problems))->toBe([['central.http_timeouts', true]])
+        ->and($problems[0]->message)->toBe("odk-link.odk.http: connect_timeout, timeout, upload_timeout and get_attempts must be whole numbers above zero, and upload_timeout and get_attempts x timeout must each be below {$half} seconds, half of odk-link.operations.running_timeout.");
+})->with([
+    'a connect timeout of zero' => [setConfig('odk-link.odk.http.connect_timeout', 0)],
+    'a timeout that is not a whole number' => [setConfig('odk-link.odk.http.timeout', '30')],
+    'no upload timeout' => [setConfig('odk-link.odk.http.upload_timeout', null)],
+    'a negative number of attempts' => [setConfig('odk-link.odk.http.get_attempts', -1)],
+    'an upload that may take half of an operation' => [setConfig('odk-link.odk.http.upload_timeout', 300)],
+    'reads that may together take half of an operation' => [setConfig('odk-link.odk.http.timeout', 100)],
+    'an operation too short for the defaults' => [setConfig('odk-link.operations.running_timeout', 180), 90],
+]);
+
+it('accepts the default limits, limits just inside half of an operation, and a published config without them', function (Closure $configure) {
+    $configure();
+
+    expect(HostConfiguration::problems())->toBe([]);
+})->with([
+    'the defaults' => [fn () => null],
+    'an upload one second inside' => [setConfig('odk-link.odk.http.upload_timeout', 299)],
+    'reads one second inside' => [setConfig('odk-link.odk.http', ['connect_timeout' => 5, 'timeout' => 149, 'upload_timeout' => 120, 'get_attempts' => 2])],
+    'no http block, as a config published before C5 has' => [setConfig('odk-link.odk.http', null)],
+]);
+
 it('knows every legacy key the design removes', function () {
     expect(HostConfiguration::LEGACY_KEYS)->toBe([
         'models.registry', 'contracts.role_resolver', 'contracts.current_owner_resolver', 'storage.xlsforms', 'storage.media',

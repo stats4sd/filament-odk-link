@@ -74,7 +74,7 @@ it('puts no exception text, class or path in the notification', function () {
 });
 
 it('falls back to the general message for a failure code that has no translation', function () {
-    failOperation(Form::factory()->create(), new OperationFailure('central_unreachable'), OperationType::Deploy);
+    failOperation(Form::factory()->create(), new OperationFailure('a_code_without_a_sentence'), OperationType::Deploy);
 
     expect($this->notifier->deliveries[0][0]->body)->toStartWith('Something went wrong.');
 });

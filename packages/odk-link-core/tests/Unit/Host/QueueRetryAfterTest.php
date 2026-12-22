@@ -10,7 +10,11 @@ use Stats4sd\OdkLink\Core\Host\Precondition;
 use Stats4sd\OdkLink\Core\Host\PreconditionLevel;
 use Stats4sd\OdkLink\Core\Models\Language;
 use Stats4sd\OdkLink\Core\Operations\OperationJob;
+use Stats4sd\OdkLink\Core\Tests\Support\FakeOdkCentral;
 use Stats4sd\OdkLink\Core\Tests\Support\TestOperationJob;
+
+// The environment check also asks ODK Central about the configured account and platform project.
+beforeEach(fn () => (new FakeOdkCentral)->hasProject(1)->fake());
 
 /** @return list<array{0: string, 1: string}>  Code and message of each queue problem. */
 function queueProblems(): array
