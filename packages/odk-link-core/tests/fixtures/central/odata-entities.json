@@ -1,0 +1,23 @@
+{
+  "source": "documented in the ODK Central API reference, not recorded",
+  "request": "GET /v1/projects/7/datasets/farms.svc/Entities",
+  "body": {
+    "@odata.context": "https://central.test/v1/projects/7/datasets/farms.svc/$metadata#Entities",
+    "value": [
+      {
+        "__id": "11111111-1111-4111-8111-111111111111",
+        "label": "Synthetic Farm One",
+        "__system": {
+          "createdAt": "2026-06-01T10:01:00.000Z",
+          "creatorId": "1",
+          "creatorName": "Synthetic Platform Account",
+          "updates": 0,
+          "updatedAt": null,
+          "version": 1,
+          "conflict": null
+        },
+        "village": "v_upper_1"
+      }
+    ]
+  }
+}

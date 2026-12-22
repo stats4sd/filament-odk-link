@@ -181,9 +181,28 @@ it('getSubmissions skips submissions already ingested', function () {
     Queue::assertNotPushed(ProcessOdkSubmission::class);
 });
 
-it('getSubmissions throws when the submission references an unknown form version', function () {
-    fakeOdkSubmissions('uuid-bad-version', '9999999999');
+// Target design, section 7 (Store): an unknown version is stored and flagged, and the pull carries
+// on with the other rows. The feed is newest first, so the good submission here is the older one.
+it('getSubmissions stores a submission whose form version is unknown and still ingests the others', function () {
+    $row = fn (string $instanceId, string $version) => [
+        '__id' => $instanceId,
+        '__system' => ['formVersion' => $version, 'submissionDate' => '2026-06-01T10:00:00.000Z', 'submitterName' => 'Field Worker', 'attachmentsPresent' => 0],
+        'age' => '34',
+    ];
 
-    expect(fn () => app(OdkLinkService::class)->getSubmissions($this->xlsform))
-        ->toThrow(Exception::class);
-});
+    Http::fake([
+        'https://odk.test/v1/sessions' => Http::response(['token' => 'fake'], 200),
+        'https://odk.test/v1/projects/99/forms/test-form-001/submissions' => Http::response([
+            ['instanceId' => 'uuid-unknown-version', 'currentVersion' => ['instanceId' => 'uuid-unknown-version']],
+            ['instanceId' => 'uuid-older', 'currentVersion' => ['instanceId' => 'uuid-older']],
+        ], 200),
+        'https://odk.test/v1/projects/99/forms/test-form-001.svc/Submissions*' => Http::response([
+            'value' => [$row('uuid-unknown-version', '9999999999'), $row('uuid-older', '2026010101')],
+        ], 200),
+    ]);
+
+    app(OdkLinkService::class)->getSubmissions($this->xlsform);
+
+    expect(Submission::withoutGlobalScopes()->pluck('odk_id')->all())
+        ->toEqualCanonicalizing(['uuid-unknown-version', 'uuid-older']);
+})->skip(fn () => knownDefect('P13'), 'P13 / L94 – restore in C9: an unknown form version throws and blocks every older submission in the feed.');

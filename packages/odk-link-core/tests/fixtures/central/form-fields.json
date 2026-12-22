@@ -1,0 +1,13 @@
+{
+  "source": "documented in the ODK Central API reference, not recorded",
+  "request": "GET /v1/projects/7/forms/synthetic_household_survey/draft/fields?odata=true",
+  "body": [
+    {
+      "path": "/hh_group",
+      "name": "hh_group",
+      "type": "structure",
+      "binary": null,
+      "selectMultiple": null
+    }
+  ]
+}

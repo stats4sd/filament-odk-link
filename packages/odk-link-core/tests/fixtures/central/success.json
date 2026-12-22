@@ -1,0 +1,7 @@
+{
+  "source": "documented in the ODK Central API reference, not recorded",
+  "request": "DELETE, publish, attachment upload, assignment and property requests",
+  "body": {
+    "success": true
+  }
+}

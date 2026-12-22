@@ -1,6 +1,5 @@
 <?php
 
-use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Stats4sd\OdkLink\Core\Contracts\SubmissionProcessor;
@@ -9,8 +8,6 @@ use Stats4sd\OdkLink\Core\Models\OdkLink\Entity;
 use Stats4sd\OdkLink\Core\Models\OdkLink\Submission;
 use Stats4sd\OdkLink\Core\Models\OdkLink\XlsformVersion;
 use Stats4sd\OdkLink\Core\Tests\Models\Team;
-
-uses(RefreshDatabase::class);
 
 class PersistedSubmissionEvidence
 {

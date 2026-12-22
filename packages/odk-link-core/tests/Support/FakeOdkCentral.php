@@ -3,102 +3,112 @@
 namespace Stats4sd\OdkLink\Core\Tests\Support;
 
 use Carbon\CarbonImmutable;
-use Closure;
 use GuzzleHttp\Promise\PromiseInterface;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 use LogicException;
+use Stats4sd\OdkLink\Core\Tests\Support\Central\AnswersEntityLists;
+use Stats4sd\OdkLink\Core\Tests\Support\Central\AnswersForms;
+use Stats4sd\OdkLink\Core\Tests\Support\Central\AnswersProjects;
+use Stats4sd\OdkLink\Core\Tests\Support\Central\AnswersSubmissions;
 
 /**
- * A stateful stand-in for one form on ODK Central, answering the URLs the core requests.
+ * A stateful, in-memory ODK Central answering the REST and OData URLs through `Http::fake`.
  *
- * Response shapes follow what ODK Central v2026.3.1 returned when probed on 2026-12-01
+ * It holds no Eloquent model and reads no table: state is seeded through its own methods or
+ * through the same HTTP calls a client makes. All data served is synthetic.
+ *
+ * Where each shape comes from:
+ *
+ * RECORDED on ODK Central v2026.3.1, 2026-12-01
  * (docs/code-reviews/2026-12-01-package-review-round-2.md, "What ODK Central v2026.3.1 really does"):
- * list and feed are newest first, an edit keeps `__id` and changes `meta.instanceID`, a deleted
- * submission vanishes, and a late attachment raises `attachmentsPresent` without touching `updatedAt`.
- * All data served is synthetic.
+ * - 401.2 for a deleted session, no token and a bad token alike; a revoked app user is 403 at once.
+ * - Roles are addressed by system name (`app-user`); role ids differ per install.
+ * - Submission list: no paging, no attachment counts, no form version; `updatedAt` null until an
+ *   edit or review; deleted rows only with `?deleted=true`.
+ * - OData feed: newest first; `$top`, `$skip`, `@odata.nextLink`, `$count`, `$select`, `$filter` on
+ *   `__system` fields; the `__system` block; repeats nested only with `$expand=*`, each instance
+ *   with its own `__id`, and no key for a repeat with no instances; GeoJSON locations and `$wkt`.
+ * - An edit keeps `__id`, changes `meta.instanceID`, raises `edits`, sets `reviewState: edited`.
+ * - A delete is soft: gone from list, feed and count, visible with `__system/deletedAt ne null`.
+ * - A review `PATCH` sets `updatedAt`; rejected rows stay in the feed.
+ * - A late attachment raises `attachmentsPresent` only; a missing attachment is the same 404 as an
+ *   unknown name.
+ * - `formVersion` is the version at first creation; older versions are still accepted after a publish.
+ * - A draft may carry the published version string; publishing it is 409.6 unless `?version=` differs.
+ * - An entity list is linked to a draft attachment automatically only when it exists at the form's
+ *   first draft; later drafts inherit the state and need `PATCH …/draft/attachments/<name>`.
+ * - `webformsEnabled: true` on new forms.
+ *
+ * DOCUMENTED in the ODK Central API reference, NOT RECORDED (key sets written from the reference,
+ * so prove them against a disposable Central before relying on a key the review did not measure):
+ * - Session, project, app user, assignment, form, draft, form attachment, field, version, dataset
+ *   and entity bodies; `{"success": true}` acknowledgements; the 409.3 and 409.15 conflicts.
+ * - The `$skiptoken` inside `@odata.nextLink`. It is opaque: follow the link, never build one.
+ * - Error `message` texts. Assert on `code`, which is the contract; the wording here is approximate.
+ * - `hash`, `sha`, `sha256`, `enketoId` and `draftToken` are synthetic digests of the uploaded bytes.
+ *
+ * NOT FAKED (the request throws a LogicException rather than guess): see `respond()`.
  */
 class FakeOdkCentral
 {
-    /** @var array<string, array<string, mixed>> */
-    private array $submissions = [];
+    use AnswersEntityLists;
+    use AnswersForms;
+    use AnswersProjects;
+    use AnswersSubmissions;
 
     /** @var array<int, string> */
     private array $liveTokens = [];
 
     private int $sessionsOpened = 0;
 
+    private int $lastActorId = 100;
+
     private CarbonImmutable $clock;
 
-    private ?Closure $beforeNextFeedResponse = null;
+    /** @var ?array{email: string, password: string} */
+    private ?array $credentials = null;
 
-    public function __construct(
-        private int $projectId,
-        private string $formId,
-        private string $formVersion,
-    ) {
+    /** @var array<int, array{method: string, route: string, times: int, status: ?int, code: ?float, message: ?string}> */
+    private array $failures = [];
+
+    /** @var array<int, string> */
+    private array $requests = [];
+
+    /** Passing a project and form seeds one published form and makes it the target of `submit()` and friends. */
+    public function __construct(?int $projectId = null, ?string $formId = null, ?string $formVersion = null)
+    {
         $this->clock = CarbonImmutable::parse('2026-06-01T10:00:00.000Z');
-    }
 
-    /**
-     * @param  array<string, mixed>  $answers  form fields as the feed nests them; repeats are lists of instances
-     * @param  array<string, ?string>  $attachments  file name => bytes, or null for a file the device has not uploaded yet
-     */
-    public function submit(string $instanceId, array $answers, ?string $formVersion = null, array $attachments = []): void
-    {
-        $this->submissions[$instanceId] = [
-            'instanceId' => $instanceId,
-            'currentInstanceId' => $instanceId,
-            'answers' => $answers,
-            'formVersion' => $formVersion ?? $this->formVersion,
-            'createdAt' => $this->tick(),
-            'versionCreatedAt' => $this->timestamp(),
-            'updatedAt' => null,
-            'deletedAt' => null,
-            'reviewState' => null,
-            'edits' => 0,
-            'attachments' => $attachments,
-        ];
-    }
-
-    /** An edit as Enketo or Collect send it: same logical submission, new instance id. */
-    public function edit(string $instanceId, array $answers): string
-    {
-        $submission = $this->submissions[$instanceId];
-        $edits = $submission['edits'] + 1;
-        $editedAt = $this->tick();
-
-        $this->submissions[$instanceId] = [
-            ...$submission,
-            'currentInstanceId' => "{$instanceId}-edit-{$edits}",
-            'answers' => [...$submission['answers'], ...$answers],
-            'versionCreatedAt' => $editedAt,
-            'updatedAt' => $editedAt,
-            'reviewState' => 'edited',
-            'edits' => $edits,
-        ];
-
-        return "{$instanceId}-edit-{$edits}";
-    }
-
-    public function review(string $instanceId, ?string $reviewState): void
-    {
-        $this->submissions[$instanceId]['reviewState'] = $reviewState;
-        $this->submissions[$instanceId]['updatedAt'] = $this->tick();
-    }
-
-    public function delete(string $instanceId): void
-    {
-        $this->submissions[$instanceId]['deletedAt'] = $this->tick();
-    }
-
-    public function uploadAttachment(string $instanceId, string $name, string $bytes): void
-    {
-        if (! array_key_exists($name, $this->submissions[$instanceId]['attachments'])) {
-            throw new LogicException("ODK Central refuses an attachment the submission does not expect: {$name}");
+        if ($projectId === null) {
+            return;
         }
 
-        $this->submissions[$instanceId]['attachments'][$name] = $bytes;
+        $this->hasProject($projectId, "Synthetic Project {$projectId}");
+
+        if ($formId === null) {
+            return;
+        }
+
+        $this->hasPublishedForm($projectId, $formId, $formVersion ?? '1');
+        $this->useForm($projectId, $formId);
+    }
+
+    /** Route every outgoing request of the HTTP client to this fake. */
+    public function fake(): static
+    {
+        Http::fake(fn (Request $request) => $this->respond($request));
+
+        return $this;
+    }
+
+    /** Only these credentials open a session; without this call any credentials do. */
+    public function acceptOnly(string $email, string $password): static
+    {
+        $this->credentials = ['email' => $email, 'password' => $password];
+
+        return $this;
     }
 
     public function invalidateSessions(): void
@@ -111,39 +121,107 @@ class FakeOdkCentral
         return $this->sessionsOpened;
     }
 
-    /** Run something while a pull is between reading the list and reading the feed, as an overlapping pull would. */
-    public function beforeNextFeedResponse(Closure $callback): void
+    /**
+     * Answer the next matching request(s) with a failure instead of handling them. State is untouched.
+     *
+     * With a `$code` the body is Central's JSON problem (`message`, `code`). Without one it is the
+     * HTML page a proxy in front of Central returns for a 502 or 503, which is not JSON.
+     *
+     * @param  string  $route  the path after `/v1`, with `*` wildcards, for example `/projects/99/forms/*`
+     */
+    public function failNext(string $method, string $route, int $status = 503, ?float $code = null, ?string $message = null, int $times = 1): static
     {
-        $this->beforeNextFeedResponse = $callback;
+        $this->failures[] = ['method' => strtoupper($method), 'route' => $route, 'times' => $times, 'status' => $status, 'code' => $code, 'message' => $message];
+
+        return $this;
     }
 
+    /** Make the next matching request(s) fail to connect, as a timeout does. State is untouched. */
+    public function timeOutNext(string $method, string $route, int $times = 1): static
+    {
+        $this->failures[] = ['method' => strtoupper($method), 'route' => $route, 'times' => $times, 'status' => null, 'code' => null, 'message' => null];
+
+        return $this;
+    }
+
+    /**
+     * Every request received, as `METHOD /route`, in order. Includes the ones answered with an injected failure.
+     *
+     * @return array<int, string>
+     */
+    public function requests(?string $method = null, string $route = '*'): array
+    {
+        return array_values(array_filter(
+            $this->requests,
+            fn (string $line) => Str::is(($method === null ? '*' : strtoupper($method)) . " {$route}", $line),
+        ));
+    }
+
+    /**
+     * Not faked, and answered with a LogicException so a test cannot mistake it for Central:
+     * OpenRosa (`formList`, XML submission upload) and submission creation or edit over REST
+     * (use `submit()` and `edit()`), draft submissions, submission versions, audits and comments,
+     * `/roles`, web users, form and submission CSV or zip exports, entity restore, purge and
+     * `$filter` on the entity feed, XLSForm conversion errors and warnings (400.15, 400.16:
+     * inject them with `failNext()`), encryption, public links, backups and analytics.
+     */
     public function respond(Request $request): PromiseInterface
     {
         $path = rawurldecode((string) parse_url($request->url(), PHP_URL_PATH));
+        $route = Str::after($path, '/v1');
         parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
+        $method = strtoupper($request->method());
 
-        if (str_ends_with($path, '/v1/sessions')) {
-            return $this->openSession();
+        $this->requests[] = "{$method} {$route}";
+
+        $failure = $this->takeFailure($method, $route);
+
+        if ($failure !== null) {
+            return $failure($request);
+        }
+
+        if ($route === '/sessions' && $method === 'POST') {
+            return $this->openSession($request);
+        }
+
+        if (preg_match('#^/key/([^/]+)(/.*)$#', $route, $found) === 1) {
+            return $this->respondToAppUser($found[1], $method, $found[2]);
         }
 
         if (! $this->isAuthenticated($request)) {
-            return Http::response(['message' => 'Could not authenticate with the provided credentials.', 'code' => 401.2], 401);
+            return $this->problem(401.2, 'Could not authenticate with the provided credentials.');
         }
 
-        $form = preg_quote("/v1/projects/{$this->projectId}/forms/{$this->formId}", '#');
+        if ($method === 'DELETE' && preg_match('#^/sessions/([^/]+)$#', $route, $found) === 1) {
+            $this->liveTokens = array_values(array_diff($this->liveTokens, [$found[1]]));
 
-        return match (true) {
-            preg_match("#{$form}\.svc/Submissions$#", $path) === 1 => $this->feed($query),
-            preg_match("#{$form}/submissions$#", $path) === 1 => $this->listing($query),
-            preg_match("#{$form}/submissions/([^/]+)$#", $path, $found) === 1 => $this->single($found[1], $request->hasHeader('X-Extended-Metadata', 'true')),
-            preg_match("#{$form}/submissions/([^/]+)/attachments$#", $path, $found) === 1 => $this->attachments($found[1]),
-            preg_match("#{$form}/submissions/([^/]+)/attachments/([^/]+)$#", $path, $found) === 1 => $this->attachment($found[1], $found[2]),
-            default => Http::response(['message' => "not faked: {$request->method()} {$request->url()}"], 404),
-        };
+            return $this->success();
+        }
+
+        $routes = [
+            ...$this->submissionRoutes(),
+            ...$this->entityListRoutes(),
+            ...$this->formRoutes(),
+            ...$this->projectRoutes(),
+        ];
+
+        foreach ($routes as [$routeMethod, $pattern, $handler]) {
+            if ($routeMethod === $method && preg_match($pattern, $route, $found) === 1) {
+                return $handler($request, $query, ...array_slice($found, 1));
+            }
+        }
+
+        throw new LogicException("FakeOdkCentral does not fake {$method} {$request->url()}");
     }
 
-    private function openSession(): PromiseInterface
+    private function openSession(Request $request): PromiseInterface
     {
+        $given = ['email' => $request['email'] ?? null, 'password' => $request['password'] ?? null];
+
+        if ($this->credentials !== null && $given !== $this->credentials) {
+            return $this->problem(401.2, 'Could not authenticate with the provided credentials.');
+        }
+
         $this->sessionsOpened++;
         $token = "synthetic-session-{$this->sessionsOpened}";
         $this->liveTokens[] = $token;
@@ -163,289 +241,80 @@ class FakeOdkCentral
         return in_array($token, $this->liveTokens, true);
     }
 
-    /** @param  array<string, mixed>  $query */
-    private function listing(array $query): PromiseInterface
+    /** @return ?callable(Request): PromiseInterface */
+    private function takeFailure(string $method, string $route): ?callable
     {
-        $wantsDeleted = ($query['deleted'] ?? 'false') === 'true';
+        foreach ($this->failures as $index => $failure) {
+            if ($failure['method'] !== $method || ! Str::is($failure['route'], $route)) {
+                continue;
+            }
 
-        $rows = collect($this->newestFirst())
-            ->filter(fn (array $submission) => ($submission['deletedAt'] !== null) === $wantsDeleted)
-            ->map(fn (array $submission) => $this->listRow($submission, extended: false))
-            ->values()
-            ->all();
+            $this->failures[$index]['times']--;
 
-        return Http::response($rows, 200);
+            if ($this->failures[$index]['times'] <= 0) {
+                unset($this->failures[$index]);
+            }
+
+            return match (true) {
+                $failure['status'] === null => Http::failedConnection('cURL error 28: Operation timed out (synthetic)'),
+                $failure['code'] !== null => fn () => Http::response(['message' => $failure['message'] ?? 'Synthetic failure.', 'code' => $failure['code']], $failure['status']),
+                default => fn () => Http::response(
+                    "<html><head><title>{$failure['status']} Synthetic Gateway Failure</title></head><body></body></html>",
+                    $failure['status'],
+                    ['Content-Type' => 'text/html'],
+                ),
+            };
+        }
+
+        return null;
     }
 
-    private function single(string $instanceId, bool $extended): PromiseInterface
+    /** @param  array<mixed>|string  $body */
+    private function json(array | string $body, int $status = 200): PromiseInterface
     {
-        $submission = $this->submissions[$instanceId] ?? null;
-
-        if ($submission === null || $submission['deletedAt'] !== null) {
-            return $this->notFound();
-        }
-
-        return Http::response($this->listRow($submission, $extended), 200);
+        return Http::response($body, $status);
     }
 
-    /** @param  array<string, mixed>  $query */
-    private function feed(array $query): PromiseInterface
+    private function success(): PromiseInterface
     {
-        if ($this->beforeNextFeedResponse !== null) {
-            $callback = $this->beforeNextFeedResponse;
-            $this->beforeNextFeedResponse = null;
-            $callback();
-        }
+        return Http::response(['success' => true], 200);
+    }
 
-        $clauses = $this->parseFilter($query['$filter'] ?? '');
-
-        if ($clauses === null) {
-            return Http::response(['message' => 'The requested feature $filter expression is not supported by this server.', 'code' => 501.5], 501);
-        }
-
-        $asksForDeleted = collect($clauses)->contains(fn (array $clause) => $clause['field'] === 'deletedAt');
-        $expand = ($query['$expand'] ?? null) === '*';
-
-        $rows = collect($this->newestFirst())
-            ->filter(fn (array $submission) => $asksForDeleted || $submission['deletedAt'] === null)
-            ->filter(fn (array $submission) => $this->matchesFilter($this->system($submission), $clauses))
-            ->map(fn (array $submission) => $this->feedRow($submission, $expand))
-            ->values()
-            ->all();
-
+    /** @param  ?array<string, mixed>  $details */
+    private function problem(float $code, string $message, ?array $details = null): PromiseInterface
+    {
         return Http::response([
-            '@odata.context' => "https://odk.test/v1/projects/{$this->projectId}/forms/{$this->formId}.svc/\$metadata#Submissions",
-            'value' => $rows,
-        ], 200);
-    }
-
-    private function attachments(string $instanceId): PromiseInterface
-    {
-        $submission = $this->submissions[$instanceId] ?? null;
-
-        if ($submission === null || $submission['deletedAt'] !== null) {
-            return $this->notFound();
-        }
-
-        $rows = collect($submission['attachments'])
-            ->map(fn (?string $bytes, string $name) => ['name' => $name, 'exists' => $bytes !== null])
-            ->values()
-            ->all();
-
-        return Http::response($rows, 200);
-    }
-
-    private function attachment(string $instanceId, string $name): PromiseInterface
-    {
-        $bytes = $this->submissions[$instanceId]['attachments'][$name] ?? null;
-
-        if ($bytes === null) {
-            return $this->notFound();
-        }
-
-        return Http::response($bytes, 200, ['Content-Type' => 'image/jpeg']);
+            'message' => $message,
+            'code' => $code,
+            ...($details === null ? [] : ['details' => $details]),
+        ], (int) floor($code));
     }
 
     private function notFound(): PromiseInterface
     {
-        return Http::response(['message' => 'Could not find the resource you were looking for.', 'code' => 404.1], 404);
+        return $this->problem(404.1, 'Could not find the resource you were looking for.');
     }
 
-    /** @return array<int, array<string, mixed>> */
-    private function newestFirst(): array
+    private function forbidden(): PromiseInterface
     {
-        return collect($this->submissions)
-            ->sortByDesc('createdAt')
-            ->values()
-            ->all();
+        return $this->problem(403.1, 'The authentication you provided does not have rights to perform that action.');
     }
 
-    /**
-     * @param  array<string, mixed>  $submission
-     * @return array<string, mixed>
-     */
-    private function listRow(array $submission, bool $extended): array
+    /** @param  array<string, string>  $fieldsAndValues */
+    private function alreadyExists(array $fieldsAndValues): PromiseInterface
     {
-        $submitter = [
-            'id' => 5,
-            'type' => 'field_key',
-            'displayName' => 'Field Worker',
-            'createdAt' => '2026-05-01T08:00:00.000Z',
-            'updatedAt' => null,
-            'deletedAt' => null,
-        ];
+        $fields = implode(',', array_keys($fieldsAndValues));
+        $values = implode(',', $fieldsAndValues);
 
-        return [
-            'instanceId' => $submission['instanceId'],
-            'submitterId' => 5,
-            'deviceId' => 'collect:synthetic-device',
-            'createdAt' => $submission['createdAt'],
-            'updatedAt' => $submission['updatedAt'],
-            'reviewState' => $submission['reviewState'],
-            'userAgent' => 'synthetic-collect/1.0',
-            'deletedAt' => $submission['deletedAt'],
-            ...($extended ? ['submitter' => $submitter] : []),
-            'currentVersion' => [
-                'submitterId' => 5,
-                'createdAt' => $submission['versionCreatedAt'],
-                'instanceName' => null,
-                'instanceId' => $submission['currentInstanceId'],
-                'current' => true,
-                'deviceId' => 'collect:synthetic-device',
-                'userAgent' => 'synthetic-collect/1.0',
-                ...($extended ? ['submitter' => $submitter] : []),
-            ],
-        ];
+        return $this->problem(409.3, "A resource already exists with {$fields} value(s) of {$values}.", [
+            'fields' => array_keys($fieldsAndValues),
+            'values' => array_values($fieldsAndValues),
+        ]);
     }
 
-    /**
-     * @param  array<string, mixed>  $submission
-     * @return array<string, mixed>
-     */
-    private function feedRow(array $submission, bool $expand): array
+    private function nextActorId(): int
     {
-        return [
-            '__id' => $submission['instanceId'],
-            '__system' => $this->system($submission),
-            'meta' => ['instanceID' => $submission['currentInstanceId']],
-            ...$this->withRepeats($submission['answers'], $submission['instanceId'], "Submissions('{$submission['instanceId']}')", $expand),
-        ];
-    }
-
-    /**
-     * @param  array<string, mixed>  $submission
-     * @return array<string, mixed>
-     */
-    private function system(array $submission): array
-    {
-        return [
-            'submissionDate' => $submission['createdAt'],
-            'updatedAt' => $submission['updatedAt'],
-            'submitterId' => '5',
-            'submitterName' => 'Field Worker',
-            'attachmentsPresent' => count(array_filter($submission['attachments'], fn (?string $bytes) => $bytes !== null)),
-            'attachmentsExpected' => count($submission['attachments']),
-            'status' => null,
-            'reviewState' => $submission['reviewState'],
-            'deviceId' => 'collect:synthetic-device',
-            'edits' => $submission['edits'],
-            'formVersion' => $submission['formVersion'],
-            'deletedAt' => $submission['deletedAt'],
-        ];
-    }
-
-    /**
-     * Repeats come back as a navigation link, plus (only with `$expand=*`) the instances, each with its own `__id`.
-     *
-     * @param  array<string, mixed>  $fields
-     * @return array<string, mixed>
-     */
-    private function withRepeats(array $fields, string $parentId, string $parentLink, bool $expand): array
-    {
-        $row = [];
-
-        foreach ($fields as $name => $value) {
-            if (! $this->isRepeat($value)) {
-                $row[$name] = $value;
-
-                continue;
-            }
-
-            $row["{$name}@odata.navigationLink"] = "{$parentLink}/{$name}";
-
-            if (! $expand) {
-                continue;
-            }
-
-            $row[$name] = [];
-
-            foreach ($value as $position => $instance) {
-                $repeatId = sha1("{$parentId}/{$name}/{$position}");
-
-                $row[$name][] = [
-                    ...$this->withRepeats($instance, $repeatId, "{$parentLink}/{$name}('{$repeatId}')", $expand),
-                    '__id' => $repeatId,
-                ];
-            }
-        }
-
-        return $row;
-    }
-
-    private function isRepeat(mixed $value): bool
-    {
-        if (! is_array($value) || $value === []) {
-            return false;
-        }
-
-        if (! array_is_list($value)) {
-            return false;
-        }
-
-        return is_array($value[0]);
-    }
-
-    /**
-     * Central filters the feed on `__system` fields only; anything else is a 501.5 (null here).
-     *
-     * @return ?array<int, array{field: string, operator: string, value: ?string}>
-     */
-    private function parseFilter(string $filter): ?array
-    {
-        if (trim($filter) === '') {
-            return [];
-        }
-
-        $clauses = [];
-
-        foreach (explode(' and ', $filter) as $expression) {
-            $matched = preg_match('#^__system/(submissionDate|updatedAt|deletedAt|reviewState) (eq|ne|gt|ge|lt|le) (.+)$#', trim($expression), $found);
-
-            if ($matched !== 1) {
-                return null;
-            }
-
-            $clauses[] = [
-                'field' => $found[1],
-                'operator' => $found[2],
-                'value' => $found[3] === 'null' ? null : trim($found[3], "'"),
-            ];
-        }
-
-        return $clauses;
-    }
-
-    /**
-     * @param  array<string, mixed>  $system
-     * @param  array<int, array{field: string, operator: string, value: ?string}>  $clauses
-     */
-    private function matchesFilter(array $system, array $clauses): bool
-    {
-        foreach ($clauses as $clause) {
-            $actual = $system[$clause['field']];
-            $expected = $clause['value'];
-
-            if ($clause['field'] !== 'reviewState') {
-                $actual = $actual === null ? null : CarbonImmutable::parse($actual)->getPreciseTimestamp();
-                $expected = $expected === null ? null : CarbonImmutable::parse($expected)->getPreciseTimestamp();
-            }
-
-            $matches = match (true) {
-                $clause['operator'] === 'eq' => $actual === $expected,
-                $clause['operator'] === 'ne' => $actual !== $expected,
-                $actual === null, $expected === null => false,
-                $clause['operator'] === 'gt' => $actual > $expected,
-                $clause['operator'] === 'ge' => $actual >= $expected,
-                $clause['operator'] === 'lt' => $actual < $expected,
-                default => $actual <= $expected,
-            };
-
-            if (! $matches) {
-                return false;
-            }
-        }
-
-        return true;
+        return ++$this->lastActorId;
     }
 
     private function tick(): string

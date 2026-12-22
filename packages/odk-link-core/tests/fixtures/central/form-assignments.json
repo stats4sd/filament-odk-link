@@ -1,0 +1,10 @@
+{
+  "source": "documented in the ODK Central API reference, not recorded; the role is addressed by system name and its id differs per install (recorded on ODK Central v2026.3.1 (review round 2, 2026-12-01))",
+  "request": "GET /v1/projects/7/forms/synthetic_household_survey/assignments",
+  "body": [
+    {
+      "actorId": 101,
+      "roleId": 25
+    }
+  ]
+}

@@ -27,6 +27,8 @@ class User extends Authenticatable implements FilamentUser, HasTenants, Platform
     use HasRoles;
     use Notifiable;
 
+    public const string AccessAdminPanel = 'access admin panel';
+
     /**
      * @return array<string, string>
      */
@@ -44,10 +46,17 @@ class User extends Authenticatable implements FilamentUser, HasTenants, Platform
         return $this->belongsToMany(Team::class)->withTimestamps();
     }
 
-    // Reference app: every user may enter every panel. Recipient roles are a host choice; applications must supply their own authorization policies.
+    /**
+     * The admin panel needs the host's `access admin panel` permission. The team panel is open to
+     * every user and narrowed by tenancy. Neither rule grants package authorization.
+     */
     public function canAccessPanel(Panel $panel): bool
     {
-        return true;
+        if ($panel->getId() !== 'admin') {
+            return true;
+        }
+
+        return $this->can(self::AccessAdminPanel);
     }
 
     /** @return Collection<int, Team> */

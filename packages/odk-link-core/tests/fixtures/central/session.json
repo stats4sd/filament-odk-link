@@ -1,0 +1,10 @@
+{
+  "source": "documented in the ODK Central API reference, not recorded",
+  "request": "POST /v1/sessions",
+  "body": {
+    "token": "synthetic-session-token",
+    "csrf": "synthetic-csrf-token",
+    "expiresAt": "2026-06-02T10:00:00.000Z",
+    "createdAt": "2026-06-01T10:00:00.000Z"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "source": "documented in the ODK Central API reference, not recorded",
+  "request": "POST /v1/projects",
+  "body": {
+    "id": 8,
+    "name": "Synthetic Team Project",
+    "description": null,
+    "archived": false,
+    "keyId": null,
+    "createdAt": "2026-06-01T10:01:00.000Z",
+    "updatedAt": null,
+    "deletedAt": null
+  }
+}

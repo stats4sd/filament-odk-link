@@ -1,0 +1,59 @@
+{
+  "source": "recorded on ODK Central v2026.3.1 (review round 2, 2026-12-01); repeats nest only with $expand=*, each instance has its own __id, a location is a GeoJSON point",
+  "request": "GET /v1/projects/7/forms/synthetic_household_survey.svc/Submissions?$expand=*",
+  "body": {
+    "@odata.context": "https://central.test/v1/projects/7/forms/synthetic_household_survey.svc/$metadata#Submissions",
+    "value": [
+      {
+        "__id": "uuid:hh-1",
+        "__system": {
+          "submissionDate": "2026-06-01T10:01:00.000Z",
+          "updatedAt": null,
+          "submitterId": "5",
+          "submitterName": "Field Worker",
+          "attachmentsPresent": 0,
+          "attachmentsExpected": 1,
+          "status": null,
+          "reviewState": null,
+          "deviceId": "collect:synthetic-device",
+          "edits": 0,
+          "formVersion": "2026010101",
+          "deletedAt": null
+        },
+        "meta": {
+          "instanceID": "uuid:hh-1"
+        },
+        "respondent_name": "Synthetic Respondent",
+        "hh_size": 0,
+        "location": {
+          "type": "Point",
+          "coordinates": [
+            10.5,
+            20.25,
+            300
+          ],
+          "properties": {
+            "accuracy": 4.5
+          }
+        },
+        "photo": "photo.jpg",
+        "crop_rep@odata.navigationLink": "Submissions('uuid:hh-1')/crop_rep",
+        "crop_rep": [
+          {
+            "crop": "maize",
+            "area": 1.5,
+            "plot_rep@odata.navigationLink": "Submissions('uuid:hh-1')/crop_rep('synthetic-repeat-id')/plot_rep",
+            "plot_rep": [
+              {
+                "plot_name": "maize-plot1",
+                "plot_trees": 0,
+                "__id": "synthetic-nested-repeat-id"
+              }
+            ],
+            "__id": "synthetic-repeat-id"
+          }
+        ]
+      }
+    ]
+  }
+}

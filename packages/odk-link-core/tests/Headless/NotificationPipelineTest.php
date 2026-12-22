@@ -1,14 +1,11 @@
 <?php
 
 use Illuminate\Database\Eloquent\ModelNotFoundException;
-use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\HtmlString;
 use Illuminate\Support\Str;
 use Stats4sd\OdkLink\Core\Contracts\OperationNotifier;
@@ -26,8 +23,6 @@ use Stats4sd\OdkLink\Core\Support\OperationNotification;
 use Stats4sd\OdkLink\Core\Tests\Models\Team;
 use Stats4sd\OdkLink\Core\Tests\Models\User;
 
-uses(RefreshDatabase::class);
-
 class CapturedOperationNotifications implements OperationNotifier
 {
     public array $deliveries = [];
@@ -39,11 +34,6 @@ class CapturedOperationNotifications implements OperationNotifier
 }
 
 beforeEach(function () {
-    Schema::create('users', function (Blueprint $table) {
-        $table->id();
-        $table->string('name');
-        $table->timestamps();
-    });
     $this->notifier = new CapturedOperationNotifications;
     app()->instance(OperationNotifier::class, $this->notifier);
     $this->actor = User::create(['name' => 'Initiator']);

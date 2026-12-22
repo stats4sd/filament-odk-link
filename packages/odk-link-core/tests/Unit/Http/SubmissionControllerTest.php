@@ -1,7 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\DB;
-use Stats4sd\OdkLink\Core\Models\OdkLink\Submission;
+use Illuminate\Support\Facades\Route;
 use Stats4sd\OdkLink\Core\Services\OdkLinkService;
 
 beforeEach(function () {
@@ -43,23 +43,18 @@ beforeEach(function () {
     ]);
 });
 
-it('calls updateSubmission for the bound submission and redirects to the default return url', function () {
+// Target design: the edit-return route is removed (C2, ledger L84). Until then it is reachable by
+// a guest and calls Central with the platform's credentials (review P2).
+
+it('does not register the submission update route', function () {
+    expect(Route::has('submission.update'))->toBeFalse();
+})->skip(fn () => knownDefect('P2'), 'P2 / L84 – restore in C2: the guest-reachable submission update route is still registered.');
+
+it('answers 404 at the old submission update URL without calling Central', function () {
     $service = Mockery::mock(OdkLinkService::class);
-    $service->shouldReceive('updateSubmission')
-        ->once()
-        ->with(Mockery::on(fn (Submission $s) => $s->id === $this->submissionId));
+    $service->shouldNotReceive('updateSubmission');
     app()->instance(OdkLinkService::class, $service);
 
-    $this->get(route('submission.update', ['submission' => $this->submissionId]))
-        ->assertRedirect('/');
-});
-
-it('redirects to the stored submission_return_url when one is set in the session', function () {
-    $service = Mockery::mock(OdkLinkService::class);
-    $service->shouldReceive('updateSubmission')->once();
-    app()->instance(OdkLinkService::class, $service);
-
-    $this->withSession(['submission_return_url' => '/back/here'])
-        ->get(route('submission.update', ['submission' => $this->submissionId]))
-        ->assertRedirect('/back/here');
-});
+    $this->get("/odk/submissions/{$this->submissionId}/update")
+        ->assertNotFound();
+})->skip(fn () => knownDefect('P2'), 'P2 / L84 – restore in C2: a guest request re-projects the submission with platform credentials and is redirected.');

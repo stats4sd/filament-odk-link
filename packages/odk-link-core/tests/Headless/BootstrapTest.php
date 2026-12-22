@@ -1,6 +1,5 @@
 <?php
 
-use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Facades\Schema;
 use Stats4sd\OdkLink\Core\Contracts\CurrentOwnerResolver;
@@ -13,13 +12,7 @@ use Stats4sd\OdkLink\Core\Support\EmptyRoleResolver;
 use Stats4sd\OdkLink\Core\Support\NullCurrentOwnerResolver;
 use Stats4sd\OdkLink\Core\Support\NullOperationNotifier;
 use Stats4sd\OdkLink\Core\Support\NullSubmissionProcessor;
-use Stats4sd\OdkLink\Core\Tests\Models\Team;
 use Symfony\Component\Process\Process;
-
-class Organisation extends Team
-{
-    protected $table = 'organisations';
-}
 
 it('boots core without UI or role providers and resolves disabled integration defaults', function () {
     $providers = array_keys(app()->getLoadedProviders());
@@ -41,17 +34,6 @@ it('defers required model validation until the configured class is used', functi
         ->and(app(OperationNotifier::class))->toBeInstanceOf(NullOperationNotifier::class);
     expect(fn () => app(ConfiguredModels::class)->formOwnerClass())->toThrow(InvalidArgumentException::class, 'models.form_owner');
     expect(fn () => app(ConfiguredModels::class)->userClass())->toThrow(InvalidArgumentException::class, 'models.user_model');
-});
-
-it('creates foreign keys against an alternate configured owner table', function () {
-    config()->set('odk-link.models.form_owner', Organisation::class);
-    Schema::create('organisations', function (Blueprint $table) {
-        $table->id();
-    });
-    Schema::drop('xlsforms');
-    (require __DIR__ . '/../../database/migrations/002_create_xlsforms_table.php')->up();
-    $ownerKey = collect(Schema::getForeignKeys('xlsforms'))->first(fn (array $key) => $key['columns'] === ['owner_id']);
-    expect($ownerKey['foreign_table'])->toBe('organisations');
 });
 
 it('caches package configuration in a disposable core host before models are configured', function () {

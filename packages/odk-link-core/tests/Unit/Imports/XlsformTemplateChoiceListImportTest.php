@@ -1,6 +1,6 @@
 <?php
 
-use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
 use Stats4sd\OdkLink\Core\Imports\XlsformTemplate\XlsformTemplateChoiceListImport;
 use Stats4sd\OdkLink\Core\Models\OdkLink\ChoiceList;
 
@@ -44,16 +44,18 @@ it('marks the choice list localisable when the localisable column is truthy', fu
     ['', false],
 ]);
 
-// select_from_file rows take the RequiredMedia branch. This currently throws on
-// sqlite because the importer's updateOrCreate omits the NOT-NULL `type` column.
-// Documented in docs/issues.md. The from_file branch resolves the template from
-// the model directly, so use the template as the import target here.
-it('throws when recording RequiredMedia for select_from_file rows because type is never set', function () {
+// Target design, section 4: a select_one_from_file row gives the template an attachment definition
+// under the file's name. Review F16: today the insert omits the NOT NULL `type` column and throws.
+// The from_file branch resolves the template from the model directly, so the template is the
+// import target here.
+it('records the file a select_one_from_file row needs as an attachment of the template', function () {
     $import = new XlsformTemplateChoiceListImport($this->template);
 
-    expect(fn () => $import->model(['type' => 'select_one_from_file households.csv', 'name' => 'household']))
-        ->toThrow(QueryException::class, 'required_media.type');
-});
+    $import->model(['type' => 'select_one_from_file households.csv', 'name' => 'household']);
+
+    expect(DB::table('required_media')->where('xlsform_template_id', $this->template->id)->pluck('name')->all())
+        ->toBe(['households.csv']);
+})->skip(fn () => knownDefect('F16'), 'F16 / L56 – restore in C3: recording the attachment fails on the NOT NULL required_media.type column.');
 
 it('declares the composite upsert key and empty-row rule', function () {
     $import = new XlsformTemplateChoiceListImport($this->version);

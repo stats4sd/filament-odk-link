@@ -1,0 +1,25 @@
+{
+  "source": "documented in the ODK Central API reference, not recorded",
+  "request": "POST /v1/projects/7/datasets and GET /v1/projects/7/datasets/farms",
+  "body": {
+    "name": "farms",
+    "createdAt": "2026-06-01T10:01:00.000Z",
+    "projectId": 7,
+    "approvalRequired": false,
+    "properties": [
+      {
+        "name": "village",
+        "publishedAt": "2026-06-01T10:01:00.000Z",
+        "odataName": "village",
+        "forms": []
+      }
+    ],
+    "linkedForms": [
+      {
+        "xmlFormId": "synthetic_household_survey",
+        "name": "Synthetic Household Survey"
+      }
+    ],
+    "sourceForms": []
+  }
+}
