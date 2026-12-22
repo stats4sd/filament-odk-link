@@ -51,6 +51,21 @@ return [
         'middleware' => ['web', 'auth'],
     ],
 
+    'operations' => [
+        // The queue connection and queue for operation jobs. Null uses the application's defaults. The
+        // connection's retry_after must exceed running_timeout.
+        'connection' => env('ODK_LINK_QUEUE_CONNECTION'),
+        'queue' => env('ODK_LINK_QUEUE'),
+        'queued_timeout' => 900,   // seconds an operation may wait for a worker
+        'running_timeout' => 600,  // seconds between checkpoints before takeover
+        // Schedules odk-link:close-expired-operations every minute. Needs the application scheduler to run.
+        'close_expired_schedule' => true,
+    ],
+
+    'notifications' => [
+        'repeat_after' => 1440, // minutes before the same cause notifies again
+    ],
+
     'languages' => [
         // Regional tags installed by odk-link:install-languages on top of ISO 639-1.
         'additional' => [], // 'fr-SN' => 'French (Senegal)'

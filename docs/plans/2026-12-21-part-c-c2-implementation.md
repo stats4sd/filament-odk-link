@@ -1,8 +1,8 @@
 # Part C, milestone C2: implementation design
 
-**Status**: In Progress
+**Status**: Completed
 
-C2a ([change log](../change-logs/2026-12-21-part-c-c2a-schema-and-models.md)) and C2b ([change log](../change-logs/2026-12-21-part-c-c2b-host-api.md)) are done. C2c remains.
+Change logs: [C2a](../change-logs/2026-12-21-part-c-c2a-schema-and-models.md), [C2b](../change-logs/2026-12-21-part-c-c2b-host-api.md), [C2c](../change-logs/2026-12-21-part-c-c2c-operations.md). Each lists where the implementation differs from this document.
 
 Implementation design for [C2 of the Part C plan](2026-12-01-part-c-redesign.md#c2-fresh-schema-contracts-permissions-and-operations). It turns [sections 1–3 of the target design](2026-11-27-target-design.md#2-schema) into columns, signatures and tests. Acceptance is in the [requirements ledger](2026-11-27-hotfix-requirements-ledger.md) (L53, L54, L74, L82, L83, L84). The findings it closes are in the [round-two review](../code-reviews/2026-12-01-package-review-round-2.md). The [HTML decision record](../ODK%20Link%20Target%20Design.html#data-model) supplied column hints; where it differs from the target design the target design wins ([section 9](#9-conflicts-between-the-html-record-and-the-target-design)).
 
@@ -1101,6 +1101,8 @@ Every guarded statement has the same predicate: `WHERE id = :id AND active_lock 
 - `$tries = 1`, `$failOnTimeout = true`, `$timeout` below `running_timeout`. Queue connection and name from config.
 - `handle()`: `HostConfiguration::assertValid()`, `claim()` (or `share()`), re-check that the subject exists and the owner is active (else `fail()` with `subject_missing` or `owner_inactive`), then `run(OperationHandle $handle)`. Any other `Throwable` becomes `fail()` with a classified `OperationFailure`.
 - `failed(Throwable $e)`: `Operations::abandon($operationId, $e)`, which fails the row only if it is still active. This covers a worker killed by timeout. With `$tries = 1` there is never a legitimate second attempt of the same row, and a successor has a different id.
+
+As built: the holder is read with `lockForUpdate()`, because a REPEATABLE READ snapshot can miss a holder committed later. A timed-out run also gets a `cause_key` and an error entry. `share()` moves the run to running and heartbeats. `checkpoint()` and `complete()` merge counts and context. `increment()` does not extend the deadline. An archive run is authorised at platform scope with no subject.
 
 ### 5.5 Outcome events
 

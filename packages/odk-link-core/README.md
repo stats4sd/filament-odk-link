@@ -231,7 +231,49 @@ Keep the directory outside the web root and any other disk that serves files. Di
 - The `auth` middleware needs to know where guests go: a route named `login`, or `$middleware->redirectGuestsTo(...)` in `bootstrap/app.php`.
 - With `routes.enabled` set to `false`, call `Actions\DownloadFile::handle(Actor $by, Media $media)` from your own controller. It applies the same check and returns the same response.
 
+## Operations
+
+Every long-running piece of work (a template import, a deploy, a pull) is one row in `odk_operations`, started, claimed and finished through `Operations\Operations`. The row is the lock, the progress report and the history.
+
+```php
+$operation = app(Operations::class)->start(
+    OperationType::TemplateImport,
+    $template,
+    Actor::user($request->user()),
+    job: fn (Operation $operation) => new ImportTemplate($operation->id),
+);
+```
+
+- **One run at a time.** A subject has at most one content run (import, deploy, publish, translation import, archive) and one pull or sync at a time. A second start throws `Exceptions\OperationAlreadyRunning`; `Exceptions\OwnerArchiving` is thrown while the owner is being archived. Neither is an authorisation failure: show the user the matching sentence from `odk-link::operations.refusals.*`.
+- **Authorised.** `start()` asks the gate for the type's ability with `Access::Change` before it writes.
+- **Dispatched after commit.** The job is dispatched once the row is committed. If dispatching throws, the run is closed as `dispatch_failed` and `Exceptions\OperationDispatchFailed` is thrown, so nothing stays queued for ever.
+- **Jobs extend `Operations\OperationJob`.** They run once (`$tries = 1`), claim the run before working, re-check that the subject exists and the owner is active, and turn anything thrown into a failed run with a safe code. A job that finds its run taken over stops with `Exceptions\OperationSuperseded` and writes nothing.
+- **Timeouts.** A run that waits longer than `operations.queued_timeout` (900 seconds) for a worker, or goes `operations.running_timeout` (600 seconds) without a checkpoint, is closed as `timed_out`, by the next start on the same subject or by `php artisan odk-link:close-expired-operations`. The package schedules that command every minute when `operations.close_expired_schedule` is true, so **the application scheduler must run** (`php artisan schedule:work`, or cron with `schedule:run`). The queue connection's `retry_after` must be greater than `running_timeout`.
+- **Queue.** `operations.connection` and `operations.queue` (`ODK_LINK_QUEUE_CONNECTION`, `ODK_LINK_QUEUE`) select where operation jobs go; null uses the application's defaults. A worker must be running.
+
+### Failures and notifications
+
+A failed run stores a code (`timed_out`, `dispatch_failed`, `unexpected`, `owner_inactive`, `subject_missing`, or one a feature defines) and a redacted technical detail in `errors`, and dispatches `Events\OperationFailed` after commit. The event carries ids and scalars only.
+
+The package listens to it and notifies through your `OperationNotifier`: the user who requested the run, or the `AdministratorResolver`'s administrators when there is none; a template import failure goes to both. The message is a translated sentence from `odk-link::operations.failures.{code}` (publish with `--tag=odk-link-translations` to change it) plus the item, owner and operation number. It never contains an exception message, a class name or a path.
+
+`Support\OperationNotification` now carries `operationId`, `subjectLabel` and `ownerName`. The labels are text a user wrote: escape them if your notifier renders HTML.
+
+The same cause (same subject, type and code) notifies once, then stays quiet until that subject succeeds again or `notifications.repeat_after` minutes (1440) have passed. Technical details go to the log, with the Central credentials, tokens, SQL and the application path removed by `Operations\Redactor`.
+
+## Deleting
+
+No delete removes content somebody depends on.
+
+- `Template`, `Form`, `TemplateRevision`, `Module`, `ModuleVariant`, `ChoiceList`, `Choice`, `Language`, `DataTable`, `Variable`, `EntityList`, `FormBuild` and `Project` refuse `delete()` with `Exceptions\DeletionRefused` when something blocks it: a template with forms or owner content, a form with submissions, a revision that is current or has builds, a list in use, and so on. The exception's message is safe to show and `$exception->impact` says what blocks.
+- `$model->deletionImpact()` returns the same `Deletion\DeletionImpact` without deleting: `canDelete()`, `blockers` (code, count, owners), `removes` (kind, count) and `toArray()` for a confirmation screen.
+- Use the actions to delete a row together with what belongs to it: `Actions\DeleteTemplate::handle(Actor $by, Template $template)` (`templates.manage`) and `Actions\DeleteForm::handle(Actor $by, Form $form)` (`forms.deploy`). Both ask the gate for `Access::Change`, run in one transaction, remove the stored files after commit and return the impact.
+- A query-builder or raw delete bypasses the model guard. The foreign keys still restrict it.
+- **Your owner model.** The owner columns are `RESTRICT` foreign keys, so the database already refuses to delete an owner that has ODK Link rows, with a query exception. Add `use Stats4sd\OdkLink\Core\Deletion\GuardsOwnerDeletion;` to the owner model to refuse earlier with a `DeletionRefused` that names the reason. It also refuses a soft delete. Removing an owner's data is the archive operation, not a delete.
+
 ## What is in the package today
+
+- **Operations and deletion safeguards.** See above. No feature starts an operation yet.
 
 - **Schema and models.** 27 models in `Stats4sd\OdkLink\Core\Models`, with factories in `Stats4sd\OdkLink\Core\Database\Factories`. They work with Eloquent's default mass-assignment guard; do not call `Model::unguard()` globally.
 - **Shared and owned rows.** Templates, data tables and entity lists with no owner are shared with every owner; with an owner they are private to it (`Template::visibleTo($owner)`). A row's owner cannot be changed after it is created.
@@ -242,7 +284,6 @@ Keep the directory outside the web root and any other disk that serves files. Di
 
 Tracked in the [Part C plan](../../docs/plans/2026-12-01-part-c-redesign.md):
 
-- Long-running operations, failure notifications and deletion safeguards.
 - Template import, per-owner form configuration, translation, deployment and publishing to ODK Central.
 - App users, entity lists, pulling submissions, data tables and exports.
 - Any action that uses the gate: today only the file download does.

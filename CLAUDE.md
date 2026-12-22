@@ -56,7 +56,7 @@ This project has domain-specific skills in `.agents/skills/` (linked into `.clau
 | `testing-best-practices` | Every directory, before writing or reviewing tests | `pestphp/pest` |
 | `filament-development` | `packages/odk-link-filament`, `apps/reference` | `filament/filament ^5` |
 | `tailwindcss-development` | `packages/odk-link-filament` (CSS and Blade classes) | `tailwindcss ^4.1` in its `package.json` |
-| `medialibrary-development` | `packages/odk-link-core`; `packages/odk-link-filament` through the Filament media library plugin | `spatie/laravel-medialibrary ^11` |
+| `medialibrary-development` | `packages/odk-link-core` | `spatie/laravel-medialibrary ^11` |
 | `laravel-excel` | `packages/odk-link-core` | `maatwebsite/excel ^4` |
 | `laravel-permission-development` | `apps/reference` only; the packages do not require it | `spatie/laravel-permission ^8.5` |
 | `infer-conventions` | Only when the user runs it | |

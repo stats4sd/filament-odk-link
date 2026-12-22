@@ -7,7 +7,11 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Stats4sd\OdkLink\Core\Database\Factories\VariableFactory;
+use Stats4sd\OdkLink\Core\Deletion\DeletionImpact;
+use Stats4sd\OdkLink\Core\Deletion\DeletionImpactBuilder;
+use Stats4sd\OdkLink\Core\Deletion\ReportsDeletionImpact;
 use Stats4sd\OdkLink\Core\Models\Concerns\BelongsToOwner;
+use Stats4sd\OdkLink\Core\Models\Concerns\GuardsDeletion;
 use Stats4sd\OdkLink\Core\Models\Contracts\Owned;
 
 /**
@@ -17,9 +21,10 @@ use Stats4sd\OdkLink\Core\Models\Contracts\Owned;
  * @property-read int $owner_key
  */
 #[UseFactory(VariableFactory::class)]
-class Variable extends Model implements Owned
+class Variable extends Model implements Owned, ReportsDeletionImpact
 {
     use BelongsToOwner;
+    use GuardsDeletion;
 
     /** @use HasFactory<VariableFactory> */
     use HasFactory;
@@ -59,5 +64,13 @@ class Variable extends Model implements Owned
     public function choiceList(): BelongsTo
     {
         return $this->belongsTo(ChoiceList::class);
+    }
+
+    /** Refused while its table has records: retire the variable instead. */
+    public function deletionImpact(): DeletionImpact
+    {
+        return DeletionImpactBuilder::for($this, $this->name)
+            ->blockPerOwner('records_exist', $this->getConnection()->table('odk_records')->where('data_table_id', $this->data_table_id))
+            ->build();
     }
 }

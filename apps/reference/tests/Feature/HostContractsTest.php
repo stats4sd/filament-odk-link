@@ -5,7 +5,6 @@
 use App\Models\Team;
 use App\Models\User;
 use App\OdkLink\ReferenceAdministrators;
-use Filament\Facades\Filament;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
@@ -21,7 +20,6 @@ use Stats4sd\OdkLink\Core\Models\OdkLink\XlsformModuleVersion;
 use Stats4sd\OdkLink\Core\Models\OdkLink\XlsformVersion;
 use Stats4sd\OdkLink\Core\Services\OdkLinkService;
 use Stats4sd\OdkLink\Core\Support\ConfiguredModels;
-use Stats4sd\OdkLink\Core\Support\CurrentOwner;
 use Stats4sd\OdkLink\Core\Support\OperationNotification;
 use Stats4sd\OdkLink\Filament\Support\FilamentOperationNotifier;
 
@@ -87,16 +85,3 @@ it('resolves a container injected processor after the core has processed the sub
 
     expect($recorder->received)->toBe($submission)->and($recorder->received->content)->toBe(['ingested' => true]);
 })->skip(restoreIn('C9', 'L96', 'ProcessOdkSubmission was removed; the host processor runs after the core has processed the submission'));
-
-it('reads the selected tenant on every current owner resolution', function () {
-    $this->actingAs(User::factory()->create());
-    $first = Team::factory()->create();
-    $second = Team::factory()->create();
-    Filament::setCurrentPanel(Filament::getPanel('team'));
-    Filament::setTenant($first);
-    expect(app(CurrentOwner::class)->current()->is($first))->toBeTrue();
-    Filament::setTenant($second);
-    expect(app(CurrentOwner::class)->current()->is($second))->toBeTrue();
-    Filament::setTenant(null);
-    expect(app(CurrentOwner::class)->current())->toBeNull();
-})->skip(retireWithApproval('P4', 'CurrentOwner is removed: the core has no ambient tenant; tenancy itself stays covered by TeamPanelTest'));

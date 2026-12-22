@@ -3,8 +3,10 @@
 namespace Stats4sd\OdkLink\Core;
 
 use Illuminate\Console\Command;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Foundation\CachesRoutes;
 use Illuminate\Database\Eloquent\Relations\Relation;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Route;
 use Spatie\LaravelPackageTools\Commands\InstallCommand;
 use Spatie\LaravelPackageTools\Package;
@@ -12,12 +14,15 @@ use Spatie\LaravelPackageTools\PackageServiceProvider;
 use Stats4sd\OdkLink\Core\Authorization\AccessGate;
 use Stats4sd\OdkLink\Core\Authorization\DenyAllAuthorizer;
 use Stats4sd\OdkLink\Core\Commands\CheckCommand;
+use Stats4sd\OdkLink\Core\Commands\CloseExpiredOperationsCommand;
 use Stats4sd\OdkLink\Core\Commands\InstallLanguagesCommand;
 use Stats4sd\OdkLink\Core\Contracts\AdministratorResolver;
 use Stats4sd\OdkLink\Core\Contracts\OdkLinkAuthorizer;
 use Stats4sd\OdkLink\Core\Contracts\OperationNotifier;
 use Stats4sd\OdkLink\Core\Contracts\SubmissionProcessor;
+use Stats4sd\OdkLink\Core\Events\OperationFailed;
 use Stats4sd\OdkLink\Core\Host\HostConfiguration;
+use Stats4sd\OdkLink\Core\Listeners\SendOperationFailureNotification;
 use Stats4sd\OdkLink\Core\Services\OdkLinkService;
 use Stats4sd\OdkLink\Core\Support\ConfiguredContracts;
 use Stats4sd\OdkLink\Core\Support\MorphAliases;
@@ -33,6 +38,7 @@ class OdkLinkCoreServiceProvider extends PackageServiceProvider
     {
         $package->name(static::$name)
             ->hasConfigFile()
+            ->hasTranslations()
             ->hasCommands($this->getCommands())
             ->hasMigrations($this->getMigrations())
             ->hasInstallCommand(function (InstallCommand $command) {
@@ -77,7 +83,27 @@ class OdkLinkCoreServiceProvider extends PackageServiceProvider
             HostConfiguration::assertValid();
         }
 
+        Event::listen(OperationFailed::class, SendOperationFailureNotification::class);
+
         $this->registerRoutes();
+        $this->scheduleExpirySweeper();
+    }
+
+    /**
+     * Closes operations whose worker or dispatch was lost. Registered, and the key read, when the scheduler
+     * is resolved, so nothing runs at boot. A host that schedules the command itself sets the key to false.
+     */
+    protected function scheduleExpirySweeper(): void
+    {
+        $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
+            if (! config('odk-link.operations.close_expired_schedule', true)) {
+                return;
+            }
+
+            $schedule->command(CloseExpiredOperationsCommand::class)
+                ->everyMinute()
+                ->withoutOverlapping();
+        });
     }
 
     protected function registerRoutes(): void
@@ -118,6 +144,7 @@ class OdkLinkCoreServiceProvider extends PackageServiceProvider
         return [
             InstallLanguagesCommand::class,
             CheckCommand::class,
+            CloseExpiredOperationsCommand::class,
         ];
     }
 

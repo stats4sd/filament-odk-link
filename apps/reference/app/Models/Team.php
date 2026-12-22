@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Stats4sd\OdkLink\Core\Contracts\FormOwner;
+use Stats4sd\OdkLink\Core\Deletion\GuardsOwnerDeletion;
 use Stats4sd\OdkLink\Core\Models\Template;
 
 /**
@@ -15,6 +16,8 @@ use Stats4sd\OdkLink\Core\Models\Template;
  */
 class Team extends Model implements FormOwner
 {
+    use GuardsOwnerDeletion;
+
     /** @use HasFactory<TeamFactory> */
     use HasFactory;
 

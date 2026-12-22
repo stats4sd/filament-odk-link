@@ -9,8 +9,13 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Stats4sd\OdkLink\Core\Database\Factories\ChoiceFactory;
+use Stats4sd\OdkLink\Core\Deletion\DeletionImpact;
+use Stats4sd\OdkLink\Core\Deletion\DeletionImpactBuilder;
+use Stats4sd\OdkLink\Core\Deletion\ReportsDeletionImpact;
 use Stats4sd\OdkLink\Core\Models\Concerns\BelongsToOwner;
+use Stats4sd\OdkLink\Core\Models\Concerns\GuardsDeletion;
 use Stats4sd\OdkLink\Core\Models\Contracts\Owned;
+use Stats4sd\OdkLink\Core\Support\MorphAliases;
 
 /**
  * A choice in a list: the template's (no owner) or one an owner added.
@@ -19,9 +24,10 @@ use Stats4sd\OdkLink\Core\Models\Contracts\Owned;
  * @property-read int $owner_key
  */
 #[UseFactory(ChoiceFactory::class)]
-class Choice extends Model implements Owned
+class Choice extends Model implements Owned, ReportsDeletionImpact
 {
     use BelongsToOwner;
+    use GuardsDeletion;
 
     /** @use HasFactory<ChoiceFactory> */
     use HasFactory;
@@ -75,5 +81,25 @@ class Choice extends Model implements Owned
     public function hiddenBy(): HasMany
     {
         return $this->hasMany(HiddenChoice::class);
+    }
+
+    /** A template choice is refused while an owner hides it or has written text for it. */
+    public function deletionImpact(): DeletionImpact
+    {
+        $impact = DeletionImpactBuilder::for($this, $this->name);
+
+        if ($this->owner_id !== null) {
+            return $impact->build();
+        }
+
+        $database = $this->getConnection();
+
+        return $impact
+            ->blockPerOwner('owner_content_exists', $database->table('odk_hidden_choices')->where('choice_id', $this->getKey()))
+            ->blockPerOwner('owner_content_exists', $database->table('odk_texts')
+                ->where('item_type', MorphAliases::aliasFor(self::class))
+                ->where('item_id', $this->getKey())
+                ->whereNotNull('owner_id'))
+            ->build();
     }
 }

@@ -7,8 +7,13 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Stats4sd\OdkLink\Core\Database\Factories\EntityListFactory;
+use Stats4sd\OdkLink\Core\Deletion\DeletionImpact;
+use Stats4sd\OdkLink\Core\Deletion\DeletionImpactBuilder;
+use Stats4sd\OdkLink\Core\Deletion\ReportsDeletionImpact;
 use Stats4sd\OdkLink\Core\Enums\EntityListDelivery;
+use Stats4sd\OdkLink\Core\Enums\EntityOrigin;
 use Stats4sd\OdkLink\Core\Models\Concerns\BelongsToOwner;
+use Stats4sd\OdkLink\Core\Models\Concerns\GuardsDeletion;
 use Stats4sd\OdkLink\Core\Models\Concerns\VisibleToOwner;
 use Stats4sd\OdkLink\Core\Models\Contracts\Owned;
 
@@ -19,9 +24,10 @@ use Stats4sd\OdkLink\Core\Models\Contracts\Owned;
  * @property-read int $owner_key
  */
 #[UseFactory(EntityListFactory::class)]
-class EntityList extends Model implements Owned
+class EntityList extends Model implements Owned, ReportsDeletionImpact
 {
     use BelongsToOwner;
+    use GuardsDeletion;
 
     /** @use HasFactory<EntityListFactory> */
     use HasFactory;
@@ -59,5 +65,18 @@ class EntityList extends Model implements Owned
     public function entities(): HasMany
     {
         return $this->hasMany(Entity::class);
+    }
+
+    /** Refused while a template attachment names the list and while it holds entities created from submissions. */
+    public function deletionImpact(): DeletionImpact
+    {
+        $database = $this->getConnection();
+
+        return DeletionImpactBuilder::for($this, $this->name)
+            ->block('in_use', $database->table('odk_template_attachments')->where('entity_list_name', $this->name)->count())
+            ->blockPerOwner('adopted_entities_exist', $database->table('odk_entities')
+                ->where('entity_list_id', $this->getKey())
+                ->where('origin', EntityOrigin::Submission->value))
+            ->build();
     }
 }

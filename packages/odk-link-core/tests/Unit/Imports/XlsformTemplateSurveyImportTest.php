@@ -41,23 +41,6 @@ it('maps the core XLSForm spec columns onto a SurveyRow', function () {
         ->and($row->updated_during_import)->toBeTrue();
 })->skip(restoreIn('C3', 'F11', 'XlsformTemplateSurveyImport was removed; re-point at the C3 import'));
 
-it('coerces the required column to a boolean', function (string $input, bool $expected) {
-    arrangeSurveyImport($this);
-    $import = ($this->makeImport)();
-    $import->rememberRowNumber(1);
-
-    $row = $import->model(['type' => 'text', 'name' => 'q', 'required' => $input]);
-
-    expect($row->required)->toBe($expected);
-})->with([
-    ['yes', true],
-    ['true', true],
-    ['1', true],
-    ['no', false],
-    ['false', false],
-    ['anything-else', false],
-])->skip(retireWithApproval('F11', 'asserts the defect: required expressions are lost when coerced to a boolean'));
-
 it('bundles non-spec, non-translatable columns into the properties json', function () {
     arrangeSurveyImport($this);
     $import = ($this->makeImport)();
@@ -100,8 +83,3 @@ it('treats a row with no name and no type as empty', function () {
     expect($import->isEmptyWhen(['name' => '', 'type' => '']))->toBeTrue()
         ->and($import->isEmptyWhen(['name' => 'q', 'type' => 'text']))->toBeFalse();
 })->skip(restoreIn('C3', 'F11', 'XlsformTemplateSurveyImport was removed; re-point at the C3 import'));
-
-it('declares the composite upsert key', function () {
-    arrangeSurveyImport($this);
-    expect(($this->makeImport)()->uniqueBy())->toBe(['xlsform_module_version_id', 'name', 'type']);
-})->skip(retireWithApproval('F11', 'asserts an implementation detail of a removed importer, not behaviour'));

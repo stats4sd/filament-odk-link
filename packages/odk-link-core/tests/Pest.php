@@ -10,6 +10,7 @@ use Stats4sd\OdkLink\Core\Tests\Headless\HeadlessTestCase;
 use Stats4sd\OdkLink\Core\Tests\TestCase;
 
 require_once __DIR__ . '/Support/GuardedActionExpectations.php';
+require_once __DIR__ . '/Support/OperationHelpers.php';
 
 uses(TestCase::class)->in('Unit', 'Smoke', 'Schema', 'Architecture', 'ArchTest.php', 'ExampleTest.php');
 uses(HeadlessTestCase::class)->in('Headless');
@@ -27,15 +28,6 @@ uses(RefreshDatabase::class)->in('Unit', 'Smoke', 'Schema', 'Architecture', 'Hea
 function restoreIn(string $milestone, string $ids, string $what): string
 {
     return "{$ids} – restore in {$milestone}: {$what}";
-}
-
-/**
- * Skip message for a test the C2 transition inventory marks for deletion with its subject. The test
- * stays in place until its removal is approved: `grep -rn "retireWithApproval(" tests`.
- */
-function retireWithApproval(string $ids, string $why): string
-{
-    return "{$ids} – retire with approval: {$why}";
 }
 
 /** The 27 package table names, in migration order. */
