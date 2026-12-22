@@ -7,6 +7,7 @@ use Illuminate\Support\Arr;
 use ReflectionClass;
 use Stats4sd\OdkLink\Core\Central\CentralTimeouts;
 use Stats4sd\OdkLink\Core\Contracts\AdministratorResolver;
+use Stats4sd\OdkLink\Core\Contracts\ChoiceListCsvProvider;
 use Stats4sd\OdkLink\Core\Contracts\FormOwner;
 use Stats4sd\OdkLink\Core\Contracts\OdkLinkAuthorizer;
 use Stats4sd\OdkLink\Core\Contracts\OperationNotifier;
@@ -28,6 +29,7 @@ final class HostConfiguration
         'submission_processor' => SubmissionProcessor::class,
         'administrators' => AdministratorResolver::class,
         'operation_notifier' => OperationNotifier::class,
+        'choice_list_csv' => ChoiceListCsvProvider::class,
     ];
 
     /** Config keys the package no longer reads. A host that still has one has not finished upgrading. */

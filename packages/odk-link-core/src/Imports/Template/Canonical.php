@@ -30,6 +30,15 @@ final class Canonical
         return json_encode($value, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     }
 
+    /**
+     * The one JSON text of a value, whatever order the keys of its objects were written in: lists keep their
+     * order, objects have their keys sorted. What a hash is computed from.
+     */
+    public static function json(mixed $value): string
+    {
+        return self::encode(self::normalise($value));
+    }
+
     private static function normalise(mixed $value): mixed
     {
         if (! is_array($value)) {

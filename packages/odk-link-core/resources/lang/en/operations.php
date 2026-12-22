@@ -29,6 +29,10 @@ return [
         'project_missing_on_central' => 'The project for this owner no longer exists on ODK Central. An administrator needs to resolve this before anything else is sent.',
         'project_archived' => 'The project for this owner is archived on ODK Central.',
         'provisioning_busy' => 'The project for this owner is being set up on ODK Central by another request. Try again in a moment.',
+
+        // A form could not be built. The codes are the reasons of Exceptions\BuildRefused.
+        'form_invalid' => 'The form has :count problem(s) that must be fixed before it can be sent to ODK Central.',
+        'build_inputs_changed' => 'A file of this form changed while it was being built. Try again.',
     ],
 
     'refusals' => [

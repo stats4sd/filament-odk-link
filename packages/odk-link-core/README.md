@@ -110,7 +110,7 @@ class User extends Authenticatable implements PlatformUser
 }
 ```
 
-Four further contracts are resolved from the container through `config('odk-link.contracts.*')`. A `null` value selects the default:
+Five further contracts are resolved from the container through `config('odk-link.contracts.*')`. A `null` value selects the default:
 
 | Contract | Config key | Default | Purpose |
 | --- | --- | --- | --- |
@@ -118,6 +118,7 @@ Four further contracts are resolved from the container through `config('odk-link
 | `Contracts\SubmissionProcessor` | `contracts.submission_processor` | `NullSubmissionProcessor` | `process(SubmissionChange $change)`: host processing after a submission is stored, revised or removed. Not called yet |
 | `Contracts\AdministratorResolver` | `contracts.administrators` | `NoAdministrators` | `administrators()`: the users told about failures that have no initiating user |
 | `Contracts\OperationNotifier` | `contracts.operation_notifier` | `NullOperationNotifier`, or the Filament notifier when `odk-link-filament` is installed (leave the key `null`) | `send(OperationNotification $notification, Collection $recipients)` |
+| `Contracts\ChoiceListCsvProvider` | `contracts.choice_list_csv` | `Forms\Build\DefaultChoiceListCsv` | `csvFor(ChoiceListCsvRequest $request): ?ChoiceListCsv`: the table of a CSV attachment that comes from a choice list. See "Building a form" |
 
 The package has no ambient "current owner". Panel access and tenant selection stay with the host.
 
@@ -152,7 +153,7 @@ The core checks each `Authorization\Ability` with `Access::View` or `Access::Cha
 | `ownerChoices.manage` | Team choices and hidden choices (planned) | Owner |
 | `forms.manage` | `CreateForm`, `SyncFormWithTemplate`, module selection, replacements, questions and language selection (C4) | Owner |
 | `forms.delete` | `DeleteForm` | Owner |
-| `forms.deploy` | `EnsureProject` for an owner, deploy operation and build file downloads (View) | Owner |
+| `forms.deploy` | `EnsureProject` for an owner, deploy operation, and `DownloadBuildFile` (View) | Owner |
 | `forms.publish` | Publish operation | Owner |
 | `appUsers.manage` | `EnsureAppUser`, `CreateEnumeratorAppUser`, `SetAppUserForms`, `RevokeAppUser`, `ReadAppUserCredential` (View) | Owner |
 | `owners.archive` | Start an archive operation | Platform |
@@ -302,13 +303,14 @@ No delete removes content somebody depends on.
 - **Morph aliases.** Polymorphic columns store stable aliases such as `odk_form`, merged into Eloquent's morph map. The package never enforces a morph map and never maps your models.
 - **ODK Central client and projects.** `Central\CentralClient` signs in with the platform account and makes every request, with timeouts, bounded retries of reads and a typed failure. `Actions\EnsureProject` gives an owner, or the platform, its project on ODK Central. See "ODK Central".
 - **App users and form access.** `Actions\EnsureAppUser` gives an owner its shared app user, `CreateEnumeratorAppUser` makes one for an enumerator limited to named forms, `SetAppUserForms` changes those forms, `RevokeAppUser` ends one and `ReadAppUserCredential` returns what a device needs. See "ODK Central".
+- **Builds.** A form can be recorded as an immutable build with its XLSForm workbook and the files it carries, and `Forms\FormState` says where a form stands. See "Building a form". Nothing sends a build to ODK Central yet.
 
 ## Not rebuilt yet
 
 Tracked in the [Part C plan](../../docs/plans/2026-12-01-part-c-redesign.md):
 
-- The translation file round trip, building a form, deployment and publishing to ODK Central. A form can be configured, resolved and validated; nothing can be built from it yet, and nothing reads its stale mark.
-- Entity lists, pulling submissions, data tables and exports. App users exist, and are assigned to a form only once it is published, which arrives with the build and publish of C6.
+- The translation file round trip, and deployment and publishing to ODK Central (C6b). A form can be configured, resolved, validated and built; no action sends the build to ODK Central yet.
+- Entity lists, pulling submissions, data tables and exports. App users exist, and are assigned to a form only once it is published, which arrives with the publish of C6b.
 - Most actions that use the gate: the table under "Authorisation" lists the ones that exist.
 
 ## ODK Central
@@ -533,6 +535,74 @@ foreach ($validation->blocking() as $problem) {
 ```
 
 Both need `forms.manage` with `Access::View`. The definition lists the form's languages, modules, rows, choice lists, text (with whether it is the owner's and whether its source has changed since), attachments and data mappings.
+
+## Building a form
+
+A build is the exact record of one version of a form: the XLSForm workbook, the files it carries, and the data mapping it was made with. Builds are immutable, and the form's draft and its published version each point at one. Making a build is part of deploying a draft, which arrives with the next milestone; what exists today is everything a build is made from.
+
+### Files a form carries
+
+A template's workbook names files (`select_one_from_file villages.csv`, an `image` column). Each is a `TemplateAttachment`, and a form cannot be built until every file its own questions use has been supplied:
+
+| Action | Ability | What it does |
+| --- | --- | --- |
+| `SetAttachmentFile::handle($actor, $attachment, $path, $originalName)` | `templates.manage` | Stores a file for the attachment on the private disk, at most `attachments.max_file_kilobytes` (10240). Throws `Exceptions\InvalidAttachmentUpload` (`unreadable`, `too_large`) |
+| `SetAttachmentChoiceList::handle($actor, $attachment, $list)` | `templates.manage` | Makes the attachment a CSV written from a choice list of the same template. Each form gets the list as that form has it: without the choices its owner hides, with the owner's own |
+
+Both mark every form of the template as possibly out of date. A module an owner leaves out takes its files with it: they are not sent.
+
+### Your own CSV for a choice list
+
+By default the CSV of a choice list has the columns `name`, `label` (the form's default language), `label_{tag}` for each language of the form, then the list's other columns. To write it from your own data, implement `Contracts\ChoiceListCsvProvider` and name the class in `odk-link.contracts.choice_list_csv`:
+
+```php
+class VillageCsv implements ChoiceListCsvProvider
+{
+    public function csvFor(ChoiceListCsvRequest $request): ?ChoiceListCsv
+    {
+        if ($request->attachmentName !== 'villages.csv') {
+            return null; // the package's own table
+        }
+
+        $rows = Village::query()->where('team_id', $request->ownerId)->orderBy('code')->get()
+            ->map(fn (Village $village) => [$village->code, $village->name, $village->district_code])->all();
+
+        return new ChoiceListCsv(['name', 'label', 'district'], $rows);
+    }
+}
+```
+
+Return a table, not a file: the package writes the bytes, so the same table always gives the same file. The headings must include `name`, be non-blank and distinct, and every cell must be a string in a row as wide as the headings; anything else stops the build with `choice_list_csv_invalid`. The provider is called while the form's rows are locked, so it must only read, and must not call ODK Central.
+
+A build is reused when nothing it is made from has changed, and that includes the CSV. When the data behind your provider changes, tell the package so that the forms read as out of date:
+
+```php
+app(MarkFormsStale::class)->forForms($formIds, MarkFormsStale::HOST_DATA);
+```
+
+### Where a form stands
+
+```php
+$state = app(ReadFormState::class)->handle($actor, $form); // forms.manage, View
+
+$state->status();        // Forms\FormStatus: Closed, NeverDeployed, DraftOutOfDate, Published, DraftReady
+$state->draft;           // Forms\DraftState: None, Current, OutOfDate
+$state->live;            // Forms\LiveState: NotPublished, Current, Behind
+$state->current;         // the queued or running deploy or publish, or null
+$state->lastFailure;     // Forms\LastFailure with code and message(), until a later run succeeds
+$state->needsDeploy();
+$state->needsPublish();
+```
+
+For a list of forms use `Forms\FormState::forForms($forms)` after your own authorisation: it runs four queries for any number of forms and never calls ODK Central. Nothing is stored that these could disagree with: a form reads as published exactly when its draft and its published version are the same build and nothing has changed since.
+
+### Downloading what was built
+
+`Actions\DownloadBuildFile::handle($actor, $build, ?string $attachment = null)` streams the stored workbook of a build, or one of its files by name (`forms.deploy` with View on the build's form). It throws `ModelNotFoundException` for a file the build does not have.
+
+### Why a form cannot be built
+
+`ValidateFormDefinition` reports what stops a build. Building adds three problems of its own: `attachment_missing` (a file not supplied), `attachment_source_unavailable` (a file that comes from an entity list, which is not delivered yet) and `choice_list_csv_invalid`. A refused build is `Exceptions\BuildRefused` with the reason `form_invalid` and the full `validation()`; nothing is written.
 
 ## Testing
 
