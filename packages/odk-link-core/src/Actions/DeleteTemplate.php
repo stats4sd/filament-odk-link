@@ -32,7 +32,7 @@ class DeleteTemplate
      */
     public function handle(Actor $by, Template $template): DeletionImpact
     {
-        $this->gate->authorize($by, Ability::TemplatesManage, Access::Change, $template);
+        $this->gate->authorize($by, Ability::TemplatesDelete, Access::Change, $template);
 
         $database = $template->getConnection();
 

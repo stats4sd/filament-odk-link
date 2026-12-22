@@ -11,7 +11,7 @@ use Stats4sd\OdkLink\Core\Contracts\PlatformUser;
 /**
  * The read-only admin pattern (D27–28), on this app's Spatie permissions.
  *
- * The answer depends on the scope and the access, not on which of the nine abilities is asked: this app
+ * The answer depends on the scope and the access, not on which ability is asked: this app
  * has one permission for viewing a team's ODK content and one for changing it. A host that needs finer
  * control maps `$request->ability` to its own permissions here.
  *

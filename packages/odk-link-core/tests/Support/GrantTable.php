@@ -35,7 +35,7 @@ class GrantTable implements OdkLinkAuthorizer
     }
 
     /**
-     * @param  Ability|list<Ability>|null  $abilities  Null grants all nine.
+     * @param  Ability|list<Ability>|null  $abilities  Null grants all abilities.
      * @param  Access|list<Access>  $access
      * @param  Model|null  $owner  Null grants at platform scope only.
      */

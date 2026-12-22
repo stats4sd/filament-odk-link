@@ -169,8 +169,9 @@ it('asks for an archive at platform scope, not as the owner being archived', fun
     $teamMember = User::create(['name' => 'Team member']);
     $platformAdmin = User::create(['name' => 'Platform admin']);
     GrantTable::install()
-        ->grant($teamMember, Ability::TemplatesPublish, Access::Change, $team)
-        ->grant($platformAdmin, Ability::TemplatesPublish, Access::Change);
+        ->grant($teamMember, Ability::TemplatesPublish, Access::Change)
+        ->grant($teamMember, Ability::OwnersArchive, Access::Change, $team)
+        ->grant($platformAdmin, Ability::OwnersArchive, Access::Change);
 
     expect(fn () => operations()->start(OperationType::Archive, $team, Actor::user($teamMember)))->toThrow(AccessDenied::class);
 

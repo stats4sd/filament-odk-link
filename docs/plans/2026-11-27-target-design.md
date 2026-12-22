@@ -81,7 +81,7 @@ Keep adopted entities independently of their source submission. On deletion remo
 Action names are proposed. Mutations check the actor, ability and owner before accepting work. Jobs carry explicit subject and owner identity and recheck availability. Scheduled work has an explicit system context. The UI checks the same abilities for visibility and every custom action. Routes enforce access independently.
 
 - Validate owner and user contracts and configuration at boot. `FormOwner` supplies `isActiveOwner()` and `receivesTemplate(template)`. Core models guard their own attributes. Install languages by command. Report each missing precondition by name.
-- `OdkLinkAuthorizer` covers `templates.manage`, `templates.publish`, `choiceLists.manage`, `ownerChoices.manage`, `forms.deploy`, `forms.publish`, `texts.manage`, `entityLists.manage` and `submissions.view`. Deny access unless the host grants it (D27). Check the specific subject on retries, downloads and destructive actions.
+- `OdkLinkAuthorizer` covers `templates.manage`, `templates.delete`, `templates.publish`, `choiceLists.manage`, `ownerChoices.manage`, `forms.manage`, `forms.delete`, `forms.deploy`, `forms.publish`, `appUsers.manage`, `owners.archive`, `texts.manage`, `entityLists.manage` and `submissions.view`. Deny access unless the host grants it (D27). Check the specific subject on retries, downloads and destructive actions.
 - Keep `ChoiceListCsvProvider`, `SubmissionProcessor` and the pre-build host hook. Host-specific location and conversion rules stay in the host. Workbooks, imports and submission media use a configurable private disk and authorised downloads.
 
 ### One operation per run

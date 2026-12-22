@@ -40,16 +40,21 @@ The package asks one question per request: may this user view or change this con
 | Platform (no owner) | `access admin panel` | `manage platform forms` |
 | A team's content | `access admin panel`; or membership of that team with `view team forms` or `manage team forms`; or `edit team content` | membership of that team with `manage team forms`; or `edit team content` |
 
-The nine abilities all use that table: this app has one permission for viewing a team's ODK content and one for changing it. What each ability covers, and where it is asked:
+The fourteen abilities all use that table: this app has one permission for viewing a team's ODK content and one for changing it. A Team Manager can therefore delete forms and private templates for their team. To separate editing from deletion, check `$request->ability` in `ReferenceAuthorizer`. The table includes planned workflows.
 
 | Ability | Covers | Scope it is asked at |
 | --- | --- | --- |
 | `templates.manage` | Importing and editing a template, its workbooks and attachments | Platform for a shared template, the team for a private one |
-| `templates.publish` | Distributing a template to teams as forms, withdrawing it, archiving an owner | Platform, or the team for a private template |
+| `templates.delete` | Deleting a template | Platform for a shared template, the team for a private one |
+| `templates.publish` | Distributing a template to teams as forms, withdrawing it | Platform, or the team for a private template |
 | `choiceLists.manage` | A template's choice lists and their settings | Platform, or the team for a private template |
 | `ownerChoices.manage` | A team's own choices and hidden choices | The team |
-| `forms.deploy` | Creating a team's form of a template, its structure, builds and draft deployment | The team |
-| `forms.publish` | Publishing a team's form, app users and QR codes | The team |
+| `forms.manage` | Creating and synchronising a form, editing its structure and selecting languages | The team |
+| `forms.delete` | Deleting a form | The team |
+| `forms.deploy` | Builds, build downloads and draft deployment | The team |
+| `forms.publish` | Publishing a team's form | The team |
+| `appUsers.manage` | Managing app users, assignments and QR codes (C5) | The team |
+| `owners.archive` | Starting an owner archive | Platform |
 | `texts.manage` | Labels and translations | Platform for template text, the team for its overrides |
 | `entityLists.manage` | Entity lists and their sync | Platform for a shared list, the team for its own |
 | `submissions.view` | Submissions, attachments and collected data; manual pull | The team |

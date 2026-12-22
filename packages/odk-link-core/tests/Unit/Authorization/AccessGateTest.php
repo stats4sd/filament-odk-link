@@ -220,7 +220,7 @@ it('maps each operation type to the ability that starts, retries and views it', 
     [OperationType::TranslationImport, Ability::TextsManage],
     [OperationType::Pull, Ability::SubmissionsView],
     [OperationType::EntityListSync, Ability::EntityListsManage],
-    [OperationType::Archive, Ability::TemplatesPublish],
+    [OperationType::Archive, Ability::OwnersArchive],
 ]);
 
 class OtherOwnerModel extends Model implements FormOwner

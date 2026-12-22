@@ -141,19 +141,26 @@ The gate decides in this order:
 
 `AccessDenied`, `OwnerMismatch` and `OwnerInactive` extend Laravel's `AuthorizationException`, so an uncaught one is a 403.
 
-The nine abilities (`Authorization\Ability`): `templates.manage`, `templates.publish`, `choiceLists.manage`, `ownerChoices.manage`, `forms.deploy`, `forms.publish`, `texts.manage`, `entityLists.manage`, `submissions.view`. Each is asked with `Access::View` or `Access::Change`.
+The core checks each `Authorization\Ability` with `Access::View` or `Access::Change`. The table shows change checks unless marked otherwise. Operation mappings apply to starts and retries even if the corresponding workflow is still planned.
 
-What asks for each today, always with `Access::Change` unless noted:
-
-| Ability | Asked by | Scope |
+| Ability | Action or operation | Scope |
 | --- | --- | --- |
-| `templates.manage` | `CreateTemplate`, `ImportTemplate`, `InspectTemplateWorkbook`, `SetModuleSettings`, `DeleteTemplate` | Platform for a shared template, the owner for a private one |
-| `templates.publish` | `DistributeTemplate`, `WithdrawTemplate` | Platform for a shared template, the owner for a private one |
-| `choiceLists.manage` | `SetChoiceListSettings` | Platform for a shared template, the owner for a private one |
-| `forms.deploy` | `CreateForm`, `SyncFormWithTemplate`, `DeleteForm` | The owner of the form |
-| `templates.manage`, `forms.deploy` or `submissions.view` | `DownloadFile`, with `Access::View`: the ability of what the file belongs to | The owner of the file's model |
+| `templates.manage` | `CreateTemplate`, `InspectTemplateWorkbook`, `ImportTemplate`, `SetModuleSettings`, template import operation, workbook and attachment downloads (View) | Platform for a shared template, owner for a private one |
+| `templates.delete` | `DeleteTemplate` | Platform for a shared template, owner for a private one |
+| `templates.publish` | `DistributeTemplate`, `WithdrawTemplate` | Platform for a shared template, owner for a private one |
+| `choiceLists.manage` | `SetChoiceListSettings` | Template scope |
+| `ownerChoices.manage` | Team choices and hidden choices (planned) | Owner |
+| `forms.manage` | `CreateForm`, `SyncFormWithTemplate`, module selection, replacements, questions and language selection (C4) | Owner |
+| `forms.delete` | `DeleteForm` | Owner |
+| `forms.deploy` | Deploy operation and build file downloads (View) | Owner |
+| `forms.publish` | Publish operation | Owner |
+| `appUsers.manage` | App users, form assignments and QR codes (C5) | Owner |
+| `owners.archive` | Start an archive operation | Platform |
+| `texts.manage` | Translation import operation | Form owner |
+| `entityLists.manage` | Entity list sync operation | List scope |
+| `submissions.view` | Pull operation (Change) and submission attachment downloads (View) | Owner |
 
-`ownerChoices.manage`, `forms.publish`, `texts.manage` and `entityLists.manage` are asked by nothing yet. `forms.deploy` is the nearest of the nine for creating a form and bringing it in line with its template: neither deploys anything.
+Operation input downloads use the operation type's ability with `Access::View` on its subject. Hosts can grant management without deletion by checking the requested ability separately for each action.
 
 The authoriser receives an `AccessRequest` with the ability, the access, the owner whose content is touched (`null` means platform scope: shared rows and admin-only settings) and the row. The core asks again for every owner: an answer at platform scope is never reused for an owner's content.
 
@@ -280,7 +287,7 @@ No delete removes content somebody depends on.
 
 - `Template`, `Form`, `TemplateRevision`, `Module`, `ModuleVariant`, `ChoiceList`, `Choice`, `Language`, `DataTable`, `Variable`, `EntityList`, `FormBuild` and `Project` refuse `delete()` with `Exceptions\DeletionRefused` when something blocks it: a template with forms or owner content, a form with submissions, a revision that is current or has builds, a list in use, and so on. The exception's message is safe to show and `$exception->impact` says what blocks.
 - `$model->deletionImpact()` returns the same `Deletion\DeletionImpact` without deleting: `canDelete()`, `blockers` (code, count, owners), `removes` (kind, count) and `toArray()` for a confirmation screen.
-- Use the actions to delete a row together with what belongs to it: `Actions\DeleteTemplate::handle(Actor $by, Template $template)` (`templates.manage`) and `Actions\DeleteForm::handle(Actor $by, Form $form)` (`forms.deploy`). Both ask the gate for `Access::Change`, run in one transaction, remove the stored files after commit and return the impact.
+- Use the actions to delete a row together with what belongs to it: `Actions\DeleteTemplate::handle(Actor $by, Template $template)` (`templates.delete`) and `Actions\DeleteForm::handle(Actor $by, Form $form)` (`forms.delete`). Both ask the gate for `Access::Change`, run in one transaction, remove the stored files after commit and return the impact.
 - A query-builder or raw delete bypasses the model guard. The foreign keys still restrict it.
 - **Your owner model.** The owner columns are `RESTRICT` foreign keys, so the database already refuses to delete an owner that has ODK Link rows, with a query exception. Add `use Stats4sd\OdkLink\Core\Deletion\GuardsOwnerDeletion;` to the owner model to refuse earlier with a `DeletionRefused` that names the reason. It also refuses a soft delete. Removing an owner's data is the archive operation, not a delete.
 
@@ -434,7 +441,7 @@ app(WithdrawTemplate::class)->handle($actor, $template);
 
 The new form takes the template's title and has one selection for each module of the template, in the template's order: mandatory modules included, optional ones left out.
 
-`DistributeTemplate` does that for every owner of the configured owner model (for a private template, its one owner). It needs `templates.publish` once, on the template, not `forms.deploy` for each owner. One owner that is refused does not stop the others: the `DistributionResult` has the ids of the forms `created`, and counts of owners that already had one (`existing`), were `notEligible` or were `inactive`. It is safe to run again, which is also how an owner added later gets its form. It runs in the request, with a constant number of queries for owners that get nothing and a handful per form created; for many thousands of owners call it from a queued job of your own.
+`DistributeTemplate` does that for every owner of the configured owner model (for a private template, its one owner). It needs `templates.publish` once, on the template, not `forms.manage` for each owner. One owner that is refused does not stop the others: the `DistributionResult` has the ids of the forms `created`, and counts of owners that already had one (`existing`), were `notEligible` or were `inactive`. It is safe to run again, which is also how an owner added later gets its form. It runs in the request, with a constant number of queries for owners that get nothing and a handful per form created; for many thousands of owners call it from a queued job of your own.
 
 `WithdrawTemplate` sets `withdrawn_at`: no new form can be made. Existing forms, their deployments and their data are untouched, and the template can still be imported into.
 

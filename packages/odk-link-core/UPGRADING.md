@@ -378,3 +378,16 @@ No ability is added: the nine of C2b are used. See "Distributing a template and 
 1. Check your owner model's `receivesTemplate()` and `isActiveOwner()`: they now decide who gets a form.
 2. Map `templates.publish`, `choiceLists.manage` and `forms.deploy` in your authoriser if it decides by ability.
 3. Call `DistributeTemplate` after a template's first import, and again when an owner is added.
+
+## Part C before C4 — five new abilities
+
+Hosts that check individual abilities should update their authoriser or `odk-link.*` gates and any exhaustive matches on `Ability`. These changes supersede the C2 and C3 mappings above. Grant deletion separately where intended.
+
+| Change request | Previous ability | Required ability |
+| --- | --- | --- |
+| Create or synchronise one owner's form | `forms.deploy` | `forms.manage` |
+| Delete a form | `forms.deploy` | `forms.delete` |
+| Delete a template | `templates.manage` | `templates.delete` |
+| Start an archive at platform scope | `templates.publish` | `owners.archive` |
+
+Reserve `appUsers.manage` for app users, assignments and QR codes in C5. Distribution still checks `templates.publish` once on the template. Build downloads still use `forms.deploy` with View. Pulls still use `submissions.view` with Change. Hosts that decide by scope and access alone retain their existing grants.

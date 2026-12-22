@@ -37,7 +37,7 @@ it('is guarded as a change to the forms of the owner, and refuses a forged owner
 
     expectGuarded(
         fn (Actor $by, ?Team $claimedOwner) => createForm($template, $claimedOwner ?? $team->fresh(), $by),
-        Ability::FormsDeploy,
+        Ability::FormsManage,
         $template,
         Access::Change,
     );
@@ -50,8 +50,8 @@ it('asks the host about the owner the form is for when the template is shared', 
     $teamUser = User::create(['name' => 'Team user']);
     $platformUser = User::create(['name' => 'Platform user']);
     $grants = GrantTable::install()
-        ->grant($teamUser, Ability::FormsDeploy, Access::Change, $team)
-        ->grant($platformUser, Ability::FormsDeploy, Access::Change);
+        ->grant($teamUser, Ability::FormsManage, Access::Change, $team)
+        ->grant($platformUser, Ability::FormsManage, Access::Change);
 
     $form = createForm($template, $team, Actor::user($teamUser));
 

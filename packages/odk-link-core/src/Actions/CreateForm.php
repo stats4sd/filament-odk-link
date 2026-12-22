@@ -22,8 +22,7 @@ use Stats4sd\OdkLink\Core\Models\Template;
  * unchanged.
  *
  * Privacy comes first: a private template is only ever for its own owner, and the gate refuses another owner
- * before the host's authoriser is asked anything. The ability is `forms.deploy` at the owner's scope, as for
- * `DeleteForm`: a form is the owner's form structure.
+ * before the host's authoriser is asked anything. The ability is `forms.manage` at the owner's scope.
  *
  * Local only. Nothing is deployed, no operation is started and nothing is sent to ODK Central.
  */
@@ -42,7 +41,7 @@ class CreateForm
      */
     public function handle(Actor $by, Template $template, Model & FormOwner $owner): Form
     {
-        $this->gate->authorize($by, Ability::FormsDeploy, Access::Change, $template, $owner);
+        $this->gate->authorize($by, Ability::FormsManage, Access::Change, $template, $owner);
 
         return $this->creator->create($template, $owner);
     }
