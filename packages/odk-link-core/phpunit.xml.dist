@@ -25,4 +25,21 @@
             <directory suffix=".php">./src</directory>
         </include>
     </source>
+    <php>
+        <!--
+            The suite peaks just above 100 MB and the workbook tests then allocate a
+            16 MB buffer, so PHP's default 128 MB limit fails some random orders.
+        -->
+        <ini name="memory_limit" value="512M"/>
+        <!--
+            Test database. These are defaults, not forced: a real process environment
+            (CI) or a local phpunit.xml overrides them. MySQL is the supported target.
+        -->
+        <env name="DB_CONNECTION" value="mysql"/>
+        <env name="DB_HOST" value="127.0.0.1"/>
+        <env name="DB_PORT" value="3306"/>
+        <env name="DB_DATABASE" value="odk_link_core_test"/>
+        <env name="DB_USERNAME" value="root"/>
+        <env name="DB_PASSWORD" value=""/>
+    </php>
 </phpunit>

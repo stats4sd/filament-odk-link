@@ -1,16 +1,88 @@
 # Test fixtures
 
-Sample inputs for the test suite. Text-based fixtures (CSV / JSON) are committed here directly. The XLSForm `.xlsx` fixtures are binary and are added alongside the import tests in Phase 2 (see `docs/plans/smoke-and-unit-tests.md`).
+Synthetic inputs for the test suite. Nothing here comes from a real form, team, place or server.
 
-## Present
+The `.xlsx` files and the files under `workbooks/attachments/` are written by `generate-xlsx-fixtures.php` (`php tests/fixtures/generate-xlsx-fixtures.php` from the package directory). Regeneration is content-stable, not byte-stable: an `.xlsx` is a zip that records when it was written, so the script leaves a file alone when its cells already hold what it would write. A re-run with no change to the script changes no file. `tests/Unit/Fixtures/WorkbookFixturesTest.php` checks the workbooks against this page.
 
-- `lookup.csv` — a small CSV with a header row, embedded newline, and a UTF-8 BOM, exercising `HelperService::importCsvFileToCollection()` (header combine, newline stripping, BOM removal, trailing-blank-line handling).
-- `submission.json` — a representative ODK Central submission payload (including the system fields `HelperService::getOdkVariablesToIgnore()` strips), for `ProcessOdkSubmission` / `OdkSubmissionService` tests.
+None of the fixtures depends on a model or a table.
 
-## To add in Phase 2 (XLSForm import tests)
+## Text fixtures
 
-- `valid-form.xlsx` — minimal valid single-language XLSForm (survey + choices + settings sheets).
-- `multilang-form.xlsx` — valid form with two label languages.
-- `entities-form.xlsx` — form defining an entity / choice list from data.
-- `invalid-form.xlsx` — malformed workbook to assert `XlsformTemplateValidator` rejection.
-- `submissions.csv` — a CSV export of submissions for the CSV ingestion path.
+- `lookup.csv`: a small CSV with a header row, embedded newline and UTF-8 BOM, for `HelperService::importCsvFileToCollection()`.
+- `submission.json`: one OData submission row, including the system fields `HelperService::getOdkVariablesToIgnore()` strips.
+
+## Small workbooks (pre-redesign import tests)
+
+- `valid-form.xlsx`: single language. Modules `demographics` and `repeats`, one row with no module, a `select_one`, a repeat whose `end_repeat` has no name, `required` written three ways.
+- `multilang-form.xlsx`: the same shape with a second label and hint language.
+
+## The template, in two revisions
+
+`workbooks/template-v1.xlsx` and `workbooks/template-v2.xlsx` are one template (`form_id` `synthetic_household_survey`) before and after a replacement. Versions `2026010101` and `2026020202`. Sheets `survey`, `choices`, `settings`.
+
+The module key is the `module` column of the survey sheet, the convention of the workbooks in `tests/assets`. The target design requires a key on every row but does not name the column. Every row has one, closing rows (`end_group`, `end_repeat`) included.
+
+Languages: `English (en)`, `French (fr)` and the regional `French - Senegal (fr-SN)`. Default language `English (en)`.
+
+| Sheet | Columns |
+| --- | --- |
+| `survey` | `module`, `type`, `name`, `label::<language>` ×3, `hint::<language>` ×3, `required`, `relevant`, `appearance`, `calculation`, `constraint`, `constraint_message::<language>` ×3, `choice_filter`, `repeat_count`, `default`, `media::image::<language>` ×3, `parameters`, `bind::odk:length` |
+| `choices` | `list_name`, `name`, `label::<language>` ×3, `region` |
+| `settings` | `form_title`, `form_id`, `version`, `default_language`, `instance_name` |
+
+What revision 1 contains:
+
+| Need | Where |
+| --- | --- |
+| Modules | `household`, `crops`, `livelihoods`, `closing`, in that order |
+| Multilingual text | Labels in all three languages on every labelled row and every choice. Hints on `respondent_name`, `hh_size` (blank in `fr-SN`) and `income`. Constraint messages on `hh_size`, `n_children`, `area`. `media::image` on `livelihoods_note`. The `fr-SN` text differs from `fr` on some rows |
+| Cascading select | `district` filtered by `region=${region}`. The choice `district/central` exists twice, once per region |
+| CSV attachment | `village` is `select_one_from_file villages.csv`, filtered by district. The file is `workbooks/attachments/villages.csv` |
+| Entity list reference | `farm` is `select_one_from_file farms.csv`. There is no `farms.csv`: it stands for the entity list `farms` |
+| Image attachment | `livelihoods_note` shows `logo.png` (`workbooks/attachments/logo.png`, one pixel). `photo` is an `image` question with `parameters` |
+| Group | `hh_group` around the household questions |
+| Nested repeats | `crop_rep` contains `plot_rep`. `asset_rep` is a flat repeat |
+| Zero values | `default` 0 on `hh_size`, `area`, `plot_trees`, `asset_count` |
+| A non-spec column | `bind::odk:length` on `respondent_name` |
+| Expressions | `relevant`, `constraint`, `calculation` (`hh_label`), `instance_name` |
+| Other types | `geopoint`, `select_multiple`, `decimal`, `calculate`, `note` |
+
+What revision 2 changes, and nothing else:
+
+| Change | Detail |
+| --- | --- |
+| A question is renamed | `n_children` becomes `n_under5`, same position and text |
+| A repeat is removed | `asset_rep` with `asset_name` and `asset_count` leaves `livelihoods` |
+| A choice is renamed | `income_src/wage` becomes `income_src/salary` |
+| A choice is removed | `crop_use/feed` |
+| A module is added | `assets` between `household` and `crops`: `owns_livestock` (`select_one yn`) and `livestock_count`. Adds the list `yn` with choices `1` and `0` |
+
+## Malformed workbooks
+
+Each is the same small valid workbook (module `people`; `full_name`, `age`, `consent`; list `yn`; one language) with one thing wrong. Sheets `survey` (`module`, `type`, `name`, `label::English (en)`, `required`), `choices` (`list_name`, `name`, `label::English (en)`), `settings`.
+
+| File | What is wrong |
+| --- | --- |
+| `workbooks/malformed/duplicate-question-names.xlsx` | Two questions named `age`, in different modules |
+| `workbooks/malformed/unbalanced-group.xlsx` | A `begin_group` that is never closed |
+| `workbooks/malformed/unbalanced-repeat.xlsx` | An `end_repeat` with nothing open |
+| `workbooks/malformed/missing-choice-list.xlsx` | `select_one colours`, and no list `colours` |
+| `workbooks/malformed/duplicate-choices.xlsx` | Choice `1` twice in list `yn` |
+| `workbooks/malformed/or-other.xlsx` | `select_one yn or_other` |
+| `workbooks/malformed/unknown-language.xlsx` | Labels under `label::Zzzish (zz-ZZ)`, in both sheets |
+| `workbooks/malformed/missing-module-key.xlsx` | One row with an empty `module` cell and one with only spaces |
+| `workbooks/warnings/unused-choice-list.xlsx` | Valid, with a list `colours` no question uses. A warning, not an error |
+
+## Central response shapes
+
+`central/*.json` holds the key structure of ODK Central's answers, with synthetic values. Each file has `source`, `request` and `body`. `source` says whether the shape was recorded from ODK Central v2026.3.1 during the round-two review or written from the API reference and not yet recorded. `tests/Unit/Support/FakeOdkCentralShapeTest.php` holds `tests/Support/FakeOdkCentral.php` to these shapes key for key.
+
+| File | Source |
+| --- | --- |
+| `problem-401.2.json`, `problem-404.1.json` | Recorded |
+| `submissions-list.json`, `submission-attachments.json` | Recorded |
+| `odata-submissions-ids.json`, `odata-submissions-expanded.json` | Recorded. The `$skiptoken` inside the next link is opaque |
+| `problem-409.6.json` | Code recorded; message and details documented |
+| `session.json`, `success.json`, `project.json`, `app-user.json`, `form-assignments.json` | Documented |
+| `form.json`, `form-draft.json`, `form-fields.json`, `form-draft-attachments.json` | Documented |
+| `entity-list.json`, `entity.json`, `odata-entities.json` | Documented |

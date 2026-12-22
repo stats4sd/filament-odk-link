@@ -9,9 +9,12 @@ use Spatie\MediaLibrary\MediaLibraryServiceProvider;
 use Stats4sd\OdkLink\Core\OdkLinkCoreServiceProvider;
 use Stats4sd\OdkLink\Core\Tests\Models\Team;
 use Stats4sd\OdkLink\Core\Tests\Models\User;
+use Stats4sd\OdkLink\Core\Tests\Support\RegistersTestMigrationPaths;
 
 class TestCase extends Orchestra
 {
+    use RegistersTestMigrationPaths;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -30,22 +33,9 @@ class TestCase extends Orchestra
         ];
     }
 
-    protected function defineDatabaseMigrations(): void
-    {
-        // The package registers its migrations for *publishing* only
-        // (runsMigrations is false), so the suite loads them explicitly.
-        $this->loadMigrationsFrom(__DIR__ . '/../database/migrations');
-
-        // Host-app-supplied tables (the form-owner model) that the package
-        // migrations constrain against. The `0001_` prefix sorts this ahead of
-        // the package's `000_`/`001_`/`002_` migrations, which depend on it.
-        $this->loadMigrationsFrom(__DIR__ . '/Database/migrations');
-    }
-
     public function getEnvironmentSetUp($app): void
     {
-        // Testbench ships a `testing` connection (in-memory sqlite).
-        config()->set('database.default', 'testing');
+        $this->registerTestMigrationPaths($app);
 
         // The package does not ship the form-owner / user models — point them
         // at the lightweight test doubles in tests/Models.

@@ -1,0 +1,8 @@
+{
+  "source": "recorded on ODK Central v2026.3.1 (review round 2, 2026-12-01); a missing submission attachment and an unknown attachment name answer the same body. The message wording is approximate.",
+  "request": "GET /v1/projects/7/forms/synthetic_household_survey/submissions/uuid:hh-1/attachments/photo.jpg",
+  "body": {
+    "message": "Could not find the resource you were looking for.",
+    "code": 404.1
+  }
+}

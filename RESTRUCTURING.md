@@ -2,7 +2,7 @@
 
 **Status**: In Progress
 
-Steps 1–6 are complete. Step 6b review is complete. The plans were revised on 2026-12-21 to reflect the [2 December decisions](docs/ODK%20Link%20Target%20Design.html#decisions) and [21 December confirmations](docs/plans/2026-11-27-target-design.md#9-decision-record). Part C and the step 7 UI have not started. Staging containment remains unverified. Step 7 runs alongside the corresponding core work.
+Steps 1–6 are complete. Step 6b review is complete. The plans were revised on 2026-12-21 to reflect the [2 December decisions](docs/ODK%20Link%20Target%20Design.html#decisions) and [21 December confirmations](docs/plans/2026-11-27-target-design.md#9-decision-record). Part C has started: C1 (test harness) is done, C2 is next. The step 7 UI has not started. Staging containment is handled outside this roadmap. Step 7 runs alongside the corresponding core work.
 
 **Branch**: one branch per step off `dev` (`restructure` for step 2, `reference-app` for step 3, `restructure-step-5-filament-package` for step 5, `restructure-step-6-renames` for step 6) **Started**: 2026-09-08 **Origin**: [docs/code-reviews/2026-07-06-architecture-package-vs-app.md](docs/code-reviews/2026-07-06-architecture-package-vs-app.md) and its companion [docs/code-reviews/2026-07-06-package-review.md](docs/code-reviews/2026-07-06-package-review.md). Documentation was added to version control in PR #153; implementation records now accompany the tracked roadmap.
 
@@ -83,7 +83,7 @@ Use milestone PRs off `dev`. Step 6b and step 7 share the [Part C verification r
   - [x] Part B. Requirements inventory and [measured review](docs/code-reviews/2026-12-01-package-review-round-2.md) using MySQL, Central and a browser.
   - [x] Align planning documents with the HTML decisions and subsequent review. Record D3, D6, D26–28 and M1 as confirmed. Use the remaining defaults unless implementation warrants reassessment.
   - C0. Staging containment. Handled in the existing live systems by their owners, outside this roadmap. Not a blocker for C1 onwards. The security requirements of the new design are unchanged (C2, C5–C6, C8, step 7).
-  - [ ] C1. MySQL test harness, recorded fake, fixtures and real-Central scenario.
+  - [x] C1. MySQL test harness, recorded fake, fixtures and real-Central scenario. All three suites run on MySQL with foreign keys on, locally and in CI. Core: 290 passed, 28 skipped. Filament: 22. Reference: 40 passed, one existing todo. The real-Central suite is scaffolded and has not yet run against a live Central. Change log: [docs/change-logs/2026-12-21-part-c-c1-test-harness.md](docs/change-logs/2026-12-21-part-c-c1-test-harness.md).
   - [ ] C2. Fresh schema, host contracts, permissions, private media and operations.
   - [ ] C3. Import revisions, automatic data mappings, distribution and form sync.
   - [ ] C4. Owner adaptation, languages, form resolution and validation.

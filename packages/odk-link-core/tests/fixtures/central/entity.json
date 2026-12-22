@@ -1,0 +1,25 @@
+{
+  "source": "documented in the ODK Central API reference, not recorded",
+  "request": "POST /v1/projects/7/datasets/farms/entities and PATCH …/entities/<uuid>?baseVersion=1",
+  "body": {
+    "uuid": "11111111-1111-4111-8111-111111111111",
+    "createdAt": "2026-06-01T10:01:00.000Z",
+    "creatorId": 1,
+    "updatedAt": null,
+    "deletedAt": null,
+    "conflict": null,
+    "currentVersion": {
+      "createdAt": "2026-06-01T10:01:00.000Z",
+      "current": true,
+      "label": "Synthetic Farm One",
+      "creatorId": 1,
+      "userAgent": "synthetic-client/1.0",
+      "version": 1,
+      "baseVersion": null,
+      "conflictingProperties": null,
+      "data": {
+        "village": "v_upper_1"
+      }
+    }
+  }
+}

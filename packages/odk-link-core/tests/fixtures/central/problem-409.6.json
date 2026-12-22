@@ -1,0 +1,12 @@
+{
+  "source": "code recorded on ODK Central v2026.3.1 (review round 2, 2026-12-01); message and details documented in the ODK Central API reference, not recorded",
+  "request": "POST /v1/projects/7/forms/synthetic_household_survey/draft/publish with a version already published",
+  "body": {
+    "message": "You tried to publish the form 'synthetic_household_survey' with version '2026010101', but a published form has already existed in this project with those identifiers.",
+    "code": 409.6,
+    "details": {
+      "xmlFormId": "synthetic_household_survey",
+      "version": "2026010101"
+    }
+  }
+}
