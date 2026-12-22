@@ -40,7 +40,7 @@ enum OperationType: string
             self::TranslationImport => Ability::TextsManage,
             self::Pull => Ability::SubmissionsView,
             self::EntityListSync => Ability::EntityListsManage,
-            self::Archive => Ability::TemplatesPublish,
+            self::Archive => Ability::OwnersArchive,
         };
     }
 }

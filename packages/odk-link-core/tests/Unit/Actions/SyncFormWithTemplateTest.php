@@ -58,7 +58,7 @@ function leaveOut(Form $form, string $key): void
 it('is guarded as a change to the forms of the owner', function () {
     $form = formOn(templateWithModules());
 
-    expectGuarded(fn (Actor $by) => syncForm($form, $by), Ability::FormsDeploy, $form, Access::Change);
+    expectGuarded(fn (Actor $by) => syncForm($form, $by), Ability::FormsManage, $form, Access::Change);
 });
 
 it('puts a new module immediately after its template predecessor', function () {

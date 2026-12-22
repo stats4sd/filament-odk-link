@@ -22,7 +22,7 @@ use Stats4sd\OdkLink\Core\Support\TemplateLock;
  * over because its owner was inactive at the time, and for the deploy (C6) to call before it builds. Running
  * it on a form that is in line changes nothing. A form that gains a module is marked as possibly out of date.
  *
- * The ability is `forms.deploy` at the owner's scope, as for `DeleteForm`: it changes the owner's form structure.
+ * The ability is `forms.manage` at the owner's scope.
  */
 class SyncFormWithTemplate
 {
@@ -36,7 +36,7 @@ class SyncFormWithTemplate
     /** @throws AccessDenied|OwnerInactive */
     public function handle(Actor $by, Form $form): FormSyncResult
     {
-        $this->gate->authorize($by, Ability::FormsDeploy, Access::Change, $form);
+        $this->gate->authorize($by, Ability::FormsManage, Access::Change, $form);
 
         $database = $form->getConnection();
 

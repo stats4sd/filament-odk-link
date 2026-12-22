@@ -6,7 +6,9 @@ use Illuminate\Support\Facades\Storage;
 use Stats4sd\OdkLink\Core\Actions\DeleteForm;
 use Stats4sd\OdkLink\Core\Actions\DeleteTemplate;
 use Stats4sd\OdkLink\Core\Authorization\Ability;
+use Stats4sd\OdkLink\Core\Authorization\Access;
 use Stats4sd\OdkLink\Core\Authorization\Actor;
+use Stats4sd\OdkLink\Core\Exceptions\AccessDenied;
 use Stats4sd\OdkLink\Core\Exceptions\DeletionRefused;
 use Stats4sd\OdkLink\Core\Models\AppUser;
 use Stats4sd\OdkLink\Core\Models\Choice;
@@ -35,7 +37,9 @@ use Stats4sd\OdkLink\Core\Models\Text;
 use Stats4sd\OdkLink\Core\Models\Variable;
 use Stats4sd\OdkLink\Core\Operations\OperationType;
 use Stats4sd\OdkLink\Core\Tests\Models\Team;
+use Stats4sd\OdkLink\Core\Tests\Models\User;
 use Stats4sd\OdkLink\Core\Tests\Support\DeletionScenarios;
+use Stats4sd\OdkLink\Core\Tests\Support\GrantTable;
 use Stats4sd\OdkLink\Core\Tests\Support\StoredFiles;
 
 /*
@@ -451,6 +455,19 @@ it('refuses to delete a form through the action while it has a submission, and r
         ->and($form->fresh()->draft_build_id)->not->toBeNull();
 });
 
+it('refuses deletion even when the user can manage templates and manage and deploy forms', function () {
+    $user = User::create(['name' => 'Editor']);
+    $template = Template::factory()->create();
+    $form = Form::factory()->create();
+
+    GrantTable::install()
+        ->grant($user, Ability::TemplatesManage, Access::Change)
+        ->grant($user, [Ability::FormsManage, Ability::FormsDeploy], Access::Change, $form->owner);
+
+    expect(fn () => app(DeleteTemplate::class)->handle(Actor::user($user), $template))->toThrow(AccessDenied::class)
+        ->and(fn () => app(DeleteForm::class)->handle(Actor::user($user), $form))->toThrow(AccessDenied::class);
+});
+
 it('guards the delete actions', function (Closure $subject, string $action, Ability $ability) {
     $subject = $subject();
 
@@ -458,7 +475,7 @@ it('guards the delete actions', function (Closure $subject, string $action, Abil
 
     expect($subject->fresh())->toBeNull();
 })->with([
-    'DeleteTemplate on a shared template' => [fn () => DeletionScenarios::importedTemplate(), DeleteTemplate::class, Ability::TemplatesManage],
-    'DeleteTemplate on a private template' => [fn () => Template::factory()->ownedBy(Team::factory()->create())->create(), DeleteTemplate::class, Ability::TemplatesManage],
-    'DeleteForm' => [fn () => DeletionScenarios::teamFormOn(DeletionScenarios::importedTemplate(), Team::factory()->create()), DeleteForm::class, Ability::FormsDeploy],
+    'DeleteTemplate on a shared template' => [fn () => DeletionScenarios::importedTemplate(), DeleteTemplate::class, Ability::TemplatesDelete],
+    'DeleteTemplate on a private template' => [fn () => Template::factory()->ownedBy(Team::factory()->create())->create(), DeleteTemplate::class, Ability::TemplatesDelete],
+    'DeleteForm' => [fn () => DeletionScenarios::teamFormOn(DeletionScenarios::importedTemplate(), Team::factory()->create()), DeleteForm::class, Ability::FormsDelete],
 ]);

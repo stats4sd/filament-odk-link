@@ -19,7 +19,7 @@ use Stats4sd\OdkLink\Core\Models\Form;
  * operations and stored files. An owner has one form per template (D3), so the owner's content under that
  * template goes with it: the owner's modules, variants, lists, choices, hidden choices, text and mappings.
  *
- * The ability is `forms.deploy` at owner scope: deleting a form changes the owner's form structure.
+ * The ability is `forms.delete` at owner scope.
  *
  * Local only. C6 inserts the ODK Central step after the local checks and before the local delete (P17).
  */
@@ -35,7 +35,7 @@ class DeleteForm
      */
     public function handle(Actor $by, Form $form): DeletionImpact
     {
-        $this->gate->authorize($by, Ability::FormsDeploy, Access::Change, $form);
+        $this->gate->authorize($by, Ability::FormsDelete, Access::Change, $form);
 
         $database = $form->getConnection();
 

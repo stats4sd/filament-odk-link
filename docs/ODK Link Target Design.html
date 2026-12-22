@@ -929,7 +929,7 @@ var CAPS=[
   {id:"contract",t:"A host contract that is checked",l:"Everything the core needs from a host is a method or a config value, checked at boot with a message that names what is missing.",who:"Host developer",
    how:["The host supplies its owner model, its user model and the word it uses for an owner.","No undeclared model attributes and no reliance on a global unguard.","The core installs the languages it cannot run without.","A fresh host reaches a published form through the screens alone."]},
   {id:"auth",t:"Permissions",l:"Every action and every route asks one authoriser for a named ability.",who:"Host developer",
-   how:["Abilities: `templates.manage`, `templates.publish`, `choiceLists.manage`, `ownerChoices.manage`, `forms.deploy`, `forms.publish`, `texts.manage`, `entityLists.manage`, `submissions.view`.","Nothing is allowed until the host grants it.","A user who may view but not deploy sees no deploy button and is told who to ask."],
+   how:["Abilities: `templates.manage`, `templates.delete`, `templates.publish`, `choiceLists.manage`, `ownerChoices.manage`, `forms.manage`, `forms.delete`, `forms.deploy`, `forms.publish`, `appUsers.manage`, `owners.archive`, `texts.manage`, `entityLists.manage`, `submissions.view`.","Nothing is allowed until the host grants it.","A user who may view but not deploy sees no deploy button and is told who to ask."],
    calls:["OdkLinkAuthorizer"],flags:["a11"]},
   {id:"events",t:"Events and hooks",l:"Named events fire after data is saved. A host listens to them instead of patching the package.",who:"Host developer",
    how:["Hooks: regenerate a module before a build, supply a choice list CSV, process a submission."],
