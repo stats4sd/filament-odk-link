@@ -39,6 +39,8 @@ class Redactor
         $text = (string) preg_replace('/\(Connection: [^,()]+, SQL: .*\)/s', '(SQL removed)', $text);
         $text = (string) preg_replace('/\bBearer\s+[^\s"\',;]+/i', 'Bearer ' . self::Redacted, $text);
         $text = (string) preg_replace('#/key/[^/\s?"\']+#', '/key/' . self::Redacted, $text);
+        // A draft token, in the address a device tests a draft at: /v1/test/<token>/…
+        $text = (string) preg_replace('#/v1/test/[^/\s?"\']+#', '/v1/test/' . self::Redacted, $text);
         $text = (string) preg_replace('/([?&]st=)[^&\s"\']+/', '$1' . self::Redacted, $text);
 
         $text = $this->replace($text, [base_path()], '[app]', minimumLength: 2);

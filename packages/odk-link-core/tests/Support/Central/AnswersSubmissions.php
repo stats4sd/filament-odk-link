@@ -215,7 +215,8 @@ trait AnswersSubmissions
         return $this->json([
             '@odata.context' => "{$this->serviceRoot($request)}/\$metadata#Submissions",
             ...(($query['$count'] ?? 'false') === 'true' ? ['@odata.count' => $matching->count()] : []),
-            ...(count($page) < count($remaining) ? ['@odata.nextLink' => $this->nextLink($request, $query, end($page)['instanceId'])] : []),
+            // `$top=0` asks for the count alone. Recorded: ODK Central then sends no next link.
+            ...($page !== [] && count($page) < count($remaining) ? ['@odata.nextLink' => $this->nextLink($request, $query, end($page)['instanceId'])] : []),
             'value' => $rows,
         ]);
     }

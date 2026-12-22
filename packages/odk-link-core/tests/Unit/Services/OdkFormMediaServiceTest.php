@@ -150,19 +150,5 @@ it('makes no attachment requests when the form declares no entity lists', functi
     Http::assertNotSent(fn ($request) => str_contains($request->url(), 'draft/attachments'));
 })->skip(restoreIn('C8', 'P23 / L93', 'OdkFormMediaService was removed; entity-list attachments are linked on every draft'));
 
-// ─── getDraftAttachments ─────────────────────────────────────────────────────
-
-it('getDraftAttachments GETs the draft attachment list from ODK Central', function () {
-    arrangeFormMedia($this);
-    Http::fake([
-        'https://odk.test/v1/sessions' => Http::response(['token' => 'fake'], 200),
-        'https://odk.test/v1/projects/99/forms/test-form-001/draft/attachments' => Http::response([
-            ['name' => 'Farm_Summary.csv', 'type' => 'file', 'exists' => false, 'blobExists' => false, 'datasetExists' => false],
-        ], 200),
-    ]);
-
-    $result = app(OdkLinkService::class)->getDraftAttachments($this->xlsform);
-
-    expect($result)->toHaveCount(1)
-        ->and($result[0]['name'])->toBe('Farm_Summary.csv');
-})->skip(restoreIn('C6', 'L93', 'OdkFormMediaService was removed; draft attachment listing'));
+// The draft attachment list moved to tests/Unit/Central/EndpointsTest.php ("reads what the draft expects with
+// GET …/forms/{id}/draft/attachments") in C6b.

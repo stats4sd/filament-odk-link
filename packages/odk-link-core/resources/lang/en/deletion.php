@@ -13,6 +13,7 @@ return [
         'owner_content_exists' => '{1} One item belonging to an owner depends on it.|[2,*] :count items belonging to owners depend on it.',
         'operation_active' => 'Work on it is still in progress.',
         'submissions_exist' => '{1} It has one submission.|[2,*] It has :count submissions.',
+        'submissions_on_central' => '{1} ODK Central holds one submission for it.|[2,*] ODK Central holds :count submissions for it.',
         'is_current' => 'It is the current revision of its template.',
         'builds_exist' => '{1} One form build was made from it.|[2,*] :count form builds were made from it.',
         'forms_use_module' => '{1} One form selects it.|[2,*] :count forms select it.',

@@ -8,14 +8,16 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use RuntimeException;
 use SensitiveParameter;
+use Stats4sd\OdkLink\Core\Central\DraftCredential;
 
 /**
  * Talks to a real ODK Central for the opt-in scenario suite, and owns the disposable
  * projects a run creates.
  *
  * Run against ODK Central v2026.3.1 on 2026-12-22 (`POST /v1/sessions`, `POST /v1/projects`, `GET` and
- * `DELETE /v1/projects/{id}`, `DELETE /v1/sessions/{token}`, a form upload with `publish=true`, and the
- * requests of an app user under `/v1/key/{token}`).
+ * `DELETE /v1/projects/{id}`, `DELETE /v1/sessions/{token}`, the reads of a form's versions, draft and draft
+ * submissions, the requests of an app user under `/v1/key/{token}` and a submission to a draft under
+ * `/v1/test/{token}`).
  *
  * It only ever deletes a project that this instance created, or was told the package created
  * (`track()`), and whose name still carries the disposable prefix. It edits no project, and it reads
@@ -174,20 +176,67 @@ class CentralSandbox
     }
 
     /**
-     * Uploads an XLSForm workbook and publishes it at once. It stands in for the publish of C6.
+     * The versions ODK Central has published for the form, oldest first. Empty for a form that has only a draft.
      *
-     * @return array{xmlFormId: string, version: string}
+     * @return list<string>
      */
-    public function publishForm(int $projectId, string $workbookPath): array
+    public function versionsOf(int $projectId, string $xmlFormId): array
     {
-        $form = $this->request()
-            ->withToken((string) $this->token)
-            ->withBody((string) file_get_contents($workbookPath), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-            ->post("projects/{$projectId}/forms?publish=true&ignoreWarnings=true")
-            ->throw()
-            ->json();
+        $versions = $this->authenticatedRequest()->get($this->formPath($projectId, $xmlFormId).'/versions')->throw()->json();
 
-        return ['xmlFormId' => (string) $form['xmlFormId'], 'version' => (string) $form['version']];
+        usort($versions, fn (array $a, array $b): int => strcmp((string) $a['publishedAt'], (string) $b['publishedAt']));
+
+        return array_map(fn (array $version): string => (string) $version['version'], $versions);
+    }
+
+    /**
+     * The form's draft as ODK Central holds it, or null when it has none: its version, a digest of its draft
+     * token (never the token, so two drafts can be told apart in an expectation) and each file it expects
+     * with ODK Central's MD5 of it, null while it has none.
+     *
+     * @return ?array{version: string, tokenDigest: string, attachments: array<string, ?string>}
+     */
+    public function draftOf(int $projectId, string $xmlFormId): ?array
+    {
+        $draft = $this->authenticatedRequest()->get($this->formPath($projectId, $xmlFormId).'/draft');
+
+        if ($draft->notFound()) {
+            return null;
+        }
+
+        $attachments = [];
+
+        foreach ($this->authenticatedRequest()->get($this->formPath($projectId, $xmlFormId).'/draft/attachments')->throw()->json() as $attachment) {
+            $attachments[(string) $attachment['name']] = $attachment['blobExists'] ? (string) $attachment['hash'] : null;
+        }
+
+        ksort($attachments);
+
+        return [
+            'version' => (string) $draft->throw()->json('version'),
+            'tokenDigest' => hash('sha256', (string) $draft->json('draftToken')),
+            'attachments' => $attachments,
+        ];
+    }
+
+    /** How many test submissions ODK Central holds for the form's draft. */
+    public function draftSubmissionCount(int $projectId, string $xmlFormId): int
+    {
+        return count($this->authenticatedRequest()->get($this->formPath($projectId, $xmlFormId).'/draft/submissions')->throw()->json());
+    }
+
+    /**
+     * One test submission to a form's draft, sent to the address the package gives a device for it
+     * (`DraftCredential::serverUrl()`), the way ODK Collect does. The address carries the draft token: never
+     * call `throw()` on the answer.
+     */
+    public function submitToDraft(DraftCredential $credential, string $xmlFormId, string $version): Response
+    {
+        return Http::withHeaders(['X-OpenRosa-Version' => '1.0'])
+            ->connectTimeout(5)
+            ->timeout(30)
+            ->attach('xml_submission_file', self::submissionXml($xmlFormId, $version), 'submission.xml', ['Content-Type' => 'text/xml'])
+            ->post($credential->serverUrl().'/submission');
     }
 
     /**
@@ -244,11 +293,8 @@ class CentralSandbox
     /** One submission to a form, as ODK Collect sends it. */
     public function submitAsAppUser(#[SensitiveParameter] string $token, int $projectId, string $xmlFormId, string $version): Response
     {
-        $instanceId = 'uuid:'.Str::uuid();
-        $xml = "<data id=\"{$xmlFormId}\" version=\"{$version}\"><meta><instanceID>{$instanceId}</instanceID></meta><respondent>Synthetic Respondent</respondent></data>";
-
         return $this->asAppUser($token)
-            ->attach('xml_submission_file', $xml, 'submission.xml', ['Content-Type' => 'text/xml'])
+            ->attach('xml_submission_file', self::submissionXml($xmlFormId, $version), 'submission.xml', ['Content-Type' => 'text/xml'])
             ->post("projects/{$projectId}/submission");
     }
 
@@ -284,6 +330,19 @@ class CentralSandbox
         $this->authenticatedRequest()
             ->delete("projects/{$projectId}")
             ->throw();
+    }
+
+    private function formPath(int $projectId, string $xmlFormId): string
+    {
+        return "projects/{$projectId}/forms/".rawurlencode($xmlFormId);
+    }
+
+    /** A synthetic submission with nothing but its instance id: ODK Central reads the form id, the version and that. */
+    private static function submissionXml(string $xmlFormId, string $version): string
+    {
+        $instanceId = 'uuid:'.Str::uuid();
+
+        return "<data id=\"{$xmlFormId}\" version=\"{$version}\"><meta><instanceID>{$instanceId}</instanceID></meta></data>";
     }
 
     private function authenticatedRequest(): PendingRequest

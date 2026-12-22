@@ -3,7 +3,8 @@
 /*
  * C5 design, section 3.1: the typed endpoints hold every URL. Each case states the request an endpoint method
  * sends and the few statuses it reads as an answer. Holds the three cases of the old OdkFormServiceTest that
- * C5 restores: the draft details and the two deletes (L88, P17). The role in every assignment URL is `app-user`,
+ * C5 restores: the draft details and the two deletes (L88, P17), and the draft attachment list of the old
+ * OdkFormMediaServiceTest, with the six form methods C6 adds. The role in every assignment URL is `app-user`,
  * on a form: no endpoint can give an app user a role on a project (P1).
  */
 
@@ -15,6 +16,7 @@ use Stats4sd\OdkLink\Core\Central\CentralFailure;
 use Stats4sd\OdkLink\Core\Central\FormsEndpoint;
 use Stats4sd\OdkLink\Core\Central\ProjectsEndpoint;
 use Stats4sd\OdkLink\Core\Central\RemoteAppUser;
+use Stats4sd\OdkLink\Core\Central\RemoteAttachment;
 use Stats4sd\OdkLink\Core\Central\RemoteForm;
 use Stats4sd\OdkLink\Core\Central\RemoteProject;
 use Stats4sd\OdkLink\Core\Exceptions\CentralRequestFailed;
@@ -178,6 +180,89 @@ describe('forms', function () {
 
         expect(fn () => app(FormsEndpoint::class)->delete(7, ENDPOINT_FORM))
             ->toThrow(fn (CentralRequestFailed $failed) => expect($failed->failure)->toBe(CentralFailure::Forbidden));
+    });
+
+    it('makes a draft of the published version with POST …/forms/{id}/draft and no body', function () {
+        uploadFormToCentral(7, 'template-v1.xlsx', publish: true);
+
+        app(FormsEndpoint::class)->restoreDraft(7, ENDPOINT_FORM);
+
+        expect(app(FormsEndpoint::class)->draft(7, ENDPOINT_FORM)->version)->toBe('2026010101');
+        Http::assertSent(fn (Request $request) => $request->method() === 'POST'
+            && $request->url() === 'https://odk.test/v1/projects/7/forms/' . ENDPOINT_FORM . '/draft'
+            && in_array($request->body(), ['', '[]', '{}'], true));
+    });
+
+    it('publishes the draft with POST …/forms/{id}/draft/publish, always naming the version', function () {
+        app(FormsEndpoint::class)->create(7, workbookPath('template-v1.xlsx'));
+
+        app(FormsEndpoint::class)->publish(7, ENDPOINT_FORM, '20261222101500.3');
+
+        expect(app(FormsEndpoint::class)->find(7, ENDPOINT_FORM)->version)->toBe('20261222101500.3');
+        expectCentralRequest('POST', '/projects/7/forms/' . ENDPOINT_FORM . '/draft/publish?version=20261222101500.3');
+    });
+
+    it('reads the fields of the draft with GET …/forms/{id}/draft/fields?odata=false', function () {
+        app(FormsEndpoint::class)->create(7, workbookPath('template-v1.xlsx'));
+
+        $fields = app(FormsEndpoint::class)->draftFields(7, ENDPOINT_FORM);
+
+        expect($fields)->not->toBeEmpty()
+            ->and($fields[0])->toHaveKeys(['path', 'name', 'type']);
+        expectCentralRequest('GET', '/projects/7/forms/' . ENDPOINT_FORM . '/draft/fields?odata=false');
+    });
+
+    // Restored from OdkFormMediaServiceTest "getDraftAttachments GETs the draft attachment list from ODK Central".
+    // The linking of entity lists that L93 asks for is C8's.
+    it('reads what the draft expects with GET …/forms/{id}/draft/attachments: each name, whether ODK Central has it, and its hash', function () {
+        app(FormsEndpoint::class)->create(7, workbookPath('template-v1.xlsx'));
+        app(FormsEndpoint::class)->uploadDraftAttachment(7, ENDPOINT_FORM, 'logo.png', fileWith('synthetic logo'), 'image/png');
+
+        $attachments = collect(app(FormsEndpoint::class)->draftAttachments(7, ENDPOINT_FORM))->keyBy('name');
+
+        expect($attachments->keys()->sort()->values()->all())->toBe(['farms.csv', 'logo.png', 'villages.csv'])
+            ->and($attachments['logo.png'])->toBeInstanceOf(RemoteAttachment::class)
+            ->and([$attachments['logo.png']->exists, $attachments['logo.png']->blobExists, $attachments['logo.png']->datasetExists])->toBe([true, true, false])
+            ->and($attachments['logo.png']->hash)->toBe(md5('synthetic logo'))
+            ->and([$attachments['villages.csv']->exists, $attachments['villages.csv']->blobExists, $attachments['villages.csv']->hash])->toBe([false, false, null]);
+        expectCentralRequest('GET', '/projects/7/forms/' . ENDPOINT_FORM . '/draft/attachments');
+    });
+
+    it('sends the bytes of one file with POST …/forms/{id}/draft/attachments/{name}, under its content type', function () {
+        app(FormsEndpoint::class)->create(7, workbookPath('template-v1.xlsx'));
+
+        app(FormsEndpoint::class)->uploadDraftAttachment(7, ENDPOINT_FORM, 'villages.csv', fileWith("name,label\nv1,Village"), 'text/csv');
+
+        Http::assertSent(fn (Request $request) => $request->method() === 'POST'
+            && $request->url() === 'https://odk.test/v1/projects/7/forms/' . ENDPOINT_FORM . '/draft/attachments/villages.csv'
+            && $request->hasHeader('Content-Type', 'text/csv')
+            && $request->body() === "name,label\nv1,Village");
+    });
+
+    it('counts the submissions of a form with GET …/forms/{id}.svc/Submissions?$top=0&$count=true', function () {
+        uploadFormToCentral(7, 'template-v1.xlsx', publish: true);
+        $this->central->useForm(7, ENDPOINT_FORM)->submit('uuid:synthetic-1', []);
+        $this->central->submit('uuid:synthetic-2', []);
+
+        expect(app(FormsEndpoint::class)->submissionCount(7, ENDPOINT_FORM))->toBe(2);
+        expectCentralRequest('GET', '/projects/7/forms/' . ENDPOINT_FORM . '.svc/Submissions?%24top=0&%24count=true');
+    });
+
+    it('answers null for the submissions of a form ODK Central does not have published', function () {
+        app(FormsEndpoint::class)->create(7, workbookPath('template-v1.xlsx'));
+
+        expect(app(FormsEndpoint::class)->submissionCount(7, ENDPOINT_FORM))->toBeNull()
+            ->and(app(FormsEndpoint::class)->submissionCount(7, 'no_such_form'))->toBeNull();
+    });
+
+    it('fails with central_unexpected_response when an attachment comes without its name, or a count without its number', function () {
+        uploadFormToCentral(7, 'template-v1.xlsx', publish: true);
+        $this->central->answerNext('GET', '/projects/7/forms/*.svc/Submissions', 200, '{"value":[]}', ['Content-Type' => 'application/json']);
+
+        expect(fn () => RemoteAttachment::fromResponse(['type' => 'file']))
+            ->toThrow(fn (CentralRequestFailed $failed) => expect($failed->failure)->toBe(CentralFailure::UnexpectedResponse))
+            ->and(fn () => app(FormsEndpoint::class)->submissionCount(7, ENDPOINT_FORM))
+            ->toThrow(fn (CentralRequestFailed $failed) => expect($failed->failure)->toBe(CentralFailure::UnexpectedResponse));
     });
 
     it('encodes a form id that is not safe in a URL', function () {

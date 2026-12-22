@@ -7,6 +7,7 @@
 
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
+use Stats4sd\OdkLink\Core\Tests\Support\Central\WorkerKilled;
 use Stats4sd\OdkLink\Core\Tests\Support\FakeOdkCentral;
 
 const FAKED_FORM = '/projects/7/forms/synthetic_household_survey';
@@ -214,20 +215,23 @@ it('accepts a draft that repeats the published version, refuses to publish it, a
         ->and($api->get(FAKED_FORM . '/draft')->json('code'))->toBe(404.1);
 });
 
-it('keeps an uploaded attachment when the draft is replaced and refuses a file the form does not expect', function () {
+it('keeps an uploaded attachment and the draft token when the draft is replaced, and refuses a file the form does not expect', function () {
     $api = centralApi();
     uploadFormToCentral(7, 'template-v1.xlsx');
     $xlsx = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
     $uploaded = centralApi()->withBody(workbookFixture('attachments/villages.csv'), 'text/csv')->post(FAKED_FORM . '/draft/attachments/villages.csv');
     $unexpected = centralApi()->withBody('synthetic', 'text/csv')->post(FAKED_FORM . '/draft/attachments/not-in-the-form.csv');
+    $firstToken = $api->get(FAKED_FORM . '/draft')->json('draftToken');
     centralApi()->withBody(workbookFixture('template-v2.xlsx'), $xlsx)->post(FAKED_FORM . '/draft?ignoreWarnings=true');
 
     $attachments = collect($api->get(FAKED_FORM . '/draft/attachments')->json())->keyBy('name');
 
-    expect($uploaded->json('success'))->toBeTrue()
+    // Recorded: an upload is answered with the attachment, and the draft that replaces another keeps its token.
+    expect($uploaded->json())->toMatchArray(['name' => 'villages.csv', 'blobExists' => true, 'hash' => md5(workbookFixture('attachments/villages.csv'))])
         ->and($unexpected->json('code'))->toBe(404.1)
         ->and($api->get(FAKED_FORM . '/draft')->json('version'))->toBe('2026020202')
+        ->and($api->get(FAKED_FORM . '/draft')->json('draftToken'))->toBe($firstToken)
         ->and($attachments['villages.csv'])->toMatchArray(['exists' => true, 'blobExists' => true, 'datasetExists' => false])
         ->and($attachments['logo.png']['exists'])->toBeFalse()
         ->and($api->get(FAKED_FORM . '/draft/attachments/villages.csv')->body())->toBe(workbookFixture('attachments/villages.csv'));
@@ -496,4 +500,71 @@ it('lists an entity a submission created next to the ones the platform pushed (d
     expect(array_column($api->get('/projects/7/datasets/farms/entities')->json(), 'uuid'))->toEqualCanonicalizing(['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222'])
         ->and($feed['@odata.count'])->toBe(2)
         ->and(array_column($feed['value'], 'village', '__id'))->toMatchArray(['22222222-2222-4222-8222-222222222222' => 'v_lower_1']);
+});
+
+// ─── What C6 added: the deploy and publish of a build (recorded on ODK Central: see tests/fixtures/README.md) ───
+
+it('copies the published version into a new draft, its attachments included, under a new draft token', function () {
+    $api = centralApi();
+    uploadFormToCentral(7, 'template-v1.xlsx');
+    centralApi()->withBody('synthetic logo', 'image/png')->post(FAKED_FORM . '/draft/attachments/logo.png');
+    $firstToken = $api->get(FAKED_FORM . '/draft')->json('draftToken');
+    $api->post(FAKED_FORM . '/draft/publish?version=2026010101');
+
+    $restored = $api->post(FAKED_FORM . '/draft');
+
+    expect($restored->json('success'))->toBeTrue()
+        ->and($this->central->draftOf(7, 'synthetic_household_survey'))->toMatchArray([
+            'version' => '2026010101',
+            'attachments' => ['farms.csv' => null, 'logo.png' => md5('synthetic logo'), 'villages.csv' => null],
+        ])
+        ->and($this->central->draftOf(7, 'synthetic_household_survey')['draftToken'])->toBeString()->not->toBe($firstToken)
+        ->and($this->central->versionsOf(7, 'synthetic_household_survey'))->toBe(['2026010101']);
+});
+
+it('answers 400.16 to an upload it was told to warn about, stores nothing, and accepts the same upload with the warnings waived', function () {
+    $xlsx = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+    $this->central->warnOnUpload('synthetic_household_survey', ['xlsFormWarnings' => ['Synthetic warning'], 'workflowWarnings' => []]);
+
+    $warned = centralApi()->withBody(workbookFixture('template-v1.xlsx'), $xlsx)->post('/projects/7/forms?publish=false&ignoreWarnings=false');
+    $stored = $this->central->draftOf(7, 'synthetic_household_survey');
+    $waived = centralApi()->withBody(workbookFixture('template-v1.xlsx'), $xlsx)->post('/projects/7/forms?publish=false&ignoreWarnings=true');
+
+    expect($warned->json('code'))->toBe(400.16)
+        ->and($warned->json('details.warnings.xlsFormWarnings'))->toBe(['Synthetic warning'])
+        ->and($stored)->toBeNull()
+        ->and($waived->status())->toBe(200)
+        ->and($this->central->draftOf(7, 'synthetic_household_survey')['version'])->toBe('2026010101');
+});
+
+it('answers 400.15 to every upload of a form it was told to reject, waived or not', function () {
+    $xlsx = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+    $this->central->rejectUpload('synthetic_household_survey', 'Synthetic conversion error');
+
+    $rejected = centralApi()->withBody(workbookFixture('template-v1.xlsx'), $xlsx)->post('/projects/7/forms?publish=false&ignoreWarnings=true');
+
+    expect($rejected->json('code'))->toBe(400.15)
+        ->and($rejected->json('details'))->toBe(['error' => 'Synthetic conversion error', 'warnings' => null])
+        ->and($this->central->draftOf(7, 'synthetic_household_survey'))->toBeNull()
+        ->and($this->central->versionsOf(7, 'synthetic_household_survey'))->toBe([]);
+});
+
+it('does what a request asks and then kills the process that asked', function () {
+    $api = centralApi();
+    $this->central->dieAfter('POST', '/projects');
+
+    expect(fn () => $api->post('/projects', ['name' => 'Synthetic Team Project']))->toThrow(WorkerKilled::class)
+        ->and($api->get('/projects')->json())->toHaveCount(2)
+        ->and($api->post('/projects', ['name' => 'Another Synthetic Project'])->status())->toBe(200);
+});
+
+it('lists the app users assigned to one form', function () {
+    $api = centralApi();
+    publishSyntheticForm($this->central);
+    $first = $api->post('/projects/7/app-users', ['displayName' => 'Synthetic Enumerator'])->json('id');
+    $second = $api->post('/projects/7/app-users', ['displayName' => 'Another Synthetic Enumerator'])->json('id');
+    $api->post(FAKED_FORM . "/assignments/app-user/{$second}");
+
+    expect($this->central->assignedAppUsers(7, 'synthetic_household_survey'))->toBe([$second])
+        ->and($first)->not->toBe($second);
 });

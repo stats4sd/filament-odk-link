@@ -33,6 +33,13 @@ return [
         // A form could not be built. The codes are the reasons of Exceptions\BuildRefused.
         'form_invalid' => 'The form has :count problem(s) that must be fixed before it can be sent to ODK Central.',
         'build_inputs_changed' => 'A file of this form changed while it was being built. Try again.',
+
+        // A build could not be sent or published. The codes are those of Exceptions\DeploymentFailed.
+        'building_form_hook_failed' => 'The platform could not prepare this form\'s content. An administrator has the details.',
+        'form_rejected_by_central' => 'ODK Central could not read the form. The details have been recorded.',
+        'attachment_not_supplied' => 'ODK Central expects :count file(s) this form does not supply: :names.',
+        'version_conflict' => 'ODK Central already has another form published under this version.',
+        'form_closed' => 'This form is closed, so it was not sent.',
     ],
 
     'refusals' => [
@@ -59,6 +66,12 @@ return [
         'import_completed_body' => 'Revision :revision of ":title" was imported.',
         'import_completed_unchanged' => 'Revision :revision of ":title" was stored. Its content is what the template already had, so nothing changed.',
         'import_completed_warnings' => 'It has :count warning(s) to review.',
+        'draft_deployed_title' => 'Draft ready to test',
+        'draft_deployed_body' => 'The draft of ":title" was sent to ODK Central and is ready to test.',
+        'draft_deployed_unchanged' => 'The draft of ":title" on ODK Central was already up to date.',
+        'draft_deployed_warnings' => 'It has :count warning(s) to review.',
+        'form_published_title' => 'Form published',
+        'form_published_body' => '":title" is published on ODK Central as version :version.',
     ],
 
 ];

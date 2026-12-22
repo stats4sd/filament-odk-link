@@ -489,7 +489,7 @@ Each key is read with its default, so a `config/odk-link.php` published before C
 - `MarkFormsStale` gains `consume()` and `restore()`, which belong to the build, and the reasons `ATTACHMENT` and `HOST_DATA`. A host whose CSV provider reads its own data calls `forForms($ids, MarkFormsStale::HOST_DATA)` when that data changes.
 - `Forms\ProblemCode` gains `AttachmentSourceUnavailable` and `ChoiceListCsvInvalid`, both blocking. A `match` over the enum needs the two arms.
 - `Enums\BuildStep::isBefore()` is new. `Imports\Template\Canonical::json()` is new.
-- `Events\BuildingForm` is defined and is not dispatched until C6b.
+- `Events\BuildingForm` is defined here and dispatched from C6b.
 
 ### New failure codes and translations
 
@@ -499,3 +499,37 @@ Each key is read with its default, so a `config/odk-link.php` published before C
 
 1. Supply every file a template's workbook names with `SetAttachmentFile` or `SetAttachmentChoiceList`; a form whose questions use a file that was not supplied cannot be built.
 2. If a choice-list CSV should come from your own data, implement `ChoiceListCsvProvider`, name it in `odk-link.contracts.choice_list_csv` and run `php artisan odk-link:check`.
+
+## Part C, milestone C6b: deploy and publish
+
+C6b sends a build to ODK Central as a draft and publishes it. Nothing public is removed or renamed.
+
+### New actions
+
+| Action | Ability |
+| --- | --- |
+| `Actions\DeployDraft::handle(Actor $by, Form $form): Operation` | `forms.deploy`, Change |
+| `Actions\PublishForm::handle(Actor $by, Form $form): Operation` | `forms.publish`, Change |
+| `Actions\DeployOwnerDrafts::handle(Actor $by, Model&FormOwner $owner, bool $onlyChanged = true): DraftBatchResult` | `forms.deploy`, Change, on the owner |
+| `Actions\DeployTemplateDrafts::handle(Actor $by, Template $template, bool $onlyChanged = true): DraftBatchResult` | `templates.publish`, Change, on the template; then `forms.deploy`, Change, asked per form, and refused forms are returned in `denied` |
+| `Actions\ReadDraftCredential::handle(Actor $by, Form $form): Central\DraftCredential` | `forms.deploy`, View |
+
+The old `app:update-xlsform-drafts` command has no successor: call `DeployOwnerDrafts` or `DeployTemplateDrafts`.
+
+### Behaviour to know about
+
+- `Events\BuildingForm` is now dispatched, synchronously, by the deploy and publish jobs. A queued listener runs too late; a listener that throws fails the run.
+- `Events\FormDraftDeployed` and `Events\FormPublished` are new, dispatched after commit. `OperationNotifier` receives two new notification ids, `form_draft_deployed` and `form_published`.
+- `Actions\DeleteForm` now calls ODK Central for a form that was deployed: one read before the delete (it refuses with the new blocker `submissions_on_central`, and deletes nothing when ODK Central cannot be asked) and one delete after the local commit. Its constructor gained a parameter; resolve it from the container.
+- `Operations\Redactor` also removes the token of a `/v1/test/<token>` address.
+- The queue worker that runs operations must reach ODK Central, and `APP_KEY` must be set: the draft token is stored encrypted.
+
+### New failure codes and translations
+
+`odk-link::operations.failures` gains `building_form_hook_failed`, `form_rejected_by_central`, `attachment_not_supplied`, `version_conflict` and `form_closed`. `odk-link::operations.notifications` gains `draft_deployed_title`, `draft_deployed_body`, `draft_deployed_unchanged`, `draft_deployed_warnings`, `form_published_title` and `form_published_body`. `odk-link::forms.refusals` gains `form_closed` and `draft_not_current`. `odk-link::deletion.blockers` gains `submissions_on_central`. Re-publish or extend a published translation file.
+
+### Steps
+
+1. Give each owner its shared app user (`EnsureAppUser`) before the first publish if devices should reach the form at once; a publish grants access to the app users that exist.
+2. Replace any call that deployed or published a form with `DeployDraft` and `PublishForm`, and show progress from `Forms\FormState`.
+3. Make sure no `BuildingForm` listener is queued.

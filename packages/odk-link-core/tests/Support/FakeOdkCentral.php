@@ -13,6 +13,7 @@ use Stats4sd\OdkLink\Core\Tests\Support\Central\AnswersEntityLists;
 use Stats4sd\OdkLink\Core\Tests\Support\Central\AnswersForms;
 use Stats4sd\OdkLink\Core\Tests\Support\Central\AnswersProjects;
 use Stats4sd\OdkLink\Core\Tests\Support\Central\AnswersSubmissions;
+use Stats4sd\OdkLink\Core\Tests\Support\Central\WorkerKilled;
 
 /**
  * A stateful, in-memory ODK Central answering the REST and OData URLs through `Http::fake`.
@@ -61,6 +62,8 @@ use Stats4sd\OdkLink\Core\Tests\Support\Central\AnswersSubmissions;
  * - The `$skiptoken` inside `@odata.nextLink`. It is opaque: follow the link, never build one.
  * - Error `message` texts. Assert on `code`, which is the contract; the wording here is approximate.
  * - `hash`, `sha`, `sha256`, `enketoId` and `draftToken` are synthetic digests of the uploaded bytes.
+ * - `POST …/draft` with no body copies the published version, its attachments included, under a new draft
+ *   token; 400.15 and 400.16 for an upload are produced only when a test asks (`rejectUpload()`, `warnOnUpload()`).
  *
  * NOT FAKED (the request throws a LogicException rather than guess): see `respond()`.
  */
@@ -91,6 +94,9 @@ class FakeOdkCentral
 
     /** @var array<int, array{method: string, route: string, callback: Closure}> */
     private array $inFlight = [];
+
+    /** @var array<int, array{method: string, route: string}> */
+    private array $deaths = [];
 
     /** @var array<int, string> */
     private array $requests = [];
@@ -202,6 +208,18 @@ class FakeOdkCentral
     }
 
     /**
+     * Handle the next matching request and then throw `WorkerKilled` from the client's call: Central did what
+     * was asked and the process that asked died before it could go on. `loseAnswerOf()` is the lost answer;
+     * this is the lost process.
+     */
+    public function dieAfter(string $method, string $route): static
+    {
+        $this->deaths[] = ['method' => strtoupper($method), 'route' => $route];
+
+        return $this;
+    }
+
+    /**
      * Every request received, as `METHOD /route`, in order. Includes the ones answered with an injected failure.
      *
      * @return array<int, string>
@@ -240,6 +258,14 @@ class FakeOdkCentral
         $this->runInFlight($method, $route);
 
         $answer = $this->handle($request, $method, $route, $query);
+
+        foreach ($this->deaths as $index => $death) {
+            if ($death['method'] === $method && Str::is($death['route'], $route)) {
+                unset($this->deaths[$index]);
+
+                throw new WorkerKilled("{$method} {$route}");
+            }
+        }
 
         return $this->takeLostAnswer($method, $route)
             ? Http::failedConnection('cURL error 52: Empty reply from server (synthetic)')($request)

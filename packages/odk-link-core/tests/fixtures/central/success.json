@@ -1,6 +1,6 @@
 {
-  "source": "recorded on ODK Central v2026.3.1 (C5, real-Central suite of the reference app, 2026-12-22); answered to the deletion of a session, a project, an app user and an assignment, to a new assignment and to a replaced draft. Publish, attachment upload and property requests are documented, not recorded",
-  "request": "DELETE, publish, attachment upload, assignment and property requests",
+  "source": "recorded on ODK Central v2026.3.1 (C5 and C6, real-Central suite of the reference app, 2026-12-22); answered to the deletion of a session, a project, an app user, an assignment and a form, to a new assignment, to a replaced draft, to a draft made from the published version (POST …/draft with no body) and to POST …/draft/publish. Property requests are documented, not recorded",
+  "request": "DELETE, draft, publish, assignment and property requests",
   "body": {
     "success": true
   }

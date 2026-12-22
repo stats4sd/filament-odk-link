@@ -2,7 +2,7 @@
 
 A headless Laravel package for managing ODK forms from a multi-owner application: questionnaire templates, one form per owner, deployment to ODK Central and the collected data. It has no UI dependency. The Filament admin UI lives in the companion package [`stats4sd/odk-link-filament`](../odk-link-filament/README.md), which requires this one.
 
-**The package is being rebuilt and is not usable for collecting data yet.** What exists today is the foundation: the database schema, its Eloquent models and factories, the host contracts, start-up validation, authorisation, the language list, private file storage with an authorised download route, the ODK Central session, template import, distributing a template to owners as forms, and an owner's choices about its form (modules, replacements, its own modules and questions, choices, languages, wording) with form resolution and validation. Deployment, pulling submissions and exports are rebuilt milestone by milestone in the [Part C plan](../../docs/plans/2026-12-01-part-c-redesign.md). See "Not rebuilt yet" below.
+**The package is being rebuilt and is not usable for collecting data yet.** What exists today is the foundation: the database schema, its Eloquent models and factories, the host contracts, start-up validation, authorisation, the language list, private file storage with an authorised download route, the ODK Central session, template import, distributing a template to owners as forms, and an owner's choices about its form (modules, replacements, its own modules and questions, choices, languages, wording) with form resolution and validation, and deploying a form to ODK Central as a draft and publishing it. The package's own tests use a recorded fake of ODK Central; projects, the workbook check, app users, deploying, publishing and deleting a form have also been run against a real ODK Central v2026.3.1 from the reference app. The translation file, entity lists, pulling submissions and exports are rebuilt milestone by milestone in the [Part C plan](../../docs/plans/2026-12-01-part-c-redesign.md). See "Not rebuilt yet" below.
 
 ## Requirements
 
@@ -153,8 +153,8 @@ The core checks each `Authorization\Ability` with `Access::View` or `Access::Cha
 | `ownerChoices.manage` | Team choices and hidden choices (planned) | Owner |
 | `forms.manage` | `CreateForm`, `SyncFormWithTemplate`, module selection, replacements, questions and language selection (C4) | Owner |
 | `forms.delete` | `DeleteForm` | Owner |
-| `forms.deploy` | `EnsureProject` for an owner, deploy operation, and `DownloadBuildFile` (View) | Owner |
-| `forms.publish` | Publish operation | Owner |
+| `forms.deploy` | `EnsureProject` for an owner, `DeployDraft`, `DeployOwnerDrafts`, each form of `DeployTemplateDrafts`, and `DownloadBuildFile` and `ReadDraftCredential` (View) | Owner |
+| `forms.publish` | `PublishForm` | Owner |
 | `appUsers.manage` | `EnsureAppUser`, `CreateEnumeratorAppUser`, `SetAppUserForms`, `RevokeAppUser`, `ReadAppUserCredential` (View) | Owner |
 | `owners.archive` | Start an archive operation | Platform |
 | `texts.manage` | Translation import operation | Form owner |
@@ -294,7 +294,7 @@ No delete removes content somebody depends on.
 
 ## What is in the package today
 
-- **Operations and deletion safeguards.** See above. The template import is the first feature that starts an operation.
+- **Operations and deletion safeguards.** See above. A template import, a deploy and a publish each run as one operation.
 - **Template import.** `Actions\CreateTemplate` creates an empty template, `Actions\InspectTemplateWorkbook` reports every problem in a workbook without storing anything, and `Actions\ImportTemplate` stores a workbook as a revision and applies it in one queued job. See "Templates and imports".
 - **Distribution and forms.** `Actions\DistributeTemplate` and `Actions\CreateForm` give owners a form of a template, `Actions\SetModuleSettings` and `Actions\SetChoiceListSettings` hold what an administrator decides about a module and a list, `Actions\WithdrawTemplate` stops new forms, and every import keeps the forms in step with the template. See "Distributing a template and creating forms".
 
@@ -303,14 +303,16 @@ No delete removes content somebody depends on.
 - **Morph aliases.** Polymorphic columns store stable aliases such as `odk_form`, merged into Eloquent's morph map. The package never enforces a morph map and never maps your models.
 - **ODK Central client and projects.** `Central\CentralClient` signs in with the platform account and makes every request, with timeouts, bounded retries of reads and a typed failure. `Actions\EnsureProject` gives an owner, or the platform, its project on ODK Central. See "ODK Central".
 - **App users and form access.** `Actions\EnsureAppUser` gives an owner its shared app user, `CreateEnumeratorAppUser` makes one for an enumerator limited to named forms, `SetAppUserForms` changes those forms, `RevokeAppUser` ends one and `ReadAppUserCredential` returns what a device needs. See "ODK Central".
-- **Builds.** A form can be recorded as an immutable build with its XLSForm workbook and the files it carries, and `Forms\FormState` says where a form stands. See "Building a form". Nothing sends a build to ODK Central yet.
+- **Builds.** A form can be recorded as an immutable build with its XLSForm workbook and the files it carries, and `Forms\FormState` says where a form stands. See "Building a form".
+- **Deploy and publish.** `Actions\DeployDraft` sends a form to its owner's project on ODK Central as a draft, `PublishForm` makes the draft the live version and grants the owner's app users access, `DeployOwnerDrafts` and `DeployTemplateDrafts` start a deploy for many forms, and `ReadDraftCredential` returns what a device needs to test a draft. See "Deploying and publishing".
 
 ## Not rebuilt yet
 
 Tracked in the [Part C plan](../../docs/plans/2026-12-01-part-c-redesign.md):
 
-- The translation file round trip, and deployment and publishing to ODK Central (C6b). A form can be configured, resolved, validated and built; no action sends the build to ODK Central yet.
-- Entity lists, pulling submissions, data tables and exports. App users exist, and are assigned to a form only once it is published, which arrives with the publish of C6b.
+- The translation file round trip (C7).
+- Entity lists (C8), so a form whose questions read one cannot be built yet. Pulling submissions, closing a form and archiving an owner (C9). Exports (C10).
+- What a running ODK Central cannot show: a stopped or slow server, a lost answer and a worker killed between two requests are proved against a fake of ODK Central's API only. Deploy, publish, projects and app users also pass against a real ODK Central v2026.3.1 (the reference app's `tests/Central`).
 - Most actions that use the gate: the table under "Authorisation" lists the ones that exist.
 
 ## ODK Central
@@ -538,7 +540,7 @@ Both need `forms.manage` with `Access::View`. The definition lists the form's la
 
 ## Building a form
 
-A build is the exact record of one version of a form: the XLSForm workbook, the files it carries, and the data mapping it was made with. Builds are immutable, and the form's draft and its published version each point at one. Making a build is part of deploying a draft, which arrives with the next milestone; what exists today is everything a build is made from.
+A build is the exact record of one version of a form: the XLSForm workbook, the files it carries, and the data mapping it was made with. Builds are immutable, and the form's draft and its published version each point at one. A build is made by a deploy or a publish, never on its own: see "Deploying and publishing".
 
 ### Files a form carries
 
@@ -602,7 +604,55 @@ For a list of forms use `Forms\FormState::forForms($forms)` after your own autho
 
 ### Why a form cannot be built
 
-`ValidateFormDefinition` reports what stops a build. Building adds three problems of its own: `attachment_missing` (a file not supplied), `attachment_source_unavailable` (a file that comes from an entity list, which is not delivered yet) and `choice_list_csv_invalid`. A refused build is `Exceptions\BuildRefused` with the reason `form_invalid` and the full `validation()`; nothing is written.
+`ValidateFormDefinition` reports what stops a build. Building adds three problems of its own: `attachment_missing` (a file not supplied), `attachment_source_unavailable` (a file that comes from an entity list, which is not delivered yet) and `choice_list_csv_invalid`. A refused build is `Exceptions\BuildRefused` with the reason `form_invalid` and the full `validation()`; nothing is written. In a deploy or a publish the run fails with `form_invalid`, and its `context.problems` lists each blocking problem (`code`, `params`, at most 200).
+
+## Deploying and publishing
+
+Nothing is sent to ODK Central as a side effect. Four actions start a run, and each returns at once: the work is done by a queued job, one `odk_operations` row per form.
+
+```php
+$operation = app(DeployDraft::class)->handle($actor, $form);   // forms.deploy, Change
+$operation = app(PublishForm::class)->handle($actor, $form);   // forms.publish, Change
+
+$result = app(DeployOwnerDrafts::class)->handle($actor, $team);        // every form of one owner that needs it
+$result = app(DeployTemplateDrafts::class)->handle($actor, $template); // every form of one template that needs it
+$result->started;   // the queued operations, each with context.batch = $result->batch
+$result->busy;      // form ids with a deploy or a publish already queued or running
+$result->denied;    // form ids the actor may not deploy (DeployTemplateDrafts)
+$result->closed;    // form ids that are closed
+```
+
+- **A deploy** builds the form as it is now and makes that build the form's draft on ODK Central, in the owner's own project (created the first time). An unchanged form reuses its build and sends nothing. **A publish** deploys first when the draft is not current, publishes it as a new version, gives the owner's app users access to it and puts a draft of the same version back, so the form can still be tested. A publish of what is already live does nothing and creates no version.
+- **One at a time.** A form with a deploy or a publish queued or running refuses another with `Exceptions\OperationInProgress`. A closed form is `Exceptions\DeployRefused` (`form_closed`). The two batch actions pass over such forms and report them. Pass `onlyChanged: false` to start one for every form.
+- **Resumable.** A run that fails or is killed can be started again. Each step reads ODK Central first and sends only what is missing: no second form, no second version for an unchanged build, no file uploaded twice. The first failure stays on its own operation.
+- **Edits during a run.** A change made after the run read the form is not in that build and leaves the form marked, so `FormState` still says the draft is out of date.
+- **Warnings.** When ODK Central warns about a workbook it is still deployed, and the warnings are in the operation's `context.central_warnings`. A workbook ODK Central rejects fails the run with `form_rejected_by_central`.
+
+Failure codes of these runs, beside those of every operation: `form_invalid`, `build_inputs_changed`, `building_form_hook_failed`, `form_rejected_by_central`, `attachment_not_supplied`, `version_conflict`, `form_closed`, the provisioning codes and `central_request_failed`.
+
+### Refreshing your own content just before a build
+
+`Events\BuildingForm` (`formId`, `ownerId`, `templateId`, `operationId`) is dispatched by the job before it reads the form, outside any transaction. A listener that writes an owner's content, for example a module replacement generated from your own data, has its writes in the build.
+
+```php
+Event::listen(BuildingForm::class, function (BuildingForm $event) {
+    // write what this owner's form should contain, through the package's actions
+});
+```
+
+The listener must be synchronous: a queued listener runs after the build. An exception from it fails the run with `building_form_hook_failed`.
+
+### Events and notifications
+
+`Events\FormDraftDeployed` (`formId`, `ownerId`, `buildId`, `buildNumber`, `operationId`, `requestedBy`, `changed`, `warnings`) and `Events\FormPublished` (`formId`, `ownerId`, `buildId`, `centralVersion`, `previousBuildId`, `operationId`, `requestedBy`, `draftRefreshed`) are dispatched after the run's last write has committed. A deploy never emits `FormPublished`, and `FormPublished` is emitted once per published version. The package tells the user who started the run, or the administrators when there is none, through your `OperationNotifier` (`form_draft_deployed`, `form_published`).
+
+### Testing a draft
+
+`Actions\ReadDraftCredential::handle($actor, $form)` (`forms.deploy`, View) returns a `Central\DraftCredential` while the form's draft is current: `serverUrl()`, `collectSettings()` and `qrPayload()` for ODK Collect. Otherwise it throws `DeployRefused` (`draft_not_current`). The credential holds the draft token, a secret: it has no array, JSON or string form, and the token is stored encrypted.
+
+### Deleting a form that is on ODK Central
+
+`Actions\DeleteForm` asks ODK Central how many submissions the form has before it deletes anything, and refuses with the blocker `submissions_on_central` when there is one. Otherwise the form is deleted locally and then on ODK Central, after the local delete has committed. If ODK Central cannot be asked, nothing is deleted. If its delete fails afterwards, the form is left there and logged with its ids.
 
 ## Testing
 

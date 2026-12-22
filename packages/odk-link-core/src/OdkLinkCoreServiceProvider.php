@@ -26,6 +26,8 @@ use Stats4sd\OdkLink\Core\Contracts\ChoiceListCsvProvider;
 use Stats4sd\OdkLink\Core\Contracts\OdkLinkAuthorizer;
 use Stats4sd\OdkLink\Core\Contracts\OperationNotifier;
 use Stats4sd\OdkLink\Core\Contracts\SubmissionProcessor;
+use Stats4sd\OdkLink\Core\Events\FormDraftDeployed;
+use Stats4sd\OdkLink\Core\Events\FormPublished;
 use Stats4sd\OdkLink\Core\Events\OperationFailed;
 use Stats4sd\OdkLink\Core\Events\TemplateImportCompleted;
 use Stats4sd\OdkLink\Core\Forms\Build\DefaultChoiceListCsv;
@@ -35,6 +37,8 @@ use Stats4sd\OdkLink\Core\Host\HostConfiguration;
 use Stats4sd\OdkLink\Core\Imports\Template\DatabaseFormModuleSynchroniser;
 use Stats4sd\OdkLink\Core\Imports\Template\FormModuleSynchroniser;
 use Stats4sd\OdkLink\Core\Listeners\AnnounceTemplateImportFailure;
+use Stats4sd\OdkLink\Core\Listeners\RestoreConsumedStaleMark;
+use Stats4sd\OdkLink\Core\Listeners\SendFormOperationCompletedNotification;
 use Stats4sd\OdkLink\Core\Listeners\SendOperationFailureNotification;
 use Stats4sd\OdkLink\Core\Listeners\SendTemplateImportCompletedNotification;
 use Stats4sd\OdkLink\Core\Support\ConfiguredContracts;
@@ -105,9 +109,13 @@ class OdkLinkCoreServiceProvider extends PackageServiceProvider
             HostConfiguration::assertValid();
         }
 
+        // First, so a form reads as out of date again before anyone is told its deployment failed.
+        Event::listen(OperationFailed::class, RestoreConsumedStaleMark::class);
         Event::listen(OperationFailed::class, SendOperationFailureNotification::class);
         Event::listen(OperationFailed::class, AnnounceTemplateImportFailure::class);
         Event::listen(TemplateImportCompleted::class, SendTemplateImportCompletedNotification::class);
+        Event::listen(FormDraftDeployed::class, SendFormOperationCompletedNotification::class);
+        Event::listen(FormPublished::class, SendFormOperationCompletedNotification::class);
 
         $this->registerRoutes();
         $this->scheduleExpirySweeper();

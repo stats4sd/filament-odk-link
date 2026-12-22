@@ -38,8 +38,12 @@ it('removes a secret or server detail from realistic text', function (string $te
         'Client error: `GET https://odk.example.org/v1/key/[redacted]/projects/4/forms/household/draft` resulted in a 403',
     ],
     'an app-user token in a query string' => [
-        'https://odk.example.org/v1/test/abc/projects/4/forms/household/draft?st=Kd7PqRs1Tuv2WxYz&x=1',
-        'https://odk.example.org/v1/test/abc/projects/4/forms/household/draft?st=[redacted]&x=1',
+        'https://odk.example.org/v1/projects/4/forms/household/draft?st=Kd7PqRs1Tuv2WxYz&x=1',
+        'https://odk.example.org/v1/projects/4/forms/household/draft?st=[redacted]&x=1',
+    ],
+    'a draft token in a test URL' => [
+        'Server error: `POST https://odk.example.org/v1/test/Dr4ftT0ken$PqRs1Tuv2WxYz/projects/4/forms/household/draft/submission` resulted in a 500',
+        'Server error: `POST https://odk.example.org/v1/test/[redacted]/projects/4/forms/household/draft/submission` resulted in a 500',
     ],
     'the database host, name and user' => [
         "SQLSTATE[HY000] [1045] Access denied for user 'groundswell_app'@'db-prod-7.internal.example.org' (using password: YES) on groundswell_production",
