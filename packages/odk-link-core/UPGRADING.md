@@ -191,7 +191,7 @@ Nothing is allowed until the host says so. `Authorization\AccessGate` is the sin
 
 ### Private storage and downloads
 
-- Package files (template workbooks and attachments, build workbooks and attachments, submission attachments, operation input files) are stored on `storage.disk` only. Laravel's default `local` disk is private (`storage/app/private`). A host whose `local` disk points elsewhere must check it is not web-served.
+- Package files (template workbooks and attachments, build workbooks and attachments, submission attachments, operation input files) are stored on `storage.disk` only. We recommend a [dedicated private disk with serving disabled](README.md#recommended-host-configuration). Changing the disk setting affects new uploads. Existing media retain their recorded disk until migrated.
 - The package never generates a public or temporary URL for a file.
 - One route serves them: `GET {routes.prefix}/files/{uuid}`, named `odk-link.files.download`, behind `routes.middleware`. It answers 404 for an unknown file or a file that is not the package's, 401 or a redirect for a guest, 403 unless the host's authoriser grants the view, and otherwise streams the file as an attachment with `X-Content-Type-Options: nosniff`.
 - The `auth` middleware redirects a guest to the route named `login`. A host without one (a Filament-only app, for example) must say where guests go, with `$middleware->redirectGuestsTo(...)` in `bootstrap/app.php`, or the guest gets a 500.

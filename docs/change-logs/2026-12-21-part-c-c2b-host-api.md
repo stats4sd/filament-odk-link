@@ -86,7 +86,7 @@ Removing the gate call from `DownloadFile` fails 45 tests; passing a null owner 
 - **Shared row with a named owner.** When the subject has no owner (a shared template's choice) and the caller names one, the gate treats it as that owner's request. This is what lets a team hide a shared choice. The host still decides for that owner, and a subject that has an owner can never be claimed by another.
 - **`allows()` throws on a forged owner** instead of returning false. Screens must pass the subject, not a guessed owner.
 - **Console processes are not validated at boot.** Queue workers and the scheduler rely on the disk failing closed and on commands, migrations and (from C2c) jobs asserting.
-- **The skeleton's `local` disk has `serve => true`**, which serves signed temporary URLs. The package never creates one and an unsigned request is refused, but a host could mint one itself.
+- **Storage follow-up (2026-12-22)** The reference app now uses a dedicated `odk-link` disk with `serve => false`. The core README recommends this layout for hosts. The package default remains `local`.
 - **A host `Gate::before` super-admin rule** would override the read-only admin pattern in an authoriser built on `can()`. The reference app has none.
 
 ## Differences from the design, now recorded in it

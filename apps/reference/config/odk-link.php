@@ -42,7 +42,7 @@ return [
     'storage' => [
         // The one disk for workbooks, attachments and submission files. It must be private: the package
         // refuses the `public` disk, a disk with public visibility and a local root under public/.
-        'disk' => env('ODK_LINK_DISK', 'local'),
+        'disk' => env('ODK_LINK_DISK', 'odk-link'),
     ],
 
     'routes' => [

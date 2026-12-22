@@ -4,6 +4,7 @@ use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\OdkLinkSeeder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Stats4sd\OdkLink\Core\Host\HostConfiguration;
 use Stats4sd\OdkLink\Core\Models\Language;
 
@@ -17,8 +18,10 @@ use function Pest\Laravel\seed;
 
 it('has a valid host configuration as published', function () {
     expect(HostConfiguration::problems())->toBe([])
-        ->and(config('odk-link.storage.disk'))->toBe('local')
-        ->and(config('filesystems.disks.local.root'))->toBe(storage_path('app/private'));
+        ->and(config('odk-link.storage.disk'))->toBe('odk-link')
+        ->and(config('filesystems.disks.odk-link.root'))->toBe(storage_path('app/odk-link'))
+        ->and(config('filesystems.disks.odk-link.serve'))->toBeFalse()
+        ->and(Storage::disk('odk-link')->providesTemporaryUrls())->toBeFalse();
 });
 
 it('passes the check after migrating and installing languages, with nothing else seeded', function () {

@@ -12,7 +12,7 @@ It is not published and never will be. The root and reference Composer path repo
 | `User` model | `app/Models/User.php` | Implements `PlatformUser` with `Notifiable`, plus Spatie `HasRoles` and Filament `FilamentUser`/`HasTenants`. Panel access and authorization remain host-owned: the admin panel requires the host permission `access admin panel`, the team panel is open to every user and narrowed by tenancy. |
 | `admin` panel at `/admin` | `app/Providers/Filament/AdminPanelProvider.php` | Loads the `OdkLinkAdmin` plugin from `odk-link-filament`. The plugin registers no resources, pages or widgets until Part C step 7a, so the panel shows the stock dashboard. |
 | `team` panel at `/team/{team}` | `app/Providers/Filament/TeamPanelProvider.php` | Tenancy on `Team`. The package ships no team plugin yet, so this panel only proves the tenant wiring. |
-| Published package config | `config/odk-link.php` | The package's file with this app's values: host model defaults, `ReferenceAuthorizer`, `ReferenceAdministrators`, and the host-only `roles.xlsform-admin` key (read by the seeders, not by the package). `storage.disk` is Laravel's private `local` disk. |
+| Published package config | `config/odk-link.php` | The package's file with this app's values: host model defaults, `ReferenceAuthorizer`, `ReferenceAdministrators`, and the host-only `roles.xlsform-admin` key (read by the seeders, not by the package). `storage.disk` is the dedicated private `odk-link` disk. |
 | Published package migrations | `database/migrations/2026_12_21_*_NNN_*odk*.php` (28 files) | Unedited copies of the core's migrations for the 27 `odk_` tables. `tests/Feature/Database/PublishedMigrationsTest.php` fails if a copy differs from the package file or the order changes. See "Re-publishing migrations". |
 | Media library migration | `database/migrations/2026_12_21_160315_create_media_table.php` | Spatie's own published migration (`vendor:publish --tag=medialibrary-migrations`). The core no longer ships a `media` table; the host owns it. It sorts before the package migrations. |
 | Spatie permission config and migration | `config/permission.php`, `database/migrations/*_create_permission_tables.php` | Host-owned dependency. `ReferenceAdministrators` selects the host's `Super Admin` users for operational notifications; `ReferenceAuthorizer` maps package abilities to permissions (see "Authorisation"). |
@@ -56,7 +56,7 @@ The nine abilities all use that table: this app has one permission for viewing a
 
 `edit team content` is seeded as a permission that no role holds. To let an admin edit a team's content, give it through a role of your own: `Role::findOrCreate('Team Content Editor')->givePermissionTo('edit team content')`. It does not reach platform content.
 
-Files are private: they are stored on the `local` disk (`storage/app/private`) and served only by `GET /odk-link/files/{uuid}` after the same check with `Access::View`.
+The dedicated `odk-link` disk uses `storage/app/odk-link`, outside the roots of both `local` and `public`. With `serve => false`, Laravel cannot issue local temporary URLs for it. The app serves files only through `GET /odk-link/files/{uuid}` after the same check with `Access::View`.
 
 ## Install and run
 

@@ -199,6 +199,23 @@ It is not the default because a blanket `Gate::before()` for a super-admin role 
 
 ## Files
 
+### Recommended host configuration
+
+Give ODK Link a dedicated private disk. Add this entry to `disks` in `config/filesystems.php` and set `ODK_LINK_DISK=odk-link` in the host's `.env`.
+
+```php
+'odk-link' => [
+    'driver' => 'local',
+    'root' => storage_path('app/odk-link'),
+    'visibility' => 'private',
+    'serve' => false,
+],
+```
+
+Keep the directory outside the web root and any other disk that serves files. Disabling Laravel's local temporary URLs keeps downloads behind the package's authorisation check, even if a user's permissions change. The reference app uses this setup by default.
+
+### Downloads
+
 - Every package file is stored on the one disk named by `config('odk-link.storage.disk')` (`ODK_LINK_DISK`, default `local`, which Laravel keeps in `storage/app/private`), never on the media library's default disk. A public disk is refused at start-up and again when a file is stored.
 - The package never generates a public or temporary URL.
 - `GET /odk-link/files/{uuid}` (route `odk-link.files.download`, prefix and middleware from `config('odk-link.routes')`, default `web` and `auth`) streams a file as an attachment after asking the gate for `Access::View`:

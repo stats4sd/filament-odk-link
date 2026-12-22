@@ -38,6 +38,13 @@ return [
             'report' => false,
         ],
 
+        'odk-link' => [
+            'driver' => 'local',
+            'root' => storage_path('app/odk-link'),
+            'visibility' => 'private',
+            'serve' => false,
+        ],
+
         'public' => [
             'driver' => 'local',
             'root' => storage_path('app/public'),

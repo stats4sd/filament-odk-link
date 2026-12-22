@@ -23,6 +23,7 @@ use function Pest\Laravel\get;
 const REFERENCE_FILE_BYTES = "PK\x03\x04 reference team file \x00\xff";
 
 beforeEach(function () {
+    Storage::fake('odk-link');
     Storage::fake('local');
     Storage::fake('public');
 });
@@ -90,12 +91,12 @@ it('stores the files on the private disk and gives them no public address', func
     $manager = seededUser(ReferenceUsersSeeder::TeamManagerEmail);
     $media = referenceTeamFile($kind);
 
-    expect($media->disk)->toBe('local')
+    expect($media->disk)->toBe('odk-link')
         ->and(Storage::disk('public')->allFiles())->toBe([])
-        ->and(config('filesystems.disks.local.root'))->not->toContain('app/public');
+        ->and(Storage::disk('local')->allFiles())->toBe([]);
 
-    // The skeleton's `local` disk has `serve => true`: Laravel answers only a signed temporary URL there,
-    // and the package never generates one (the core's PrivateFilesTest).
+    Storage::disk('odk-link')->assertExists($media->getPathRelativeToRoot());
+
     get("/storage/{$media->getPathRelativeToRoot()}")->assertForbidden();
     actingAs($manager)->get("/storage/{$media->getPathRelativeToRoot()}")->assertForbidden();
 })->with('reference team files');
