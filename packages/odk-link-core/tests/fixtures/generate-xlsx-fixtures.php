@@ -345,7 +345,8 @@ function smallWorkbook(string $formId, array $survey, array $choices, string $la
         'choices' => sheet(['list_name', 'name', 'label'], ['label'], [$language], $choices),
         'settings' => [
             ['form_title', 'form_id', 'version', 'default_language'],
-            [str_replace('_', ' ', ucfirst($formId)), $formId, '1', ENGLISH],
+            // The default language is the one the columns use, so a workbook in an unknown language has one fault.
+            [str_replace('_', ' ', ucfirst($formId)), $formId, '1', $language],
         ],
     ];
 }
@@ -361,8 +362,9 @@ $yesAndNo = [
 writeWorkbook(__DIR__ . '/workbooks/malformed/duplicate-question-names.xlsx', smallWorkbook('duplicate_question_names', [
     $name,
     $age,
-    ['module' => 'household', 'type' => 'integer', 'name' => 'age', 'label' => ['Age of the household head']],
     $consent,
+    // Last, so the rows of `people` stay together: a module split in two runs is a fault of its own.
+    ['module' => 'household', 'type' => 'integer', 'name' => 'age', 'label' => ['Age of the household head']],
 ], $yesAndNo));
 
 writeWorkbook(__DIR__ . '/workbooks/malformed/unbalanced-group.xlsx', smallWorkbook('unbalanced_group', [

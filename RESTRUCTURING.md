@@ -2,7 +2,7 @@
 
 **Status**: In Progress
 
-Steps 1–6 are complete. Step 6b review is complete. The plans were revised on 2026-12-21 to reflect the [2 December decisions](docs/ODK%20Link%20Target%20Design.html#decisions) and [21 December confirmations](docs/plans/2026-11-27-target-design.md#9-decision-record). Part C has started: C1 (test harness) and C2 (fresh schema, models, host API, operations) are done. C3 (template import) is next. The packages currently offer no form workflow: C3 to C10 rebuild them. The step 7 UI has not started. Staging containment is handled outside this roadmap. Step 7 runs alongside the corresponding core work.
+Steps 1–6 are complete. Step 6b review is complete. The plans were revised on 2026-12-21 to reflect the [2 December decisions](docs/ODK%20Link%20Target%20Design.html#decisions) and [21 December confirmations](docs/plans/2026-11-27-target-design.md#9-decision-record). Part C has started: C1 (test harness) and C2 (fresh schema, models, host API, operations) are done. C3 (template import) is in progress: C3a (workbook reading and validation) is done; C3b (import) and C3c (distribution) remain. The packages currently offer no form workflow: C3 to C10 rebuild them. The step 7 UI has not started. Staging containment is handled outside this roadmap. Step 7 runs alongside the corresponding core work.
 
 **Branch**: one branch per step off `dev` (`restructure` for step 2, `reference-app` for step 3, `restructure-step-5-filament-package` for step 5, `restructure-step-6-renames` for step 6) **Started**: 2026-09-08 **Origin**: [docs/code-reviews/2026-07-06-architecture-package-vs-app.md](docs/code-reviews/2026-07-06-architecture-package-vs-app.md) and its companion [docs/code-reviews/2026-07-06-package-review.md](docs/code-reviews/2026-07-06-package-review.md). Documentation was added to version control in PR #153; implementation records now accompany the tracked roadmap.
 
@@ -88,7 +88,10 @@ Use milestone PRs off `dev`. Step 6b and step 7 share the [Part C verification r
     - [x] C2a. 27 `odk_` tables, models, factories and morph aliases. Everything bound to the old schema removed from all three projects. Core: 809 passed, 144 skipped. Filament: 17 passed, 3 skipped. Reference: 37 passed, 11 skipped. Both PHPStan baselines are empty. Change log: [docs/change-logs/2026-12-21-part-c-c2a-schema-and-models.md](docs/change-logs/2026-12-21-part-c-c2a-schema-and-models.md).
     - [x] C2b. Boot validation and `odk-link:check`, access gate with a deny-by-default authoriser, language installer, private disk and authorised downloads. Core: 1,031 passed, 143 skipped. Filament: 20 passed, 3 skipped. Reference: 127 passed, 11 skipped. Change log: [docs/change-logs/2026-12-21-part-c-c2b-host-api.md](docs/change-logs/2026-12-21-part-c-c2b-host-api.md).
     - [x] C2c. Operation lifecycle, failure notifications and deletion guards. Core: 1,208 passed, 143 skipped. Filament: 25 passed, 3 skipped. Reference: 129 passed, 11 skipped. Change log: [docs/change-logs/2026-12-21-part-c-c2c-operations.md](docs/change-logs/2026-12-21-part-c-c2c-operations.md).
-  - [ ] C3. Import revisions, automatic data mappings, distribution and form sync.
+  - [ ] C3. Import revisions, automatic data mappings, distribution and form sync. Design: [docs/plans/2026-12-21-part-c-c3-implementation.md](docs/plans/2026-12-21-part-c-c3-implementation.md).
+    - [x] C3a. Workbook reader, parser, validator and `InspectTemplateWorkbook`; queue `retry_after` check. Core: 1,460 passed, 86 skipped. Filament: 25 passed, 1 skipped. Reference: 134 passed, 8 skipped.
+    - [ ] C3b. Template creation and import under the template lock, revisions, upsert, sweep, default data tables, events.
+    - [ ] C3c. Module and choice list settings, distribution, form creation, withdrawal and form sync.
   - [ ] C4. Owner adaptation, languages, form resolution and validation.
   - [ ] C5. Central transport, provisioning and access.
   - [ ] C6. Immutable builds, resumable deployment and publication.
@@ -123,7 +126,7 @@ Use milestone PRs off `dev`. Step 6b and step 7 share the [Part C verification r
 - The reference app currently has a tenant panel with no package team screens. Step 7 adds components explicitly to the host's pages.
 - Since step 6 the packages have separate namespaces (`Stats4sd\OdkLink\Core\`, `Stats4sd\OdkLink\Filament\`). Both `ShippingBoundary` arch tests forbid the old `Stats4sd\FilamentOdkLink\` prefix; the only allowed occurrence is the core's `035_rename_odk_link_class_names` migration.
 - Since C2a the core stores stable morph aliases (`odk_template`, `odk_form`, …) in polymorphic columns, merged into the morph map without enforcing it. Host models never enter the map.
-- Before C3 queues its first job, raise the queue's `retry_after` above the operation job timeout (540 seconds by default) in any host, including the reference app (`DB_QUEUE_RETRY_AFTER=660`). Otherwise a long job is re-delivered and its `failed()` hook closes a run that is still working.
+- A host's queue `retry_after` must be above the operation job timeout (540 seconds by default). `odk-link:check` warns when it is not, and the reference app defaults to 660.
 - Skipped tests name their restoring milestone through `restoreIn()`. Before closing a milestone, search for its label (`grep -rn "restoreIn('C3'" packages/*/tests apps/reference/tests`) and restore every hit.
 - `packages/odk-link-core/UPGRADING.md` collects breaking changes for the step 8 migration guide. Add to it in the same PR as any breaking change.
 - `OdkLinkFilamentServiceProvider` calls `$this->app->register(OdkLinkCoreServiceProvider::class)` before binding its adapters. That makes the adapter bindings win regardless of package discovery order; `tests/Ordering` in the Filament package covers the core-first order.

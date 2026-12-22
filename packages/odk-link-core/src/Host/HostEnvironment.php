@@ -4,6 +4,7 @@ namespace Stats4sd\OdkLink\Core\Host;
 
 use Spatie\MediaLibrary\MediaCollections\Models\Media;
 use Stats4sd\OdkLink\Core\Models\Language;
+use Stats4sd\OdkLink\Core\Operations\OperationJob;
 use Stats4sd\OdkLink\Core\Support\MorphAliases;
 
 /**
@@ -120,16 +121,42 @@ final class HostEnvironment
         return $problems;
     }
 
-    /** @return list<Precondition> */
+    public static function queueRetryAfterTooLow(string $connection, int $retryAfter, int $timeout): Precondition
+    {
+        return Precondition::warning('queue.retry_after', "The queue connection [{$connection}] hands a job to another worker after {$retryAfter} seconds, but an ODK Link operation may run for {$timeout}. Set its retry_after above {$timeout}, for example " . ($timeout + 120) . '.');
+    }
+
+    public static function queueRetryAfterUnknown(string $connection, int $timeout): Precondition
+    {
+        return Precondition::warning('queue.retry_after_unknown', "The queue connection [{$connection}] has no retry_after setting, so this check cannot tell when it hands a job to another worker. An ODK Link operation may run for {$timeout} seconds: check by hand that the connection waits longer than that (on SQS, the queue's visibility timeout).");
+    }
+
+    /**
+     * The connection operation jobs are sent to: sync runs inside the request, and any other must not hand
+     * a running job to a second worker.
+     *
+     * @return list<Precondition>
+     */
     private static function queueProblems(): array
     {
-        $connection = config('queue.default');
+        $connection = config('odk-link.operations.connection') ?? config('queue.default');
+        $connection = is_string($connection) ? $connection : '';
+        $settings = config("queue.connections.{$connection}");
+        $settings = is_array($settings) ? $settings : [];
 
-        if (config("queue.connections.{$connection}.driver") !== 'sync') {
-            return [];
+        if (($settings['driver'] ?? null) === 'sync') {
+            return [Precondition::warning('queue.sync', 'The queue connection is sync. Operations will run inside the request.')];
         }
 
-        return [Precondition::warning('queue.sync', 'The queue connection is sync. Operations will run inside the request.')];
+        $timeout = OperationJob::timeoutSeconds();
+
+        if (! array_key_exists('retry_after', $settings)) {
+            return [self::queueRetryAfterUnknown($connection, $timeout)];
+        }
+
+        $retryAfter = (int) $settings['retry_after'];
+
+        return $retryAfter <= $timeout ? [self::queueRetryAfterTooLow($connection, $retryAfter, $timeout)] : [];
     }
 
     /** @return list<Precondition> */

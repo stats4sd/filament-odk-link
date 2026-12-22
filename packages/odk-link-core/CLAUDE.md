@@ -14,7 +14,7 @@ composer analyse                    # PHPStan / Larastan (level 4, scans src + d
 
 ## State
 
-Part C milestone C2a removed everything bound to the old schema (models, migrations, jobs, imports, exports, events, listeners, commands and the guest route) and replaced it with the new schema and its Eloquent layer: 28 migrations create the 27 `odk_` tables, each with a model and a factory. C2b added the host API below. C2c added operations and the deletion guards. No feature starts an operation yet: the actions are `DownloadFile`, `InstallLanguages`, `DeleteTemplate` and `DeleteForm`. The rebuild (import, deploy, pull, export) is tracked in the [Part C plan](../../docs/plans/2026-12-01-part-c-redesign.md) and the [C2 implementation design](../../docs/plans/2026-12-21-part-c-c2-implementation.md). Removed and renamed public API is listed in [UPGRADING.md](UPGRADING.md).
+Part C milestone C2a removed everything bound to the old schema (models, migrations, jobs, imports, exports, events, listeners, commands and the guest route) and replaced it with the new schema and its Eloquent layer: 28 migrations create the 27 `odk_` tables, each with a model and a factory. C2b added the host API below. C2c added operations and the deletion guards. C3a added the pure workbook layer (`Imports\Workbook`), `Actions\InspectTemplateWorkbook` and the queue `retry_after` check. No feature starts an operation yet: the actions are `DownloadFile`, `InstallLanguages`, `DeleteTemplate`, `DeleteForm` and `InspectTemplateWorkbook`. The rebuild (import, deploy, pull, export) is tracked in the [Part C plan](../../docs/plans/2026-12-01-part-c-redesign.md), the [C2 implementation design](../../docs/plans/2026-12-21-part-c-c2-implementation.md) and the [C3 implementation design](../../docs/plans/2026-12-21-part-c-c3-implementation.md). Removed and renamed public API is listed in [UPGRADING.md](UPGRADING.md).
 
 ## Configuration & host-app contract
 
@@ -27,7 +27,7 @@ All behaviour is driven by [config/odk-link.php](config/odk-link.php) (env-backe
 - `contracts.authorizer`, `contracts.submission_processor`, `contracts.administrators` and `contracts.operation_notifier` resolve container-injected host services through `Support\ConfiguredContracts`. A `null` value selects the default; `operation_notifier` ships as `null` so the Filament package can supply its notifier. There is no ambient current owner.
 - `mergeConfigFrom` merges at the top level only, so a host's published `contracts`, `storage` or `routes` block replaces the package's whole block. Read a key that may be missing with its default (`config('odk-link.routes.prefix', 'odk-link')`), and never make a missing key mean "allow".
 
-`getCommands()` and `getMigrations()` in `OdkLinkCoreServiceProvider` are literal lists (`odk-link:install-languages`, `odk-link:check`, `odk-link:close-expired-operations`; `odk-link:install` comes from `hasInstallCommand()`). When adding a migration or command, add both the file and its entry, and update `tests/Unit/Console/CommandListTest.php`. The provider registers one route file, one listener (`Listeners\SendOperationFailureNotification` on `Events\OperationFailed`), the `odk-link` translation namespace (`resources/lang`) and the sweeper schedule, and must not query a model in `register`/`boot`. Nested config (`operations.*`, `notifications.*`) is always read with its default.
+`getCommands()` and `getMigrations()` in `OdkLinkCoreServiceProvider` are literal lists (`odk-link:install-languages`, `odk-link:check`, `odk-link:close-expired-operations`; `odk-link:install` comes from `hasInstallCommand()`). When adding a migration or command, add both the file and its entry, and update `tests/Unit/Console/CommandListTest.php`. The provider registers one route file, one listener (`Listeners\SendOperationFailureNotification` on `Events\OperationFailed`), the `odk-link` translation namespace (`resources/lang`) and the sweeper schedule, and must not query a model in `register`/`boot`. Nested config (`operations.*`, `notifications.*`, `import.*`) is always read with its default.
 
 ## Host API (C2b)
 
@@ -50,7 +50,7 @@ The specification is section 4 of the [C2 implementation design](../../docs/plan
 
 - `HostConfiguration::problems()` / `assertValid()` is static and database-free, and collects every problem as a `Precondition` (code, message, level). Codes and messages are the table in section 4.3 and are asserted one by one in `tests/Unit/Host/HostConfigurationTest.php`: change the document, the code and the test together.
 - The provider calls `assertValid()` in `packageBooted()` outside the console only. Console boot must never throw: `composer dump-autoload` runs `testbench package:discover` on an unconfigured skeleton. Every package command (except `odk-link:check`, which prints), every package migration (through `Database\HostTables`) and, from C2c, `OperationJob::handle()` call `assertValid()` themselves.
-- `HostEnvironment::problems()` holds the checks that need the database or services and is run only by `odk-link:check`. Its named constructors (`noLanguages()`, …) are for `Exceptions\MissingPrecondition`, which a runtime action throws with the same code and message.
+- `HostEnvironment::problems()` holds the checks that need the database or services and is run only by `odk-link:check`. Its queue check compares the `retry_after` of the operations connection with `OperationJob::timeoutSeconds()`, the one place that formula lives; both of its codes are warnings (`tests/Unit/Host/QueueRetryAfterTest.php`). Its named constructors (`noLanguages()`, …) are for `Exceptions\MissingPrecondition`, which a runtime action throws with the same code and message.
 - A message in `src/` may not contain a host class name such as `App\…` (shipping-boundary test).
 
 **Languages**: `Actions\InstallLanguages` (used by `odk-link:install-languages`) reads `resources/data/languages.php` and `languages.additional`, canonicalises tags with `Support\LanguageTag` and inserts with `insertOrIgnore`. Nothing else seeds a table.
@@ -77,6 +77,24 @@ The specification is section 5 of the [C2 implementation design](../../docs/plan
 - A failure is an `Operations\OperationFailure` (code, params, exception). Its user message is `odk-link::operations.failures.{code}`, falling back to `unexpected`: add the translation with a new code. Anything stored in `errors` or logged goes through `Operations\Redactor` first. No exception message reaches a notification.
 - `Listeners\SendOperationFailureNotification` decides the recipients first, then claims `notified_at` with one guarded update that applies the repeat rule (same `cause_key`, no later success of the subject, inside `notifications.repeat_after`), then sends. It never throws.
 - Tests: `tests/Support/OperationHelpers.php` (`operations()`, `startOperation()`, `claimedOperation()`, `failOperation()`), `TestOperationJob`, `CapturingNotifier::install(...$admins)`. A test that needs real commits (`ConcurrentStartTest`) uses `WithoutWrappingTransaction` and must delete what it committed.
+
+## Template import (C3)
+
+The specification is the [C3 implementation design](../../docs/plans/2026-12-21-part-c-c3-implementation.md). C3a is built: reading and checking a workbook. Storing it (C3b) and distribution (C3c) are not.
+
+**The workbook layer** (`Imports\Workbook`) is pure: no model, no query, no facade, no container (`tests/ArchTest.php`). The one input from the database, the installed language tags, is passed in. The limits are constructor arguments of the reader; the action reads the config.
+
+- `WorkbookReader::read($path): RawWorkbook` uses PhpSpreadsheet's `Xlsx` reader directly, values only. Never Laravel Excel's import concerns for a workbook (they slug headers and follow the host's `config/excel.php`), never `IOFactory::load()`, never `getCalculatedValue()` or `getFormattedValue()`. It never throws for a bad file: that is a `file_unreadable` issue. The file is untrusted: the reader opens only a zip, caps what one zip member may expand to (`MAX_MEMBER_BYTES`, set explicitly because PhpSpreadsheet derives its own cap from `memory_limit`), and checks `max_rows` from a streamed row count before loading a cell.
+- `CellValue::normalise()` is the only place a cell becomes a value. Blank is `null`; `'0'` is a value. No truthiness test on a cell anywhere.
+- `WorkbookParser::parse(RawWorkbook, $installedTags): ParsedWorkbook` gives the columns their meaning: modules, rows with their `path`, closing rows named `__end:{opener}`, lists, choices with their `filterKey`, text by language, attachment references, repeats, and each module's `contentHash`. It reports what stops it reading a column (headers, languages). Rows with a blank module cell are kept in a module with key `''`, and choices with a blank list in a list named `''`, so the validator can report them; nothing after validation sees those.
+- `WorkbookValidator::validate(ParsedWorkbook): IssueBag` holds every rule over the content. It collects all issues, one per subject with every affected row in `rows`, and returns its own; merge them with `$workbook->issues` (reader and parser).
+- A header is matched on `RawHeader::$matched` (trimmed, lower case) and stored or reported as `$original`.
+
+**Adding an issue code**: a case in `IssueCode` with its severity, its sentence in `resources/lang/en/import.php`, its row in the table of section 3.1 of the design and in the README, and a test of the rule that raises it. Raise it with `IssueCode::X->issue(sheet, row, column, params)`, never `new WorkbookIssue('…')` (`IssueTranslationsTest` holds code, sentence and use together). Each malformed fixture must still return exactly its own code (`WorkbookValidatorTest`).
+
+**`Actions\InspectTemplateWorkbook`** authorises (`templates.manage`, `Change`), reads the installed tags (its one query), refuses a bad upload with `Exceptions\InvalidWorkbookUpload` (`WorkbookUpload::assertAcceptable()`, which the import action reuses), then reads, parses and validates. It writes nothing.
+
+**Tests**: `tests/Support/WorkbookBuilder.php` builds a workbook in a temporary file (`WorkbookBuilder::small()` is the valid one), `WorkbookEditor` changes a copy of a fixture, and `tests/Support/WorkbookHelpers.php` has `workbookPath()`, `parseWorkbook()`, `workbookIssues()`, `workbookErrorCodes()` and `workbookIssue()`. The workbook tests install no language: they pass the tags.
 
 ## Deleting (C2c)
 
@@ -137,11 +155,12 @@ One per model in `database/factories`, bound with `#[UseFactory]` so they resolv
 ### What is left
 - `Contracts/`: `FormOwner`, `PlatformUser`, `OdkLinkAuthorizer`, `SubmissionProcessor` (takes a `Support\SubmissionChange`), `AdministratorResolver`, `OperationNotifier`.
 - `Support/`: configured model and contract resolution, `MorphAliases`, `OdkLinkStorage`, notification recipients and the operation notification pipeline (produced by the failure listener).
-- `Authorization/`, `Host/`, `Actions/` (`InstallLanguages`, `DownloadFile`, `DeleteTemplate`, `DeleteForm`), `Commands/`, `Http/Controllers/DownloadFileController`, `routes/odk-link.php`, `resources/data/languages.php`: see "Host API (C2b)".
+- `Authorization/`, `Host/`, `Actions/` (`InstallLanguages`, `DownloadFile`, `DeleteTemplate`, `DeleteForm`, `InspectTemplateWorkbook` with its result `WorkbookInspection`), `Commands/`, `Http/Controllers/DownloadFileController`, `routes/odk-link.php`, `resources/data/languages.php`: see "Host API (C2b)".
 - `Database/`: `OwnerColumns` and `HostTables`, used by the migrations.
 - `Models/`, `Enums/`, `Casts/`, `Operations/`, `Deletion/`, `Events/`, `Listeners/`: see "Domain model", "Operations" and "Deleting".
 - [OdkLinkService](src/Services/OdkLinkService.php), a singleton: the ODK Central session (`authenticate`, `forgetToken`; token cached as `odk-token` for 20h) and `createProject`, `updateProject`, `archiveProject` on scalars. C5 rebuilds the client; do not type these methods to a model.
-- `Imports/XlsImport`, `XlsformValidationHelper::validateTypeOrOther`, `HelperService` (two pure helpers): kept for their tests, replaced by C3.
+- `Imports/Workbook/`: see "Template import (C3)".
+- `HelperService` (two pure helpers) is kept for its tests. The legacy `XlsImport`, `XlsformTemplateValidator`, `XlsformValidationHelper` and `XlsformValidationException` are removed; `Imports/Workbook` replaces them.
 
 ## Conventions
 

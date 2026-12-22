@@ -190,7 +190,7 @@ It is not the default because a blanket `Gate::before()` for a super-admin role 
 
 - `Host\HostConfiguration::problems()` checks the configuration without the database: the two host models, the four contract classes, the storage disk and removed config keys. Every problem has a stable code such as `owner_model.contract` or `storage.disk.public`; the full table is in [UPGRADING.md](UPGRADING.md#new-preconditions).
 - Outside the console the provider throws `HostNotConfigured` at boot with the whole list, so the first web request of a misconfigured host names every missing piece. In the console nothing is thrown at boot, so `odk-link:install`, `vendor:publish` and `config:cache` work before configuration; package commands and migrations assert for themselves. Octane, queue workers and the scheduler boot in the console.
-- `php artisan odk-link:check` prints those problems, then the ones that need the database and services: missing owner, user, media or `odk_` tables, no languages installed (errors), and missing Central settings, a `sync` queue and a public media-library default disk (warnings). It exits 1 on any error.
+- `php artisan odk-link:check` prints those problems, then the ones that need the database and services: missing owner, user, media or `odk_` tables, no languages installed (errors), and missing Central settings, a `sync` queue, a queue connection whose `retry_after` is too low or cannot be read, and a public media-library default disk (warnings). It exits 1 on any error.
 - An action whose precondition is missing at run time throws `Exceptions\MissingPrecondition` with the same code and message.
 
 ## Languages
@@ -248,8 +248,9 @@ $operation = app(Operations::class)->start(
 - **Authorised.** `start()` asks the gate for the type's ability with `Access::Change` before it writes.
 - **Dispatched after commit.** The job is dispatched once the row is committed. If dispatching throws, the run is closed as `dispatch_failed` and `Exceptions\OperationDispatchFailed` is thrown, so nothing stays queued for ever.
 - **Jobs extend `Operations\OperationJob`.** They run once (`$tries = 1`), claim the run before working, re-check that the subject exists and the owner is active, and turn anything thrown into a failed run with a safe code. A job that finds its run taken over stops with `Exceptions\OperationSuperseded` and writes nothing.
-- **Timeouts.** A run that waits longer than `operations.queued_timeout` (900 seconds) for a worker, or goes `operations.running_timeout` (600 seconds) without a checkpoint, is closed as `timed_out`, by the next start on the same subject or by `php artisan odk-link:close-expired-operations`. The package schedules that command every minute when `operations.close_expired_schedule` is true, so **the application scheduler must run** (`php artisan schedule:work`, or cron with `schedule:run`). The queue connection's `retry_after` must be greater than `running_timeout`.
+- **Timeouts.** A run that waits longer than `operations.queued_timeout` (900 seconds) for a worker, or goes `operations.running_timeout` (600 seconds) without a checkpoint, is closed as `timed_out`, by the next start on the same subject or by `php artisan odk-link:close-expired-operations`. The package schedules that command every minute when `operations.close_expired_schedule` is true, so **the application scheduler must run** (`php artisan schedule:work`, or cron with `schedule:run`).
 - **Queue.** `operations.connection` and `operations.queue` (`ODK_LINK_QUEUE_CONNECTION`, `ODK_LINK_QUEUE`) select where operation jobs go; null uses the application's defaults. A worker must be running.
+- **`retry_after`.** An operation job may run for nine tenths of `running_timeout`, 540 seconds by default. The queue connection's `retry_after` (in `config/queue.php`; Laravel's default is 90) must be above that, for example 660. If it is not, the queue hands the running job to a second worker, fails that second delivery because the job has one try, and the run is closed as failed while its first worker is still working. Nothing is corrupted (the closed run's writes roll back) but the work is lost. `odk-link:check` warns with `queue.retry_after` when the connection's value is too low, and with `queue.retry_after_unknown` for a connection that has no such setting, such as SQS, where the queue's visibility timeout plays that part and must be checked by hand.
 
 ### Failures and notifications
 
@@ -274,6 +275,7 @@ No delete removes content somebody depends on.
 ## What is in the package today
 
 - **Operations and deletion safeguards.** See above. No feature starts an operation yet.
+- **Workbook inspection.** `Actions\InspectTemplateWorkbook` reads an XLSForm workbook and reports every problem in it without storing anything. See "Templates and imports".
 
 - **Schema and models.** 27 models in `Stats4sd\OdkLink\Core\Models`, with factories in `Stats4sd\OdkLink\Core\Database\Factories`. They work with Eloquent's default mass-assignment guard; do not call `Model::unguard()` globally.
 - **Shared and owned rows.** Templates, data tables and entity lists with no owner are shared with every owner; with an owner they are private to it (`Template::visibleTo($owner)`). A row's owner cannot be changed after it is created.
@@ -284,9 +286,64 @@ No delete removes content somebody depends on.
 
 Tracked in the [Part C plan](../../docs/plans/2026-12-01-part-c-redesign.md):
 
-- Template import, per-owner form configuration, translation, deployment and publishing to ODK Central.
+- Storing an imported template (revisions, stable ids, distribution), per-owner form configuration, translation, deployment and publishing to ODK Central. A workbook can be inspected, not yet imported.
 - App users, entity lists, pulling submissions, data tables and exports.
-- Any action that uses the gate: today only the file download does.
+- Most actions that use the gate: today the file download, the two delete actions and the workbook inspection do.
+
+## Templates and imports
+
+Milestone C3 rebuilds the template import in three steps. The first is in the package: reading a workbook and saying what is wrong with it. Storing its content, revisions and distribution follow.
+
+### Inspecting a workbook
+
+```php
+use Stats4sd\OdkLink\Core\Actions\InspectTemplateWorkbook;
+use Stats4sd\OdkLink\Core\Imports\Workbook\WorkbookUpload;
+
+$inspection = app(InspectTemplateWorkbook::class)->handle(
+    Actor::user($request->user()),
+    WorkbookUpload::fromUploadedFile($request->file('workbook')),
+    $template,   // optional: the template the workbook is for
+);
+
+$inspection->importable;   // false when any issue is an error
+$inspection->issues;       // list of WorkbookIssue, in sheet and row order
+$inspection->summary;      // modules, languages, questions, choice lists, choices, repeats, attachments, default language
+$inspection->checksum;     // SHA-256 of the file
+```
+
+It asks the gate for `templates.manage` with `Access::Change` (on the template when one is given, else at the named owner's scope or the platform's), reads the installed languages, and writes nothing: no row, no file, no request to ODK Central. It throws `Exceptions\InvalidWorkbookUpload` before reading a file that is missing, not named `.xlsx`, empty or larger than `import.max_file_kilobytes` (`reason()` is `missing`, `not_xlsx`, `empty` or `too_large`; the message is safe to show), and `MissingPrecondition` when no language is installed. Any other bad file is an issue in the result, never an exception.
+
+A `WorkbookIssue` has a `code`, a `severity` (`error` or `warning`), a `source` (`local`, or `central` for ODK Central's own check from the next step on), the `sheet`, first `row` and `column` it is about, and `params`. `message()` gives the sentence from `odk-link::import.issues.{code}`. The parameters hold text typed by the workbook's author, so escape the sentence when you show it as HTML. `toArray()` and `WorkbookIssue::fromArray()` store and restore one.
+
+### Workbook rules
+
+| Rule | Detail |
+| --- | --- |
+| File | `.xlsx` only, at most `import.max_file_kilobytes` (10240), at most `import.max_rows` (20000) rows in `survey` and `choices` together. A password-protected workbook and an `.xls` are refused |
+| Sheets | `survey` is required. `choices` and `settings` are read when present. Names are matched exactly, in lower case. `entities` is not imported yet (warning). Any other sheet is ignored |
+| Headers | Row 1, kept as typed and matched without regard to case or outer spaces. A column the platform does not know (`bind::odk:length`, `body::accuracyThreshold`) is kept under its exact header |
+| Modules | The survey sheet needs a `module` column and a key on every row, closing rows included. A module's rows are together, and a group or repeat is closed in the module that opens it |
+| Names | Unique in the whole workbook, case-sensitively, groups and repeats included. Letters, digits, `_`, `-` and `.`, starting with a letter or `_`. A name is never rewritten: one that does not fit is refused |
+| Languages | Written `Name (tag)`, as in `label::French - Senegal (fr-SN)`, and the tag must be installed (`odk-link:install-languages`). `fr` and `fr-SN` are two languages. A text column with no language belongs to `settings.default_language` |
+| Values | A cell is read as typed: `0` is a value, a formula is imported as its text (with a warning) and never calculated. A date-formatted cell arrives as Excel's serial number, so write dates as text |
+| Selects | `or_other` is refused: add an "other" choice and a follow-up question. A list a question names must be in the `choices` sheet |
+| Cascades | One choice name may be used twice in a list when the rows differ in a column that the question's `choice_filter` names (`region=${region}`) |
+| Ignored | `localisable_module` on the survey sheet and `localisable` on the choices sheet (warning): these are settings an administrator makes on the platform |
+
+Errors stop an import; warnings do not. The codes:
+
+| Errors | Warnings |
+| --- | --- |
+| `file_unreadable`, `too_many_rows`, `sheet_missing`, `sheet_empty` | `sheet_ignored`, `settings_sheet_missing` |
+| `column_missing`, `column_duplicate` | `column_without_header`, `column_ignored`, `formula_cell` |
+| `language_unknown`, `language_header_malformed`, `language_unspecified`, `duplicate_text_column`, `default_language_unknown` | `label_missing_in_language` |
+| `module_missing`, `module_not_contiguous`, `structure_crosses_module`, `unclosed_begin`, `unbalanced_end`, `mismatched_end` | |
+| `type_missing`, `name_missing`, `name_invalid`, `value_too_long`, `duplicate_question_name` | `label_missing` |
+| `or_other_unsupported`, `select_without_list`, `choice_list_missing`, `file_name_missing` | `unused_choice_list` |
+| `choice_list_name_missing`, `choice_name_missing`, `duplicate_choice` | `choice_label_missing` |
+
+A workbook with no `settings` sheet is accepted with a warning, so that a replacement can keep the stored settings.
 
 ## Testing
 

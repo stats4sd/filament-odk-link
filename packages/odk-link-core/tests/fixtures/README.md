@@ -6,6 +6,14 @@ The `.xlsx` files and the files under `workbooks/attachments/` are written by `g
 
 None of the fixtures depends on a model or a table.
 
+## Workbooks built in a test
+
+A case that is not worth a committed file is built or edited in the test, in a temporary file that is removed when the process ends:
+
+- `tests/Support/WorkbookBuilder.php` writes a workbook from rows of `header => value`. `WorkbookBuilder::small()` is the valid workbook the malformed fixtures below are made from; a test replaces a sheet to break one thing. `sheet()` takes raw cells for duplicate or blank headers, a value starting with `=` is written as a formula, and `withMacros()` adds a VBA project part.
+- `tests/Support/WorkbookEditor.php` opens a copy of an existing workbook and changes cells by header and row, adds or removes rows, columns and sheets. `save()` with no edit gives the same cells in different bytes: a re-saved workbook, with another checksum.
+- `tests/Support/WorkbookHelpers.php` has the functions the workbook tests share: `workbookPath()`, `parseWorkbook()`, `workbookIssues()`, `workbookErrorCodes()`, `workbookIssue()`. They pass the language tags `en`, `fr`, `fr-SN` and `es` to the parser as installed; no table is read.
+
 ## Text fixtures
 
 - `lookup.csv`: a small CSV with a header row, embedded newline and UTF-8 BOM, for `HelperService::importCsvFileToCollection()`.
@@ -13,8 +21,8 @@ None of the fixtures depends on a model or a table.
 
 ## Small workbooks (pre-redesign import tests)
 
-- `valid-form.xlsx`: single language. Modules `demographics` and `repeats`, one row with no module, a `select_one`, a repeat whose `end_repeat` has no name, `required` written three ways.
-- `multilang-form.xlsx`: the same shape with a second label and hint language.
+- `valid-form.xlsx`: single language. Modules `demographics` and `repeats`, one row with no module, a `select_one`, a repeat whose `end_repeat` has no name, `required` written three ways. Because of the row with no module it is not importable: it returns `module_missing` for row 5 and nothing else.
+- `multilang-form.xlsx`: two questions in one module, with a second label and hint language (`Français (fr)`). It has no issue once `fr` is installed.
 
 ## The template, in two revisions
 
@@ -59,19 +67,19 @@ What revision 2 changes, and nothing else:
 
 ## Malformed workbooks
 
-Each is the same small valid workbook (module `people`; `full_name`, `age`, `consent`; list `yn`; one language) with one thing wrong. Sheets `survey` (`module`, `type`, `name`, `label::English (en)`, `required`), `choices` (`list_name`, `name`, `label::English (en)`), `settings`.
+Each is the same small valid workbook (module `people`; `full_name`, `age`, `consent`; list `yn`; one language, which is also the default language of the settings sheet) with one thing wrong. `tests/Unit/Imports/Workbook/WorkbookValidatorTest.php` holds each to exactly the one issue code in the last column. Sheets `survey` (`module`, `type`, `name`, `label::English (en)`, `required`), `choices` (`list_name`, `name`, `label::English (en)`), `settings`.
 
-| File | What is wrong |
-| --- | --- |
-| `workbooks/malformed/duplicate-question-names.xlsx` | Two questions named `age`, in different modules |
-| `workbooks/malformed/unbalanced-group.xlsx` | A `begin_group` that is never closed |
-| `workbooks/malformed/unbalanced-repeat.xlsx` | An `end_repeat` with nothing open |
-| `workbooks/malformed/missing-choice-list.xlsx` | `select_one colours`, and no list `colours` |
-| `workbooks/malformed/duplicate-choices.xlsx` | Choice `1` twice in list `yn` |
-| `workbooks/malformed/or-other.xlsx` | `select_one yn or_other` |
-| `workbooks/malformed/unknown-language.xlsx` | Labels under `label::Zzzish (zz-ZZ)`, in both sheets |
-| `workbooks/malformed/missing-module-key.xlsx` | One row with an empty `module` cell and one with only spaces |
-| `workbooks/warnings/unused-choice-list.xlsx` | Valid, with a list `colours` no question uses. A warning, not an error |
+| File | What is wrong | Issue |
+| --- | --- | --- |
+| `workbooks/malformed/duplicate-question-names.xlsx` | Two questions named `age`, in different modules. The second is the last row, so the rows of `people` stay together | `duplicate_question_name` |
+| `workbooks/malformed/unbalanced-group.xlsx` | A `begin_group` that is never closed | `unclosed_begin` |
+| `workbooks/malformed/unbalanced-repeat.xlsx` | An `end_repeat` with nothing open | `unbalanced_end` |
+| `workbooks/malformed/missing-choice-list.xlsx` | `select_one colours`, and no list `colours` | `choice_list_missing` |
+| `workbooks/malformed/duplicate-choices.xlsx` | Choice `1` twice in list `yn` | `duplicate_choice` |
+| `workbooks/malformed/or-other.xlsx` | `select_one yn or_other` | `or_other_unsupported` |
+| `workbooks/malformed/unknown-language.xlsx` | Labels under `label::Zzzish (zz-ZZ)`, in both sheets. `default_language` is `Zzzish (zz-ZZ)` too | `language_unknown` |
+| `workbooks/malformed/missing-module-key.xlsx` | One row with an empty `module` cell and one with only spaces | `module_missing` |
+| `workbooks/warnings/unused-choice-list.xlsx` | Valid, with a list `colours` no question uses. A warning, not an error | `unused_choice_list` |
 
 ## Central response shapes
 

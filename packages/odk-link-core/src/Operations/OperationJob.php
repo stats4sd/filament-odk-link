@@ -18,7 +18,8 @@ use Throwable;
  * operation, and the domain state it finds is what makes it resume.
  *
  * The queue connection's `retry_after` must exceed `$timeout`, or the queue hands the job to a second worker
- * while the first still runs. The second delivery finds nothing to claim and exits.
+ * while the first still runs. With one try, the queue fails that second delivery and `failed()` closes a run
+ * that is still working. `odk-link:check` warns about it (HostEnvironment::queueProblems()).
  */
 abstract class OperationJob implements ShouldQueue
 {
@@ -39,11 +40,20 @@ abstract class OperationJob implements ShouldQueue
         public int $subjectId,
         public ?int $ownerId,
     ) {
-        $runningTimeout = max(1, (int) (config('odk-link.operations.running_timeout') ?? 600));
-
-        $this->timeout = max(1, min($runningTimeout - 1, (int) floor($runningTimeout * 0.9)));
+        $this->timeout = self::timeoutSeconds();
         $this->onConnection(config('odk-link.operations.connection'));
         $this->onQueue(config('odk-link.operations.queue'));
+    }
+
+    /**
+     * The longest a worker may spend on one run: below `operations.running_timeout`, so the worker is stopped
+     * before its run can be taken over. The queue check compares `retry_after` with the same number.
+     */
+    public static function timeoutSeconds(): int
+    {
+        $runningTimeout = max(1, (int) (config('odk-link.operations.running_timeout') ?? 600));
+
+        return max(1, min($runningTimeout - 1, (int) floor($runningTimeout * 0.9)));
     }
 
     /** The work of the run. Write results through Operations::write() and finish with Operations::complete(). */
