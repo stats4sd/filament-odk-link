@@ -18,8 +18,6 @@ use Illuminate\Database\Seeder;
  * For an action on the Reference Team this gives an allowed actor (manager), a denied
  * actor (member) and another team's user (panel admin). The panel admin is also the
  * host-authorised admin-panel user who holds neither package-facing role.
- *
- * Creating a Team calls ODK Central when `ODK_URL` is set (the package's `created` hook).
  */
 class ReferenceUsersSeeder extends Seeder
 {

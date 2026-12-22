@@ -17,7 +17,7 @@ it('the validator reads the survey and choices sheets', function () {
 
 it('the heading-row import reads the survey and choices sheets', function () {
     expect(array_keys((new XlsformTemplateHeadingRowImport)->sheets()))->toBe(['survey', 'choices']);
-});
+})->skip(retireWithApproval('F14', 'asserts an implementation detail of a removed importer, not behaviour'));
 
 it('the workbook import wires each sheet to its dedicated importer', function () {
     $version = addModuleVersion(makeXlsformTemplate(), 'demographics');
@@ -31,4 +31,4 @@ it('the workbook import wires each sheet to its dedicated importer', function ()
 
     expect($sheets['survey'])->toBeInstanceOf(XlsformTemplateSurveyImport::class)
         ->and($sheets['choices'])->toBeInstanceOf(XlsformTemplateChoicesImport::class);
-});
+})->skip(retireWithApproval('F14', 'asserts an implementation detail of a removed importer, not behaviour'));

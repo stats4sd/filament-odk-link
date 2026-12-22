@@ -1,55 +1,21 @@
 <?php
 
-use Stats4sd\OdkLink\Core\Models\OdkLink\AppUser;
-use Stats4sd\OdkLink\Core\Models\OdkLink\ChoiceList;
-use Stats4sd\OdkLink\Core\Models\OdkLink\ChoiceListEntry;
-use Stats4sd\OdkLink\Core\Models\OdkLink\Dataset;
-use Stats4sd\OdkLink\Core\Models\OdkLink\DatasetVariable;
-use Stats4sd\OdkLink\Core\Models\OdkLink\Entity;
-use Stats4sd\OdkLink\Core\Models\OdkLink\EntityValue;
-use Stats4sd\OdkLink\Core\Models\OdkLink\LanguageString;
-use Stats4sd\OdkLink\Core\Models\OdkLink\OdkProject;
-use Stats4sd\OdkLink\Core\Models\OdkLink\Platform;
-use Stats4sd\OdkLink\Core\Models\OdkLink\RequiredMedia;
-use Stats4sd\OdkLink\Core\Models\OdkLink\Submission;
-use Stats4sd\OdkLink\Core\Models\OdkLink\SurveyRow;
-use Stats4sd\OdkLink\Core\Models\OdkLink\Xlsform;
-use Stats4sd\OdkLink\Core\Models\OdkLink\XlsformLanguages\Language;
-use Stats4sd\OdkLink\Core\Models\OdkLink\XlsformLanguages\Locale;
-use Stats4sd\OdkLink\Core\Models\OdkLink\XlsformModule;
-use Stats4sd\OdkLink\Core\Models\OdkLink\XlsformModuleVersion;
-use Stats4sd\OdkLink\Core\Models\OdkLink\XlsformTemplate;
+use Illuminate\Support\Facades\Schema;
+use Stats4sd\OdkLink\Core\Support\MorphAliases;
 use Stats4sd\OdkLink\Core\Tests\Models\Team;
 
-// Every concrete model should construct and report a table that actually exists.
-// This also underpins HelperService::getModelByTablename(), which news up models
-// and compares getTable().
+it('has one model for each of the 27 package tables', function () {
+    $tables = array_map(fn (string $modelClass) => (new $modelClass)->getTable(), array_values(MorphAliases::MAP));
+
+    expect($tables)->toEqualCanonicalizing(odkTables());
+});
+
 it('instantiates each model and resolves an existing table', function (string $model) {
     $instance = new $model;
 
     expect($instance)->toBeInstanceOf($model)
         ->and(Schema::hasTable($instance->getTable()))->toBeTrue();
-})->with([
-    AppUser::class,
-    ChoiceList::class,
-    ChoiceListEntry::class,
-    Dataset::class,
-    DatasetVariable::class,
-    Entity::class,
-    EntityValue::class,
-    LanguageString::class,
-    Language::class,
-    Locale::class,
-    OdkProject::class,
-    Platform::class,
-    RequiredMedia::class,
-    Submission::class,
-    SurveyRow::class,
-    Xlsform::class,
-    XlsformModule::class,
-    XlsformModuleVersion::class,
-    XlsformTemplate::class,
-]);
+})->with(fn () => array_values(MorphAliases::MAP));
 
 it('persists a team via its factory', function () {
     $team = Team::factory()->create();

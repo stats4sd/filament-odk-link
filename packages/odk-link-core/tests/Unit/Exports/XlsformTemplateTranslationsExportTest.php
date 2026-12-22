@@ -1,5 +1,7 @@
 <?php
 
+/** The bodies document the expected behaviour of code removed in C2a; each is re-pointed at the new models at the milestone its skip names. */
+
 use Maatwebsite\Excel\Excel as ExcelWriterType;
 use Maatwebsite\Excel\Facades\Excel;
 use PhpOffice\PhpSpreadsheet\IOFactory;
@@ -32,4 +34,4 @@ it('writes a styled, protected translations sheet for a template', function () {
         ->and($sheet->getStyle('A1')->getFont()->getBold())->toBeTrue()
         ->and($sheet->getStyle('A1')->getFill()->getStartColor()->getRGB())->toBe('B2D23E')
         ->and($sheet->getProtection()->getSheet())->toBeTrue();
-});
+})->skip(restoreIn('C7', 'L49', 'XlsformTemplateTranslationsExport was removed; reference columns stay read-only'));

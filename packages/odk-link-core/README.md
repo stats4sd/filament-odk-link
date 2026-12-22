@@ -1,61 +1,89 @@
 # ODK Link core
 
-[![Latest Version on Packagist](https://img.shields.io/packagist/v/stats4sd/odk-link-core.svg?style=flat-square)](https://packagist.org/packages/stats4sd/odk-link-core)
-[![GitHub Tests Action Status](https://img.shields.io/github/actions/workflow/status/stats4sd/filament-odk-link/run-tests.yml?branch=main&label=tests&style=flat-square)](https://github.com/stats4sd/filament-odk-link/actions?query=workflow%3Arun-tests+branch%3Amain)
-[![GitHub Code Style Action Status](https://img.shields.io/github/actions/workflow/status/stats4sd/filament-odk-link/fix-php-code-style-issues.yml?branch=main&label=code%20style&style=flat-square)](https://github.com/stats4sd/filament-odk-link/actions?query=workflow%3A"Fix+PHP+code+style+issues"+branch%3Amain)
-[![Total Downloads](https://img.shields.io/packagist/dt/stats4sd/odk-link-core.svg?style=flat-square)](https://packagist.org/packages/stats4sd/odk-link-core)
+A headless Laravel package for managing ODK forms from a multi-owner application: questionnaire templates, one form per owner, deployment to ODK Central and the collected data. It has no UI dependency. The Filament admin UI lives in the companion package [`stats4sd/odk-link-filament`](../odk-link-filament/README.md), which requires this one.
 
+**The package is being rebuilt and is not usable for collecting data yet.** What exists today is the foundation: the database schema, its Eloquent models and factories, the host contracts and the ODK Central session. Template import, form configuration, deployment, pulling submissions and exports are rebuilt milestone by milestone in the [Part C plan](../../docs/plans/2026-12-01-part-c-redesign.md). See "Not rebuilt yet" below.
 
+## Requirements
 
-A headless Laravel package for importing XLSForm templates, configuring owner-specific forms, deploying them to ODK Central and ingesting submissions. Host contracts keep ownership, users and operational notification policy under application control.
-
-This package has no UI dependency. The Filament admin UI (the `OdkLinkAdmin` plugin, resources, widgets and views) lives in the companion package [`stats4sd/odk-link-filament`](../odk-link-filament/README.md), which requires this one.
+- PHP 8.4, Laravel 13.
+- **MySQL 8.0.16 or later.** The schema uses stored generated columns, `utf8mb4_bin` identifier columns and an enforced check constraint. SQLite and PostgreSQL are not supported.
+- An owner model (for example `Team`) and a user model whose primary keys are **unsigned big integers** (Laravel's `$table->id()`). UUID and ULID keys are not supported: owner key 0 is reserved for rows shared with every owner.
+- [spatie/laravel-medialibrary](https://spatie.be/docs/laravel-medialibrary) 11 with its own `media` table migrated. The package does not ship that migration.
+- [Laravel Excel](https://docs.laravel-excel.com) 4.x. If your app requires `maatwebsite/excel` directly, it must allow `^4.0`.
 
 ## Installation
-
-You can install the package via composer:
 
 ```bash
 composer require stats4sd/odk-link-core
 ```
 
-The package reads and writes XLSForm workbooks with [Laravel Excel](https://docs.laravel-excel.com) 4.x (PhpSpreadsheet 5). If your app also requires `maatwebsite/excel` directly, it must allow `^4.0`.
+1. Implement the two host contracts on your owner and user models (next section) and name the classes in `.env`:
 
-You can publish and run the migrations with:
+   ```
+   ODK_FORM_OWNER_MODEL="App\Models\Team"
+   ODK_USER_MODEL="App\Models\User"
+   ```
 
-```bash
-php artisan vendor:publish --tag="odk-link-migrations"
-php artisan migrate
-```
+2. Publish the config if you need to change a contract binding:
 
-You can publish the config file with:
+   ```bash
+   php artisan vendor:publish --tag="odk-link-config"
+   ```
 
-```bash
-php artisan vendor:publish --tag="odk-link-config"
-```
+3. Publish the media library's migration, unless your app already has a `media` table:
 
-## Host contracts and setup
+   ```bash
+   php artisan vendor:publish --tag="medialibrary-migrations"
+   ```
 
-The package owns XLSForm/ODK behavior; the host supplies its owner and user models, notification recipients and optional submission processing. Configure models before running migrations. The package does not infer `App\Models` classes, scan namespaces or require Spatie permission.
+4. Publish and run the package migrations:
 
-A minimal owner uses the existing relationship trait. The host owns the `teams` table and its `name` column; create that table before the published package migrations. Only one configured model owns deployable forms. Template ownership remains polymorphic: `Platform` implements `WithXlsformTemplates`, not `FormOwner`.
+   ```bash
+   php artisan vendor:publish --tag="odk-link-migrations"
+   php artisan migrate
+   ```
+
+   The 28 migrations create 27 tables, all prefixed `odk_`, with foreign keys to your owner and user tables. The published files must sort after the migrations that create those tables. A missing or unusable host model stops the first migration that needs it with a `HostNotConfigured` message naming the config key, the class, the table or the key column. Rolling back does not need the host configuration.
+
+5. Set the ODK Central account the platform acts as: `ODK_URL`, `ODK_USERNAME`, `ODK_PASSWORD`, `ODK_PLATFORM_PROJECT_ID`.
+
+`php artisan odk-link:install` publishes the config and the package migrations in one step.
+
+Upgrading from `stats4sd/filament-odk-link` or from a pre-rebuild version needs a fresh database; see [UPGRADING.md](UPGRADING.md).
+
+## Host contracts
+
+The package ships neither the owner nor the user model. No package trait is needed on either.
 
 ```php
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Stats4sd\OdkLink\Core\Contracts\FormOwner;
-use Stats4sd\OdkLink\Core\Models\OdkLink\Traits\HasXlsforms;
+use Stats4sd\OdkLink\Core\Models\Template;
 
 class Team extends Model implements FormOwner
 {
-    use HasXlsforms;
+    /** False once the owner must no longer change, deploy or be polled. */
+    public function isActiveOwner(): bool
+    {
+        return true;
+    }
 
-    protected $guarded = [];
+    /** Whether a newly available template should become a form for this owner. */
+    public function receivesTemplate(Template $template): bool
+    {
+        return true;
+    }
+
+    /** The name shown in notifications and on admin screens. */
+    public function ownerName(): string
+    {
+        return $this->name;
+    }
 }
 ```
-
-The user contract extends Laravel authentication and notification routing. Laravel's `Notifiable` trait supplies compatible methods. Create the host's users and notifications tables and configure its broadcast transport for UI delivery. The package's ODK Central `AppUser` is a separate model.
 
 ```php
 namespace App\Models;
@@ -70,119 +98,51 @@ class User extends Authenticatable implements PlatformUser
 }
 ```
 
-Publish configuration with `php artisan vendor:publish --tag=odk-link-config`, then set these entries in `config/odk-link.php`. Preserve the published package registry entries and append any host models that table-name lookup needs. The `ODK_FORM_OWNER_MODEL` and `ODK_USER_MODEL` environment overrides remain supported.
+Three further contracts are resolved from the container through `config('odk-link.contracts.*')`. Each has a default that does nothing, and nothing in the package calls them yet:
 
-```php
-'models' => [
-    'form_owner' => env('ODK_FORM_OWNER_MODEL', App\Models\Team::class),
-    'user_model' => env('ODK_USER_MODEL', App\Models\User::class),
-    'registry' => [
-        Stats4sd\OdkLink\Core\Models\Country::class,
-        // Keep the other package entries supplied in the published config here.
-        App\Models\Team::class,
-    ],
-],
-'contracts' => [
-    'submission_processor' => App\OdkLink\ProcessSubmission::class,
-    'role_resolver' => App\OdkLink\NotificationRecipients::class,
-    'current_owner_resolver' => null,
-    'operation_notifier' => null,
-],
-```
+| Contract | Config key | Default | Purpose |
+| --- | --- | --- | --- |
+| `Contracts\SubmissionProcessor` | `contracts.submission_processor` | `NullSubmissionProcessor` | `process(SubmissionChange $change)`: host processing after a submission is stored, revised or removed |
+| `Contracts\RoleResolver` | `contracts.role_resolver` | `EmptyRoleResolver` | `notificationRecipients()`: the users who receive operational notifications |
+| `Contracts\OperationNotifier` | `contracts.operation_notifier` | `NullOperationNotifier`, or the Filament notifier when `odk-link-filament` is installed | `send(OperationNotification $notification, Collection $recipients)` |
 
-Each registry entry must be a concrete Eloquent model with no required constructor arguments. Repeated class entries are deduplicated; different classes mapping to the same table are rejected. `HelperService::getModels()` returns the validated explicit class list; `getModelByTablename()` returns a model instance or `null`. Configuration errors name the offending key and are validated when a capability is used; discovery, config publishing and config caching work before models are configured.
+The package has no ambient "current owner" and makes no authorisation decision yet. Policies, panel access and tenant selection stay with the host.
 
-A processor resolves through Laravel's container, including constructor dependencies. It receives the saved submission after core ingestion succeeds. Exceptions propagate through normal queue failure/retry handling. It may run again on retries and must account for that; update paths do not gain an extra processing phase.
+## What is in the package today
 
-```php
-namespace App\OdkLink;
+- **Schema and models.** 27 models in `Stats4sd\OdkLink\Core\Models`, with factories in `Stats4sd\OdkLink\Core\Database\Factories`. They work with Eloquent's default mass-assignment guard; do not call `Model::unguard()` globally.
+- **Shared and owned rows.** Templates, data tables and entity lists with no owner are shared with every owner; with an owner they are private to it (`Template::visibleTo($owner)`). A row's owner cannot be changed after it is created.
+- **Morph aliases.** Polymorphic columns store stable aliases such as `odk_form`, merged into Eloquent's morph map. The package never enforces a morph map and never maps your models.
+- **Files** attached to package models are stored on the `local` disk, not the media library's default disk.
+- **ODK Central session.** `Services\OdkLinkService` authenticates the platform account and creates, renames and archives Central projects.
 
-use Psr\Log\LoggerInterface;
-use Stats4sd\OdkLink\Core\Contracts\SubmissionProcessor;
-use Stats4sd\OdkLink\Core\Models\OdkLink\Submission;
+## Not rebuilt yet
 
-class ProcessSubmission implements SubmissionProcessor
-{
-    public function __construct(private LoggerInterface $logger) {}
+Tracked in the [Part C plan](../../docs/plans/2026-12-01-part-c-redesign.md):
 
-    public function process(Submission $submission): void
-    {
-        $this->logger->info('Submission ingested', ['id' => $submission->getKey()]);
-        // Apply host-specific processing here.
-    }
-}
-```
-
-Despite its historical name, `RoleResolver` only selects operational notification recipients. For example, a host with its own `receives_odk_notifications` boolean column can implement it without a roles package:
-
-```php
-namespace App\OdkLink;
-
-use App\Models\User;
-use Illuminate\Support\Collection;
-use Stats4sd\OdkLink\Core\Contracts\RoleResolver;
-
-class NotificationRecipients implements RoleResolver
-{
-    /** @return Collection<int, User> */
-    public function notificationRecipients(): Collection
-    {
-        return User::query()->where('receives_odk_notifications', true)->get();
-    }
-}
-```
-
-Empty recipients are valid. Recipients must be instances of the configured `Model&PlatformUser`; duplicate model identities receive one delivery. Deployment/export failures prefer the initiating user; administrator recipients are used only when there was no actor. Notification-only jobs whose serialized user was deleted retain Laravel's missing-model queue failure behavior, with no invented replacement recipient. Failure-notification resolution or delivery errors are logged without replacing the operation error or preventing its existing cleanup. Success delivery failures still fail the job.
-
-Recipient selection does not authorize operations. Hosts retain responsibility for policies, panel access and tenant-selection middleware. A selected owner scopes forms/submissions and sees shared plus owned choices. With no owner selected, administrative and CLI queries remain unscoped. Locale editing requires a selected creator. A resolver returning an incompatible model—including an unrelated `FormOwner` with the same primary key—raises an error.
-
-### Providers and optional overrides
-
-Composer discovers `OdkLinkCoreServiceProvider`. Installing `stats4sd/odk-link-filament` adds `Filament\OdkLinkFilamentServiceProvider`, which registers the core provider first and then binds the Filament adapters, whatever order discovery uses. Worker bindings are available without visiting a panel.
-
-| Contract | Core-only default | With `odk-link-filament` |
-| --- | --- | --- |
-| `SubmissionProcessor` | `NullSubmissionProcessor` (no post-processing) | Same |
-| `RoleResolver` | `EmptyRoleResolver` (no administrator recipients) | Same; configure a host resolver |
-| `CurrentOwnerResolver` | `NullCurrentOwnerResolver` (no current owner) | `FilamentCurrentOwnerResolver` (reads the active tenant each call) |
-| `OperationNotifier` | `NullOperationNotifier` (delivery disabled) | `FilamentOperationNotifier` |
-
-Explicit implementation class strings in `contracts.*` override these defaults and support constructor injection. Custom owner resolvers implement `current(): (Model&FormOwner)|null`; custom notifiers implement `send(OperationNotification $notification, Collection $recipients): void`. Domain notifications carry an immutable title/body/severity/ID, persistence and database/broadcast flags, and optional action URL. `HtmlString` bodies remain trusted HTML; ordinary strings retain ordinary escaping. Existing success notifications stay broadcast-only; failures retain database plus broadcast delivery and the database refresh event.
-
-For a core-only host, require only this package. It installs no Filament or Livewire packages.
-
-### Migration from the previous integration
-
-1. Change the owner to `implements FormOwner`, retaining `HasXlsforms`. `WithXlsforms` remains a deprecated interface extending the canonical contract for the coordinated migration release. Change the human user to `implements PlatformUser` with `Notifiable`, and explicitly configure both model classes.
-2. Move static submission callbacks into an injected `SubmissionProcessor`. Remove both `submission.process_method` and `submission.foreign_key_process_method` from published config; any populated legacy setting raises an actionable error during processing. The unused foreign-key hook has no replacement phase.
-3. Register host models explicitly in `models.registry`; namespace discovery is gone. Core no longer installs `haydenpierce/class-finder` or `spatie/laravel-permission`. Hosts using roles must require Spatie themselves and configure their own `RoleResolver`. The old `roles.xlsform-admin` field was not an authorization contract and is removed from package defaults; host policies remain the source of access decisions.
-4. Drain in-flight import/deployment/export jobs before deploying the changed serialized recipient types, then restart queue workers. Compatibility with old queued payloads is not promised.
-5. Refresh published config and migration source copies while retaining host settings and migration ordering. This refactor changes owner-class validation in migration files, not their schema; already-run migrations do not need to run again. Include these integration changes in the planned coordinated migration release alongside future external-facing renames.
-
-The [reference app](../../apps/reference/README.md) demonstrates a concrete Spatie recipient policy, panels, storage settings and published migrations. Package/config/namespace renames remain later roadmap work.
+- Start-up validation of the host configuration, authorisation, the language list, the private file disk setting and file downloads.
+- Long-running operations, failure notifications and deletion safeguards.
+- Template import, per-owner form configuration, translation, deployment and publishing to ODK Central.
+- App users, entity lists, pulling submissions, data tables and exports.
+- Console commands other than `odk-link:install`, and all routes.
 
 ## Testing
 
 ```bash
-composer test
+composer test      # Pest, on MySQL: database odk_link_core_test must exist
+composer analyse   # PHPStan
+composer format    # Pint
 ```
+
+The connection comes from `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME` and `DB_PASSWORD`; `phpunit.xml.dist` holds the defaults.
 
 ## Changelog
 
 Please see [CHANGELOG](CHANGELOG.md) for more information on what has changed recently.
 
-## Contributing
-
-Please see [CONTRIBUTING](.github/CONTRIBUTING.md) for details.
-
-## Security Vulnerabilities
-
-Please review [our security policy](../../security/policy) on how to report security vulnerabilities.
-
 ## Credits
 
 - [Stats4SD](https://github.com/stats4sd)
-- [All Contributors](../../contributors)
 
 ## License
 

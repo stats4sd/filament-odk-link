@@ -11,21 +11,21 @@ use Stats4sd\OdkLink\Core\Tests\Models\Team;
  */
 
 it('rejects a row whose foreign key points at a missing parent', function () {
-    $insertOrphanedModule = fn () => DB::table('xlsform_modules')->insert([
-        'xlsform_template_id' => 999_999,
-        'name' => 'orphan',
+    $insertOrphanedModule = fn () => DB::table('odk_modules')->insert([
+        'template_id' => 999_999,
+        'key' => 'orphan',
         'label' => 'Orphan',
     ]);
 
     expect($insertOrphanedModule)->toThrow(
         fn (QueryException $exception) => expect($exception->getCode())->toBe('23000')
     );
-    expect(DB::table('xlsform_modules')->count())->toBe(0);
+    expect(DB::table('odk_modules')->count())->toBe(0);
 });
 
 it('rejects deleting a parent row that a restricting foreign key still references', function () {
     $owner = Team::createQuietly(['name' => 'Referenced owner']);
-    DB::table('datasets')->insert(['name' => 'households', 'owner_id' => $owner->id]);
+    DB::table('odk_data_tables')->insert(['name' => 'households', 'label' => 'Households', 'owner_id' => $owner->id]);
 
     $deleteReferencedOwner = fn () => DB::table('teams')->where('id', $owner->id)->delete();
 

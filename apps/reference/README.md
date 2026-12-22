@@ -1,6 +1,6 @@
 # ODK Link reference app
 
-A thin Laravel 13 + Filament 5 application that consumes `packages/odk-link-core` (headless core) and `packages/odk-link-filament` (Filament UI) by Composer path repository. It is what a client application looks like after installing the packages, and it is the manual test surface and UI test host for the monorepo. See the root [RESTRUCTURING.md](../../RESTRUCTURING.md) for where it sits in the roadmap.
+A thin Laravel 13 + Filament 5 application that consumes `packages/odk-link-core` (headless core) and `packages/odk-link-filament` (Filament UI) by Composer path repository. It is what a client application looks like after installing the packages, and it is the manual test surface and UI test host for the monorepo. See the root [RESTRUCTURING.md](../../RESTRUCTURING.md) for where it sits in the roadmap. Since Part C milestone C2a the packages are empty but bootable: the old schema, models, jobs, resources and commands are removed and the rebuild is tracked in the [Part C plan](../../docs/plans/2026-12-01-part-c-redesign.md). Until then this app demonstrates host wiring only.
 
 It is not published and never will be. The root and reference Composer path repositories assign both packages the synthetic local version `dev-dev`, independent of the checked-out branch. This keeps strict validation and dependency resolution consistent across feature branches; it is not a published package version.
 
@@ -8,27 +8,26 @@ It is not published and never will be. The root and reference Composer path repo
 
 | Piece | Where | Why |
 | --- | --- | --- |
-| `Team` model, `teams` and `team_user` tables | `app/Models/Team.php`, `database/migrations/0001_01_01_000003_create_teams_table.php` | The package's form owner (`odk-link.models.form_owner`) and the tenant of the team panel. Implements `FormOwner`, uses `HasXlsforms`. |
+| `Team` model, `teams` and `team_user` tables | `app/Models/Team.php`, `database/migrations/0001_01_01_000003_create_teams_table.php` | The package's form owner (`odk-link.models.form_owner`) and the tenant of the team panel. Implements the three `FormOwner` methods itself; no package trait. |
 | `User` model | `app/Models/User.php` | Implements `PlatformUser` with `Notifiable`, plus Spatie `HasRoles` and Filament `FilamentUser`/`HasTenants`. Panel access and authorization remain host-owned: the admin panel requires the host permission `access admin panel`, the team panel is open to every user and narrowed by tenancy. |
-| `admin` panel at `/admin` | `app/Providers/Filament/AdminPanelProvider.php` | Loads the `OdkLinkAdmin` plugin from `odk-link-filament` (templates, modules, module versions, datasets, choice lists). |
+| `admin` panel at `/admin` | `app/Providers/Filament/AdminPanelProvider.php` | Loads the `OdkLinkAdmin` plugin from `odk-link-filament`. The plugin registers no resources, pages or widgets until Part C step 7a, so the panel shows the stock dashboard. |
 | `team` panel at `/team/{team}` | `app/Providers/Filament/TeamPanelProvider.php` | Tenancy on `Team`. The package ships no team plugin yet, so this panel only proves the tenant wiring. |
-| Published package config | `config/odk-link.php` | Edited: both storage disks default to `public` (env `ODK_XLSFORMS_DISK`, `ODK_MEDIA_DISK`). The package default reads a misspelled config key and falls back to `local`, which has no URL. |
-| Published package migrations | `database/migrations/2026_09_08_*` | See "Re-publishing migrations". |
+| Published package config | `config/odk-link.php` | Edited: host model defaults, `ReferenceRoleResolver`, the host-only `roles.xlsform-admin` key, and both storage disks defaulting to `public`. Nothing reads the storage keys since C2a; C2b replaces them with one private disk. |
+| Published package migrations | `database/migrations/2026_12_21_*_NNN_*odk*.php` (28 files) | Unedited copies of the core's migrations for the 27 `odk_` tables. `tests/Feature/Database/PublishedMigrationsTest.php` fails if a copy differs from the package file or the order changes. See "Re-publishing migrations". |
+| Media library migration | `database/migrations/2026_12_21_160315_create_media_table.php` | Spatie's own published migration (`vendor:publish --tag=medialibrary-migrations`). The core no longer ships a `media` table; the host owns it. It sorts before the package migrations. |
 | Spatie permission config and migration | `config/permission.php`, `database/migrations/*_create_permission_tables.php` | Host-owned dependency. `ReferenceRoleResolver` selects the host's `Super Admin` users for operational notifications; roles do not grant package authorization. |
-| `notifications` table | `database/migrations/0001_01_01_000004_create_notifications_table.php` | Every package job failure path writes a database notification. |
-| Seeders | `database/seeders/` | `DatabaseSeeder` calls `ReferenceUsersSeeder` (host: roles, permissions, two teams, four users; see "Seeded teams and users") and `OdkLinkSeeder` (package side: one `Platform` row, because the admin template resource calls `Platform::first()`). The two are separate so Part C milestone C2 can replace the package side alone. |
+| `notifications` table | `database/migrations/0001_01_01_000004_create_notifications_table.php` | The Filament notifier writes database notifications for operation failures. |
+| Seeders | `database/seeders/` | `DatabaseSeeder` calls `ReferenceUsersSeeder` (roles, permissions, two teams, four users; see "Seeded teams and users"). There is no package-side seeding: C2b adds a language installer command. |
 
 No Node toolchain for the app itself. Filament serves its own compiled assets, so the skeleton's Vite files were removed; only the optional `composer dev` runner needs Node. The package's published assets under `public/css/stats4sd` and `public/js/stats4sd` are regenerated by `filament:upgrade` on every `composer install` and are gitignored.
 
 ## Host contract wiring
 
-`Team` implements `FormOwner` using `HasXlsforms`; `User` implements `PlatformUser` using Laravel `Notifiable`. Published config explicitly names both models, retains the environment overrides and the package model registry, and binds `RoleResolver` to `app/OdkLink/ReferenceRoleResolver.php`. That resolver selects users with this application's `Super Admin` role on the `web` guard, or returns an empty collection before the role exists. Spatie permission is an explicit application dependency; core no longer requires it. The seeded `admin` role and historical `roles.xlsform-admin` config remain host choices and do not authorize operations.
+`Team` implements `FormOwner` (`isActiveOwner()`, `receivesTemplate()`, `ownerName()`); `User` implements `PlatformUser` using Laravel `Notifiable`. Published config explicitly names both models, retains the environment overrides, and binds `RoleResolver` to `app/OdkLink/ReferenceRoleResolver.php`. That resolver selects users with this application's `Super Admin` role on the `web` guard, or returns an empty collection before the role exists. Spatie permission is an explicit application dependency; core does not require it. The seeded `admin` role and historical `roles.xlsform-admin` config remain host choices and do not authorize operations.
 
-`OdkLinkFilamentServiceProvider` (from `odk-link-filament`) registers the core provider and supplies the Filament current-owner and notification adapters in HTTP requests and workers. Null current-owner/notifier config means use these integration defaults; an explicit class overrides them. Submission processing defaults to the no-op implementation. `tests/Feature/HostContractsTest.php` demonstrates a constructor-injected test processor invoked after ingestion without introducing a production post-processing feature.
+`OdkLinkFilamentServiceProvider` (from `odk-link-filament`) registers the core provider and supplies the Filament notification adapter in HTTP requests and workers. A null notifier config means use this integration default; an explicit class overrides it. Submission processing defaults to the no-op implementation. There is no ambient current owner: the core never reads the selected tenant.
 
-See the [package host setup and migration guide](../../packages/odk-link-core/README.md#host-contracts-and-setup) for all contracts, optional core-only boot, recipient failure behavior and deployment precautions. Drain pending import/deployment/export jobs before deploying the new actor types and restart workers. Selected-owner scopes are not authorization checks; no-owner CLI and administrative queries remain unscoped. Production hosts must supply policies and tenant-selection access controls.
-
-Step 4 updates the eleven published migrations that resolve the owner model to use lazy validated configuration. Their schema and historical filenames are unchanged; no rerun of applied migrations is required.
+The package authoriser, boot validation and private storage arrive in C2b. Production hosts must supply policies and tenant-selection access controls.
 
 ## Install and run
 
@@ -39,7 +38,7 @@ composer install:reference          # or: cd apps/reference && composer install
 cd apps/reference
 cp .env.example .env
 php artisan key:generate
-touch database/database.sqlite     # or use MySQL, see below
+mysql -uroot -e 'CREATE DATABASE IF NOT EXISTS odk_link_reference'   # then point .env at it, see below
 php artisan migrate:fresh --seed
 php artisan storage:link
 php artisan serve
@@ -47,7 +46,7 @@ php artisan serve
 
 Then open <http://localhost:8000/admin> and log in as `admin@example.com` / `password`. The team panel is at <http://localhost:8000/team>.
 
-The skeleton `.env.example` uses SQLite. The tests and CI use MySQL, and the old schema has only been checked there, so MySQL is the better choice for manual work too. Create a database and set these lines in `.env` by hand (agent tooling cannot read or write `.env`):
+MySQL 8.0.16 or later is required. SQLite is not supported: the package migrations need unsigned big integer host keys, stored generated columns and a check constraint. `.env.example` carries the MySQL lines below; create the database and check them in your `.env` before `migrate:fresh` (agent tooling cannot read or write `.env`). A database migrated with the pre-C2 schema must be rebuilt with `migrate:fresh`: there is no in-place upgrade.
 
 ```bash
 mysql -uroot -e 'CREATE DATABASE IF NOT EXISTS odk_link_reference'
@@ -74,20 +73,18 @@ DB_PASSWORD=
 | `member@example.com` | `Team Member` | Reference Team | No (403) | `view team forms` | No |
 
 - For an action on the Reference Team: the manager is the allowed actor, the member the denied actor and the panel admin another team's user. Tests that need more actors create them with the factories and assign a seeded role.
-- `Super Admin` and `admin` (config `odk-link.roles.xlsform-admin`) are the names the current packages rely on. `Panel Admin`, `Team Manager` and `Team Member` are host choices.
-- `manage team forms` and `view team forms` are not checked by any code yet. They exist so the Part C authoriser (C2) has host abilities to map to. Only `access admin panel`, team membership and the `Super Admin` notification rule are enforced today.
+- `Super Admin` selects notification recipients. `admin` (config `odk-link.roles.xlsform-admin`), `Panel Admin`, `Team Manager` and `Team Member` are host choices that no package code checks.
+- `manage team forms` and `view team forms` are not checked by any code yet. They exist so the Part C authoriser (C2b) has host abilities to map to. Only `access admin panel`, team membership and the `Super Admin` notification rule are enforced today.
 - Roles are global (Spatie teams mode is off); which team a user acts in comes from `team_user`.
 - In tests: `seededUser(ReferenceUsersSeeder::TeamManagerEmail)` (in `tests/Pest.php`) seeds and returns one profile; `seededAdmin()` is the platform admin.
 
-The import pipeline is a chain of queued jobs. With the skeleton default `QUEUE_CONNECTION=database` nothing runs until a worker does, so either set `QUEUE_CONNECTION=sync` in `.env` (uploads process inline, simplest for manual testing) or run `php artisan queue:work` in a second terminal. `composer dev` (server, worker and log tail in one) also works but needs Node, because `php artisan dev` runs its process multiplexer through `npx`.
-
-If `ODK_URL` is set, creating a `Team` (including the seeder's "Reference Team") creates a project on that ODK Central server through the package's `created` hook. Do not point a shared server at `migrate:fresh --seed` loops.
+`composer dev` (server, worker and log tail in one) needs Node, because `php artisan dev` runs its process multiplexer through `npx`. No package job exists until C3.
 
 Optional, for a `.test` domain under Herd: `herd link odk-link-reference` inside `apps/reference`.
 
 ### ODK Central
 
-With `ODK_URL` unset or empty the package runs in local-only mode: no calls to ODK Central, no ODK project is created for a team, and template upload is unavailable because `XlsformTemplate::testOnOdkCentral()` calls the server unconditionally. To exercise the full pipeline add to `.env`:
+Nothing in the app calls ODK Central at present: creating a `Team` has no remote side effect, and the core keeps only the session and project calls of its client until C5. The keys below are read by config and will be used again from C3 (template check) and C5:
 
 ```
 ODK_URL=https://your-central.example.org
@@ -96,7 +93,7 @@ ODK_PASSWORD=...
 ODK_PLATFORM_PROJECT_ID=
 ```
 
-Leave `ODK_PLATFORM_PROJECT_ID` empty on first run; the package's `PlatformSeeder` (`php artisan db:seed --class="Stats4sd\OdkLink\Core\Database\Seeders\PlatformSeeder"`) creates the project and writes the id back. Note that `DatabaseSeeder` already creates one `Platform` row without an ODK project for local-only use; delete it before running `PlatformSeeder` against a real server.
+`ODK_PLATFORM_PROJECT_ID` is optional: an existing Central project for C5 to adopt as the shared project.
 
 ## Tests
 
@@ -119,7 +116,7 @@ Pest with `RefreshDatabase` on MySQL, foreign keys enforced. `phpunit.xml` holds
 
 For a different local server, export the variable for the run (`DB_PORT=3307 DB_PASSWORD=secret vendor/bin/pest`). The core and Filament suites follow the same convention with `odk_link_core_test` and `odk_link_filament_test`. The suite owns its database: `RefreshDatabase` runs `migrate:fresh` on it, so never point `DB_DATABASE` at a database you want to keep.
 
-`phpunit.xml` also carries a fixed `APP_KEY` so CI needs no `.env`, and pins `ODK_URL` and the other `ODK_*` keys to empty so a developer's `.env` with a real server never leaks into the suite (a `Team` created under a real `ODK_URL` would call ODK Central). The suite is a smoke layer: the package boots, published migrations create the schema, a foreign key is enforced, both panels serve their login pages, the seeded admin can open every package resource index and the template create page, the template infolist builds against a record (which autoloads the schema class whose import was case-mismatched), the four seeded profiles differ in admin panel access, team access, host permissions and notifications, and tenancy sends users to their team or 404s a teamless user and a foreign team. Template view and edit pages are a `todo`: the infolist reads `$record->rootSection->schema`, so they need a template that has been through the import pipeline (Part C milestone C3 and step 7a).
+`phpunit.xml` also carries a fixed `APP_KEY` so CI needs no `.env`, and pins `ODK_URL` and the other `ODK_*` keys to empty so a developer's `.env` with a real server never leaks into the suite. The suite is a smoke layer: the package boots, the host, permission, media and package tables exist, the published package migrations match the package and roll back cleanly, a foreign key is enforced, both panels serve their login pages, the old guest submission route is gone, the four seeded profiles differ in admin panel access, team access, host permissions and notifications, and tenancy sends users to their team or 404s a teamless user and a foreign team. Tests of removed package behaviour are kept as skipped expectations: `restoreIn('<milestone>', ...)` in `tests/Pest.php` names the milestone that restores each, and `retireWithApproval(...)` marks the ones proposed for deletion.
 
 `phpunit.xml` sets `defaultTestSuite="Feature"`. The second suite, `Central`, runs against a real ODK Central, is opt-in and never runs in CI: see [tests/Central/README.md](tests/Central/README.md) for how to run it and for the real-Central runbook with the milestone at which each step becomes an acceptance check.
 
@@ -127,24 +124,22 @@ CI: `.github/workflows/reference-ci.yml`, jobs `reference composer validate`, `r
 
 ## Re-publishing migrations
 
+The app holds published copies of the core's 28 migrations. They must stay byte-for-byte equal to the package files and run in the package's order, after the migrations that create `users`, `teams` and `media` (the package tables have foreign keys to the first two).
+
 When the core adds a migration, republish inside `apps/reference` and commit the new file:
 
 ```bash
 php artisan vendor:publish --tag=odk-link-migrations
 ```
 
-Already-published files keep their timestamps; only new ones are added, stamped with the current time, so they sort last. If a new core migration must run before an existing one (a foreign key target, say), rename the published copy by hand so it sorts correctly, then `php artisan migrate:fresh --seed` to prove the order.
+Already-published files keep their timestamps; only new ones are added, stamped with the current time, so they sort last. If a new core migration must run before an existing one, rename the published copy by hand so it sorts correctly.
 
-Never publish `spatie/laravel-medialibrary` migrations here: the package ships its own `create_media_table`.
+When the core changes a migration that is already published (allowed until the first release, because the schema is not deployed anywhere), overwrite the copies with `php artisan vendor:publish --tag=odk-link-migrations --force`. Existing copies keep their file names; without `--force` they are skipped.
+
+Prove the result with `vendor/bin/pest tests/Feature/Database`, which checks the copies and runs migrate, rollback and migrate on the test database. Do not use `php artisan migrate:fresh` for that unless your `.env` points at a database you can lose.
+
+Spatie's `create_media_table` migration has no `down()`, so `migrate:reset` and `migrate:refresh` leave `media` behind and then fail to create it again. Use `migrate:fresh`.
 
 ## Known package issues surfaced by this app
 
-Recorded for restructure step 4; none are fixed here except the first.
-
-- `XlsformTemplateResource` imported `Schemas\XlsformTemplateInfolist` while the class is `XlsformTemplateInfoList`. Passes on macOS, fatal on Linux. Fixed in the package as a one-line case correction.
-- `config/odk-link.php` storage keys read `config('filesystem.default')`, a typo for `filesystems`, so they always fall back to `local`. Worked around in the published copy.
-- `PlatformSeeder` returns early without `ODK_URL`, but `XlsformTemplateResource::getFormOwner()` requires a `Platform` row. Worked around in `DatabaseSeeder`.
-- The template view and edit pages read `$record->rootSection->schema` (`XlsformTemplateInfoList.php:112`) and the infolist's `processing` callout returns `null` for a missing record where `bool` is declared, so neither page renders for a template that has not been imported. Saving a template without a file also runs `afterXlsformFileUpdated()`, which calls ODK Central through `getRequiredMedia()`.
-- Three package migrations do not do what they say (checked on MySQL 8.4, 2026-12-01; an earlier note here said they fail on MySQL, which is wrong: they pass). `018_create_entity_values_table` calls `->constrained()` on a string column, which is ignored, so there is no foreign key to `dataset_variables.name`; `016` spells `nulllable()`, which `Fluent` silently accepts, so `type` is NOT NULL and the admin dataset variable repeater cannot save; `027_create_xlsform_module_version_locale_table` gives a foreign key column `default(0)`, which MySQL accepts. `migrate:rollback` fails on MySQL because several `down()` methods drop the wrong table. Not fixed here. See finding F39 in [docs/code-reviews/2026-12-01-package-review-round-2.md](../../docs/code-reviews/2026-12-01-package-review-round-2.md), whose part 0 lists everything a fresh host needs before a form can be deployed.
-- `HasXlsforms::country()` is `belongsTo(Country::class, 'owner_id')`, which reads `teams.owner_id`. Any UI that touches `$team->country` will fail against this schema.
-- `routes/web.php` registers `/odk/submissions/{submission}/update` with no middleware.
+The issues recorded here before C2a all concerned code that C2a removed (the old resources, `PlatformSeeder`, the old migrations, `HasXlsforms`, the guest submission route). Their findings are in [docs/code-reviews/2026-12-01-package-review-round-2.md](../../docs/code-reviews/2026-12-01-package-review-round-2.md).

@@ -1,5 +1,7 @@
 <?php
 
+/** The skipped bodies document the expected behaviour of code removed in C2a; each is re-pointed at the new models at the milestone its skip names. */
+
 use App\Models\Team;
 use App\Models\User;
 use App\OdkLink\ReferenceRoleResolver;
@@ -8,7 +10,6 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Spatie\Permission\Models\Role;
-use Stats4sd\OdkLink\Core\Contracts\CurrentOwnerResolver;
 use Stats4sd\OdkLink\Core\Contracts\OperationNotifier;
 use Stats4sd\OdkLink\Core\Contracts\RoleResolver;
 use Stats4sd\OdkLink\Core\Contracts\SubmissionProcessor;
@@ -22,7 +23,6 @@ use Stats4sd\OdkLink\Core\Services\OdkLinkService;
 use Stats4sd\OdkLink\Core\Support\ConfiguredModels;
 use Stats4sd\OdkLink\Core\Support\CurrentOwner;
 use Stats4sd\OdkLink\Core\Support\OperationNotification;
-use Stats4sd\OdkLink\Filament\Support\FilamentCurrentOwnerResolver;
 use Stats4sd\OdkLink\Filament\Support\FilamentOperationNotifier;
 
 class ReferenceSubmissionRecorder
@@ -30,7 +30,8 @@ class ReferenceSubmissionRecorder
     public ?Submission $received = null;
 }
 
-class ReferenceTestProcessor implements SubmissionProcessor
+/** Implements SubmissionProcessor again at C9: the contract now takes a SubmissionChange. */
+class ReferenceTestProcessor
 {
     public function __construct(private ReferenceSubmissionRecorder $recorder) {}
 
@@ -44,9 +45,7 @@ it('resolves host contracts and UI defaults in a worker without visiting a panel
     expect(app(ConfiguredModels::class)->formOwnerClass())->toBe(Team::class)
         ->and(app(ConfiguredModels::class)->userClass())->toBe(User::class)
         ->and(app(RoleResolver::class))->toBeInstanceOf(ReferenceRoleResolver::class)
-        ->and(app(CurrentOwnerResolver::class))->toBeInstanceOf(FilamentCurrentOwnerResolver::class)
-        ->and(app(OperationNotifier::class))->toBeInstanceOf(FilamentOperationNotifier::class)
-        ->and(app(CurrentOwner::class)->current())->toBeNull();
+        ->and(app(OperationNotifier::class))->toBeInstanceOf(FilamentOperationNotifier::class);
 });
 
 it('selects no recipients before the host administrator role exists', function () {
@@ -71,7 +70,7 @@ it('finishes an imported module and routes its notification through the hosts ad
 
     expect((bool) $version->fresh()->processing)->toBeFalse();
     Event::assertDispatched(XlsformModuleVersionWasImported::class);
-});
+})->skip(restoreIn('C3', 'L62', 'FinishXlsformTemplateImport was removed; import notifications go through the host administrator policy'));
 
 it('resolves a container injected processor after the core has processed the submission', function () {
     $recorder = new ReferenceSubmissionRecorder;
@@ -87,7 +86,7 @@ it('resolves a container injected processor after the core has processed the sub
     (new ProcessOdkSubmission($submission, [], new XlsformVersion))->handle();
 
     expect($recorder->received)->toBe($submission)->and($recorder->received->content)->toBe(['ingested' => true]);
-});
+})->skip(restoreIn('C9', 'L96', 'ProcessOdkSubmission was removed; the host processor runs after the core has processed the submission'));
 
 it('reads the selected tenant on every current owner resolution', function () {
     $this->actingAs(User::factory()->create());
@@ -100,4 +99,4 @@ it('reads the selected tenant on every current owner resolution', function () {
     expect(app(CurrentOwner::class)->current()->is($second))->toBeTrue();
     Filament::setTenant(null);
     expect(app(CurrentOwner::class)->current())->toBeNull();
-});
+})->skip(retireWithApproval('P4', 'CurrentOwner is removed: the core has no ambient tenant; tenancy itself stays covered by TeamPanelTest'));

@@ -17,9 +17,9 @@ it('creates foreign keys against an alternate configured owner table', function 
     Schema::create('organisations', function (Blueprint $table) {
         $table->id();
     });
-    // Other package tables reference xlsforms, so it cannot be dropped with foreign key checks on.
-    Schema::withoutForeignKeyConstraints(fn () => Schema::drop('xlsforms'));
-    (require __DIR__ . '/../../database/migrations/002_create_xlsforms_table.php')->up();
-    $ownerKey = collect(Schema::getForeignKeys('xlsforms'))->first(fn (array $key) => $key['columns'] === ['owner_id']);
+    // Other package tables reference odk_forms, so it cannot be dropped with foreign key checks on.
+    Schema::withoutForeignKeyConstraints(fn () => Schema::drop('odk_forms'));
+    (require __DIR__ . '/../../database/migrations/014_create_odk_forms_table.php')->up();
+    $ownerKey = collect(Schema::getForeignKeys('odk_forms'))->first(fn (array $key) => $key['columns'] === ['owner_id']);
     expect($ownerKey['foreign_table'])->toBe('organisations');
 });

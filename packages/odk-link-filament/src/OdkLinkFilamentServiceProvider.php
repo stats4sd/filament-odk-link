@@ -6,11 +6,9 @@ use Filament\Support\Assets\Css;
 use Filament\Support\Facades\FilamentAsset;
 use Illuminate\Support\ServiceProvider;
 use Livewire\Features\SupportTesting\Testable;
-use Stats4sd\OdkLink\Core\Contracts\CurrentOwnerResolver;
 use Stats4sd\OdkLink\Core\Contracts\OperationNotifier;
 use Stats4sd\OdkLink\Core\OdkLinkCoreServiceProvider;
 use Stats4sd\OdkLink\Core\Support\ConfiguredContracts;
-use Stats4sd\OdkLink\Filament\Support\FilamentCurrentOwnerResolver;
 use Stats4sd\OdkLink\Filament\Support\FilamentOperationNotifier;
 use Stats4sd\OdkLink\Filament\Testing\TestsFilamentOdkLink;
 
@@ -18,16 +16,11 @@ class OdkLinkFilamentServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        // Registering core here, ahead of the adapter bindings, guarantees the adapters
-        // override core's null defaults regardless of package discovery order.
+        // Registering core here, ahead of the adapter binding, guarantees the adapter
+        // overrides core's null default regardless of package discovery order.
         $this->app->register(OdkLinkCoreServiceProvider::class);
 
-        foreach ([
-            CurrentOwnerResolver::class => ['current_owner_resolver', FilamentCurrentOwnerResolver::class],
-            OperationNotifier::class => ['operation_notifier', FilamentOperationNotifier::class],
-        ] as $contract => [$name, $default]) {
-            $this->app->bind($contract, fn ($app) => $app->make(ConfiguredContracts::class)->resolve($app, $name, $contract, $default));
-        }
+        $this->app->bind(OperationNotifier::class, fn ($app) => $app->make(ConfiguredContracts::class)->resolve($app, 'operation_notifier', OperationNotifier::class, FilamentOperationNotifier::class));
     }
 
     public function boot(): void

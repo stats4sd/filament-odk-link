@@ -7,26 +7,11 @@
 namespace Stats4sd\OdkLink\Core\Services;
 
 use Illuminate\Contracts\Filesystem\FileNotFoundException;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\File;
-use Illuminate\Support\Facades\Storage;
-use Maatwebsite\Excel\Facades\Excel;
-use Stats4sd\OdkLink\Core\Contracts\FormOwner;
-use Stats4sd\OdkLink\Core\Exports\ChoiceListModelsExport;
-use Stats4sd\OdkLink\Core\Models\OdkLink\RequiredMedia;
-use Stats4sd\OdkLink\Core\Models\OdkLink\Xlsform;
-use Stats4sd\OdkLink\Core\Models\OdkLink\XlsformTemplate;
-use Stats4sd\OdkLink\Core\Support\ConfiguredModelRegistry;
-use Stats4sd\OdkLink\Core\Support\CurrentOwner;
 
 class HelperService
 {
-    public static function getModels(): Collection
-    {
-        return app(ConfiguredModelRegistry::class)->classes();
-    }
-
     public static function getOdkVariablesToIgnore(): array
     {
         return [
@@ -77,46 +62,5 @@ class HelperService
         }
 
         return new Collection($rows);
-    }
-
-    public static function getCurrentOwner(): (Model & FormOwner) | null
-    {
-        return app(CurrentOwner::class)->current();
-    }
-
-    public static function getModelByTablename(string $tableName): ?Model
-    {
-        return app(ConfiguredModelRegistry::class)->findByTable($tableName);
-    }
-
-    // TODO: Move this into the ODK Link package when we move over the ChoiceList stuff
-    /**
-     * Creates a new csv lookup file from the database;
-     */
-    public function createCsvLookupFile(Xlsform | XlsformTemplate $xlsform, RequiredMedia $requiredMedia): string
-    {
-
-        $choiceList = $requiredMedia->choiceList;
-
-        $filePath = 'xlsforms/' . $xlsform->getKey() . '/' . $requiredMedia->name;
-
-        // check if the folder exists; if not, create it
-        if (! Storage::disk(config('odk-link.storage.xlsforms'))->exists('xlsforms')) {
-            Storage::disk(config('odk-link.storage.xlsforms'))->makeDirectory('xlsforms');
-        }
-
-        if (! Storage::disk(config('odk-link.storage.xlsforms'))->exists('xlsforms/' . $xlsform->getKey())) {
-            Storage::disk(config('odk-link.storage.xlsforms'))->makeDirectory('xlsforms/' . $xlsform->getKey());
-        }
-
-        Excel::store(
-            new ChoiceListModelsExport($choiceList, $xlsform),
-            $filePath,
-            config('odk-link.storage.xlsforms')
-        );
-
-        // TODO: Explore if we need select_one_from_external_file support.
-
-        return Storage::disk(config('odk-link.storage.xlsforms'))->path($filePath);
     }
 }

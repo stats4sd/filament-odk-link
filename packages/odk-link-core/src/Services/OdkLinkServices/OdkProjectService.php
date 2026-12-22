@@ -6,7 +6,6 @@ use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
-use Stats4sd\OdkLink\Core\Models\OdkLink\OdkProject;
 
 trait OdkProjectService
 {
@@ -41,30 +40,6 @@ trait OdkProjectService
             ->json();
     }
 
-    public function createProjectAppUser(OdkProject $odkProject): array
-    {
-        $token = $this->authenticate();
-
-        // truncate name to 64 characters
-        $displayName = Str::limit('All ' . $odkProject->name . ' ' . $odkProject->appUsers()->count() + 1, limit: 64, end: '');
-
-        // create new app-user
-        $userResponse = Http::withToken($token)
-            ->post("{$this->endpoint}/projects/{$odkProject->id}/app-users", [
-                'displayName' => $displayName,
-            ])
-            ->throw()
-            ->json();
-
-        // assign user to all the forms in the project
-        Http::withToken($token)
-            ->post("{$this->endpoint}/projects/{$odkProject->id}/assignments/manager/{$userResponse['id']}")
-            ->throw()
-            ->json();
-
-        return $userResponse;
-    }
-
     /**
      * Updates a project name
      *
@@ -72,12 +47,12 @@ trait OdkProjectService
      *
      * @throws RequestException|ConnectionException
      */
-    public function updateProject(OdkProject $odkProject, string $newName): array
+    public function updateProject(int $projectId, string $newName): array
     {
         $token = $this->authenticate();
 
         return Http::withToken($token)
-            ->post("{$this->endpoint}/projects/$odkProject->id", [
+            ->post("{$this->endpoint}/projects/{$projectId}", [
                 'name' => $newName,
             ])
             ->throw()
@@ -85,19 +60,19 @@ trait OdkProjectService
     }
 
     /**
-     * Archives a project
+     * Archives a project. Central requires the name in the same request.
      *
      * @return array $success
      *
      * @throws RequestException|ConnectionException
      */
-    public function archiveProject(OdkProject $odkProject): array
+    public function archiveProject(int $projectId, string $name): array
     {
         $token = $this->authenticate();
 
         return Http::withToken($token)
-            ->post("{$this->endpoint}/projects/$odkProject->id", [
-                'name' => $odkProject->name,
+            ->post("{$this->endpoint}/projects/{$projectId}", [
+                'name' => $name,
                 'archived' => true,
             ])
             ->throw()

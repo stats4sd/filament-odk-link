@@ -12,40 +12,77 @@ The project working patterns are included from the root [CLAUDE.md](../../CLAUDE
 composer analyse                    # PHPStan / Larastan (level 4, scans src + database). New errors must be fixed, not added to phpstan-baseline.neon
 ```
 
+## State
+
+Part C milestone C2a removed everything bound to the old schema (models, migrations, jobs, imports, exports, events, listeners, commands and the guest route) and replaced it with the new schema and its Eloquent layer: 28 migrations create the 27 `odk_` tables, each with a model and a factory. Nothing uses the models yet. The rebuild (authoriser, operations, import, deploy, pull, export) is tracked in the [Part C plan](../../docs/plans/2026-12-01-part-c-redesign.md) and the [C2 implementation design](../../docs/plans/2026-12-21-part-c-c2-implementation.md). Removed public API is listed in [UPGRADING.md](UPGRADING.md).
+
 ## Configuration & host-app contract
 
 All behaviour is driven by [config/odk-link.php](config/odk-link.php) (env-backed). The package does **not** ship the form-owner or user models — the host app supplies them:
 
-- `ODK_FORM_OWNER_MODEL` (no package default) — the tenant/owner model. It **must** implement `FormOwner`, normally using the `HasXlsforms` trait ([src/Models/OdkLink/Traits/HasXlsforms.php](src/Models/OdkLink/Traits/HasXlsforms.php)). Only **one** model may own forms; every Xlsform belongs to one.
+- `ODK_FORM_OWNER_MODEL` (no package default) — the tenant/owner model. It **must** implement `FormOwner` (`isActiveOwner()`, `receivesTemplate(Template)`, `ownerName()`). No package trait is needed.
 - `ODK_USER_MODEL` (no package default) — an Eloquent model implementing `PlatformUser`, normally using Laravel `Notifiable`.
-- `ODK_URL`, `ODK_USERNAME`, `ODK_PASSWORD`, `ODK_PLATFORM_PROJECT_ID` — credentials for the single "platform" account on ODK Central that owns every deployed form.
-- `contracts.submission_processor`, `contracts.role_resolver`, `contracts.current_owner_resolver` and `contracts.operation_notifier` resolve container-injected host services. See the package README for defaults, validation and migration. Populated legacy static callback settings are rejected.
+- `ODK_URL`, `ODK_USERNAME`, `ODK_PASSWORD`, `ODK_PLATFORM_PROJECT_ID` — credentials for the single "platform" account on ODK Central.
+- `contracts.submission_processor`, `contracts.role_resolver` and `contracts.operation_notifier` resolve container-injected host services through `Support\ConfiguredContracts`. Populated legacy static callback settings are rejected. There is no ambient current owner.
 
-Migrations are explicitly ordered and registered by numeric prefix in `getMigrations()` in `OdkLinkCoreServiceProvider` — when adding a table, add both the file and its entry there.
+`getCommands()` and `getMigrations()` in `OdkLinkCoreServiceProvider` are literal lists (`getCommands()` is empty until C2b; `odk-link:install` comes from `hasInstallCommand()`). When adding a migration or command, add both the file and its entry. The provider registers no routes or listeners and must not query a model in `register`/`boot`.
+
+## Schema and migrations
+
+The specification is section 2 of the [C2 implementation design](../../docs/plans/2026-12-21-part-c-c2-implementation.md#2-schema). `tests/Schema/SchemaContractTest.php` holds it as a literal array: change the document, the contract and the migration together.
+
+- One table per file, `NNN_create_odk_<table>_table`, listed in order in `getMigrations()`. `028_add_odk_cyclic_references` adds the three pointer columns that close a cycle. Every other `down()` is `Schema::dropIfExists()` of its own table and reads no config. After adding a migration, re-publish it in `apps/reference` (its `PublishedMigrationsTest` compares the copies byte for byte).
+- Owner columns come from `Database\OwnerColumns` (`sharedOrOwned()` adds nullable `owner_id`, the stored generated `owner_key` and a `RESTRICT` foreign key; `required()` adds a `NOT NULL` owner). Host table and key names come from `Database\HostTables`, in `up()` only; it throws `Exceptions\HostNotConfigured` before the table is created. Larastan reads migrations statically and does not follow these helpers, so it does not know `owner_id` or `owner_key` on the tables that use `OwnerColumns`: their models declare both with `@property` docblocks.
+- MySQL accepts only `RESTRICT` on a foreign key over the base column of a stored generated column (`owner_id` beside `owner_key`, `odk_app_users.project_id` beside `shared_key`). Natural keys use `owner_key`, never a nullable column.
+- Foreign keys are `RESTRICT` unless section 2.4 of the design lists them. A new cascade or `SET NULL` needs a row there and in `tests/Schema/OwnerContentProtectionTest.php`.
+- The core ships no `media` migration. The package suites create the table from `tests/Database/migrations/0003_create_media_table.php`, a copy of Spatie's stub.
+- Schema tests insert through `tests/Support/RawRows.php` (query builder, parents created on demand) so they prove the database, not a model. A test that issues DDL must `uses(ChangesSchema::class)`. `Schema::getTableListing()` without a schema lists every database on the server: pass `Schema::getCurrentSchemaName()`, or use `existingOdkTables()` from `tests/Pest.php`.
+
+## Domain model
+
+27 models, flat in `Models\`, one per table. The specification is section 3 of the [C2 implementation design](../../docs/plans/2026-12-21-part-c-c2-implementation.md#3-models).
+
+| Group | Models |
+| --- | --- |
+| Questionnaire and choices | `Template`, `TemplateRevision`, `Module`, `ModuleVariant`, `SurveyRow`, `TemplateAttachment`, `ChoiceList`, `Choice`, `HiddenChoice` |
+| Languages, forms and builds | `Language`, `OwnerLanguage`, `Text`, `Form`, `FormModule`, `FormBuild` |
+| Access and operations | `Project`, `AppUser`, `AppUserForm`, `Operation` |
+| Submissions and collected data | `Submission`, `SubmissionAttachment`, `DataTable`, `DataMapping`, `Variable`, `Record` |
+| Reference data | `EntityList`, `Entity` |
+
+Rules for every model (`tests/Unit/Models/GuardingTest.php` and its neighbours hold them):
+
+- `$table` is explicit. `$fillable` is exactly the columns marked `Y` in section 2.7 of the design. Never `$guarded = []`, never `Model::unguard()`. A column a service owns (`N`) is assigned with `forceFill()` by that service; `owner_key` and `shared_key` are generated and never written. A new column must be added to `$fillable` or to the model's row in `GuardingTest`. `Operation` has nothing fillable.
+- Casts go in `casts()`. Every `NOT NULL` JSON column has a default in `$attributes`. String columns with a fixed vocabulary are cast to an enum in `Enums\` (`Operations\` for the three operation enums).
+- No `booted()` side effects, no global scopes, no ambient owner, no `SoftDeletes`. The only model hooks are pure refusals: `Models\Concerns\WriteOnceOwner` (an update that changes `owner_id` throws `Exceptions\OwnerIsImmutable`) and `ImmutableAttributes` on `FormBuild` (`Exceptions\BuildIsImmutable`). The deletion guards are C2c.
+- Every model implements `Models\Contracts\Owned`: `ownerId(): ?int` is the owner that governs access, the row's own `owner_id` or else its ancestor's. An empty owner on a child row means "part of the parent", not "shared". Only the top-level `Template`, `DataTable` and `EntityList` have a `visibleTo($owner)` scope; never treat `owner_id IS NULL` on a child as shared.
+- `owner`, `creator` and `requester` are `belongsTo` relations to the host's configured classes, resolved through `Support\ConfiguredModels`. The host models need no package trait.
+- `Submission` keeps Central's times to the millisecond (`$dateFormat`, `Casts\CentralTimestamp`, which converts to `app.timezone` on write). `AppUser::$token` is `encrypted` and hidden. Query lists of builds with `FormBuild::withoutPayload()`.
+- Files: the five `HasMedia` models (`TemplateRevision`, `TemplateAttachment`, `FormBuild`, `Operation`, `SubmissionAttachment`) register every collection with `->useDisk(OdkLinkStorage::disk())`, so nothing lands on the media library's default `public` disk. Never call `getUrl()` on package media.
+
+### Morph aliases
+
+`Support\MorphAliases::MAP` gives each model a stable alias, its table name in the singular (`odk_survey_row`). The provider merges it with `Relation::morphMap()` in `packageBooted()` and never enforces or requires a map. Host models never enter the map: the owner as an operation subject is stored as the literal `odk_owner` by `Operations\OperationSubject::of()`, and `Operation` maps it back to the configured owner class (`OperationSubjectMorphTo` for eager loads, `morphInstanceTo()` for lazy loads). Package code never calls `associate()` or `getMorphClass()`, and `morphMany()` only to `Text` or `Operation` (`tests/Architecture/MorphUsageTest.php`). Use `MorphAliases::aliasFor()` when a type string is needed. Renaming an alias is a data migration.
+
+### Factories
+
+One per model in `database/factories`, bound with `#[UseFactory]` so they resolve in any host. They create their parents, keep the graph consistent (a build's revision belongs to its form's template, a record's owner is its form's owner) and default to a shared row where the table allows it. Where an owner is required they call `factory()` on the configured owner class, so that class needs `HasFactory` in tests, or pass `ownedBy($owner)`. `Project` defaults to an owned project because only one row may have no owner (`platform()`). `OperationFactory` force-fills and is for tests alone.
 
 ## Architecture
 
 ### No UI in this package
 - This package is headless: no `Filament\`, `Livewire\` or view code, and Filament is not installed in its `vendor/`. `tests/ArchTest.php` and PHPStan (class-not-found) enforce it.
-- The Filament UI (`OdkLinkAdmin` plugin, resources, widgets, form components, views, CSS) lives in [`packages/odk-link-filament`](../odk-link-filament/CLAUDE.md). It uses its own namespace, `Stats4sd\OdkLink\Filament\`.
+- The Filament UI lives in [`packages/odk-link-filament`](../odk-link-filament/CLAUDE.md). It uses its own namespace, `Stats4sd\OdkLink\Filament\`.
 
-### Domain model (the core to understand)
-The form hierarchy lives in `src/Models/OdkLink/`:
-
-- **XlsformTemplate** — a master form uploaded by an admin. Composed of **XlsformModule**s, each with versioned **XlsformModuleVersion**s.
-- **Xlsform** — a *team's* deployable instance derived from a template, owned by the form-owner model. This is what gets deployed and collects data.
-- Both `Xlsform` and `XlsformTemplate` extend the abstract [HasXlsformDrafts](src/Models/OdkLink/Abstracts/HasXlsformDrafts.php), which is a `spatie/laravel-medialibrary` `HasMedia` model holding the uploaded `.xlsx` (`xlsform_file` collection) and the ODK Central draft state (`odk_id`, draft token, enketo id, QR-code generation).
-
-### ODK Central client
-[OdkLinkService](src/Services/OdkLinkService.php) is registered as a **singleton** and is the single gateway to the ODK Central REST API. It is composed of trait "sub-services" in `src/Services/OdkLinkServices/` — `OdkProjectService`, `OdkFormService`, `OdkUserService`, `OdkFormMediaService`, `OdkSubmissionService`. Auth tokens are cached (`odk-token`, 20h). Inject `OdkLinkService` rather than calling HTTP directly.
-
-### Event-driven import pipeline
-Uploading an `.xlsx` triggers Spatie's `MediaHasBeenAddedEvent`, wired in [OdkLinkEventServiceProvider](src/OdkLinkEventServiceProvider.php) to [HandleXlsformTemplateAdded](src/Listeners/HandleXlsformTemplateAdded.php). The listener parses the workbook (via `maatwebsite/excel` importers in `src/Imports/XlsformTemplate/`) and dispatches a **chain of queued jobs** (`src/Jobs/`, e.g. `FinishXlsformTemplateImport`, `PrepareSurveyRowPaths`, `ImportAllLanguageStrings`, `FinishChoiceListEntryImport`) that populate survey rows, choice lists, language strings, and locales.
-
-### Deployment & submissions flow
-- **Deploy:** `Xlsform`/`XlsformTemplate` model events (`booted()`) and the `src/Jobs/XlsformDeployment/` jobs push drafts/published forms to ODK Central (`DeployDraftXlsformToOdkCentral`, `PublishXlsformOnOdkCentral`, `UpdateXlsformFile`) and fire `XlsformDraftWasDeployed` / `XlsformWasPublished` events. Model `saved` hooks track `draft_needs_update` / `live_needs_update` flags.
-- **Collect:** the `odk:poll-for-odk-data` command ([PollForOdkData](src/Commands/PollForOdkData.php)) dispatches `PullSubmissionsFromXlsform` for every active form; `ProcessOdkSubmission` ingests each submission and the configured `SubmissionProcessor` runs after successful ingestion. Console commands in `src/Commands/` are auto-registered from the directory by the service provider.
+### What is left
+- `Contracts/`: `FormOwner`, `PlatformUser`, `SubmissionProcessor` (takes a `Support\SubmissionChange`), `RoleResolver`, `OperationNotifier`.
+- `Support/`: configured model and contract resolution, `MorphAliases`, `OdkLinkStorage`, notification recipients and the operation notification pipeline (no producer until C2c).
+- `Database/`: `OwnerColumns` and `HostTables`, used by the migrations.
+- `Models/`, `Enums/`, `Casts/`, `Operations/` (enums and the operation subject only): see "Domain model".
+- [OdkLinkService](src/Services/OdkLinkService.php), a singleton: the ODK Central session (`authenticate`, `forgetToken`; token cached as `odk-token` for 20h) and `createProject`, `updateProject`, `archiveProject` on scalars. C5 rebuilds the client; do not type these methods to a model.
+- `Imports/XlsImport`, `XlsformValidationHelper::validateTypeOrOther`, `HelperService` (two pure helpers): kept for their tests, replaced by C3.
 
 ## Conventions
 
-- Models, jobs, and listeners use Eloquent **model events** (`booted()`) heavily for side effects — when changing a model, check its `booted()` method for cascading deploy/import/notification logic before assuming a change is isolated.
+- Model tests live in `tests/Unit/Models` (`tests/Models` holds the host test doubles `Team`, `User` and `Note`). Build rows with the factories there; `tests/Support/RawRows.php` is for the schema tests only.
+- A test of behaviour a later milestone restores is kept as a skipped expectation with `restoreIn('<milestone>', '<ids>', '<what>')` from `tests/Pest.php`; a test proposed for deletion uses `retireWithApproval()`. Pest runs `beforeEach` for skipped tests, so their setup lives in an `arrange…()` function called from the test body.

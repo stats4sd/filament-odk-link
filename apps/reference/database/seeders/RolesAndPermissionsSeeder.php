@@ -12,9 +12,9 @@ use Spatie\Permission\PermissionRegistrar;
  * Host-owned roles and permissions. Four roles give the four permission profiles
  * the reference users are seeded with (see ReferenceUsersSeeder).
  *
- * `Super Admin` and the configured `roles.xlsform-admin` role are the names the
- * current packages rely on. The team permissions are not checked by any package
- * code yet: they exist so the Part C authoriser has host abilities to map to.
+ * `Super Admin` is the role ReferenceRoleResolver selects notification recipients by.
+ * The `roles.xlsform-admin` role and the team permissions are not checked by any package
+ * code: they exist so the Part C authoriser (C2b) has host abilities to map to.
  */
 class RolesAndPermissionsSeeder extends Seeder
 {

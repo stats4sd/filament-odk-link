@@ -1,5 +1,7 @@
 <?php
 
+/** The bodies document the expected behaviour of code removed in C2a; each is re-pointed at the new models at the milestone its skip names. */
+
 use Illuminate\Support\Facades\Bus;
 use Spatie\MediaLibrary\HasMedia;
 use Spatie\MediaLibrary\MediaCollections\Events\MediaHasBeenAddedEvent;
@@ -30,7 +32,7 @@ it('ignores media added to models that are not templates or module versions', fu
 
     Bus::assertNothingDispatched();
     expect(XlsformModule::count())->toBe(0);
-});
+})->skip(retireWithApproval('F14', 'tests the media-event orchestration the design removes'));
 
 it('creates the template modules (and default versions) from the workbook', function () use ($fixture) {
     $template = makeXlsformTemplate('Valid Test Form');
@@ -42,7 +44,7 @@ it('creates the template modules (and default versions) from the workbook', func
         // one default module version returned per module
         ->and($defaultVersions)->toHaveCount(3)
         ->and($defaultVersions->every(fn ($v) => $v->is_default))->toBeTrue();
-});
+})->skip(restoreIn('C3', 'F14, F15', 'the media-event listener was removed; an explicit C3 action imports the workbook'));
 
 it('queues the import-completion chain in order for a template', function () use ($fixture) {
     $template = makeXlsformTemplate('Valid Test Form');
@@ -80,7 +82,7 @@ it('queues the import-completion chain in order for a template', function () use
         ImportAllLanguageStrings::class,
         FinishXlsformTemplateImport::class,
     ]);
-});
+})->skip(retireWithApproval('F14 / L63', 'tests the queued chain order of the removed listener; L63 replaces ordering'));
 
 it('passes the supplied workbook through an owner-backed module import without owner media support', function () use ($fixture) {
     $owner = Team::factory()->create();
@@ -116,4 +118,4 @@ it('passes the supplied workbook through an owner-backed module import without o
         ->and(LanguageString::where('linked_entry_id', $row->id)->where('linked_entry_type', $row::class)->value('text'))->toBe('What is your name?');
     Bus::assertDispatchedSync(FinishLanguageStringImport::class);
     Bus::assertDispatchedSync(AddMissingChoiceListStrings::class);
-});
+})->skip(restoreIn('C4', 'L50', 'the media-event listener was removed; owner module replacement from a supplied workbook'));

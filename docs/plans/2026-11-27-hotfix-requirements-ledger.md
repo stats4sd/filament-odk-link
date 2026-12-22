@@ -106,8 +106,8 @@ No further old-line development is planned. Record newly discovered requirements
 
 | ID | Requirement | Kind | Source | Cause | Owner | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| L53 | Fresh core migrations supply every domain column used by shipping code. Hosts publish the migration set without maintaining hand-written package schema patches. | Rule | Codex B7; app `database/migrations/03_*`–`05_*` | — | C2 | Open |
-| L54 | Migrate, roll back and migrate again on MySQL with foreign keys on. See the corrected F39 evidence below. | Rule | `apps/reference/README.md`, "Known package issues" | — | C2 | Open |
+| L53 | Fresh core migrations supply every domain column used by shipping code. Hosts publish the migration set without maintaining hand-written package schema patches. | Rule | Codex B7; app `database/migrations/03_*`–`05_*` | — | C2 | core `Schema/SchemaContractTest`, `Unit/Models/GuardingTest`; reference `Feature/Database/PublishedMigrationsTest` (C2a) |
+| L54 | Migrate, roll back and migrate again on MySQL with foreign keys on. See the corrected F39 evidence below. | Rule | `apps/reference/README.md`, "Known package issues" | — | C2 | core `Schema/MigrationRoundTripTest`; reference `Feature/Database/PublishedMigrationsTest` (C2a) |
 
 ### Added 2026-12-01
 

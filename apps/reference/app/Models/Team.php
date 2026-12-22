@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Stats4sd\OdkLink\Core\Contracts\FormOwner;
-use Stats4sd\OdkLink\Core\Models\OdkLink\Traits\HasXlsforms;
+use Stats4sd\OdkLink\Core\Models\Template;
 
 /**
  * The form owner. This is the model `odk-link.models.form_owner` points at,
@@ -18,8 +18,6 @@ class Team extends Model implements FormOwner
     /** @use HasFactory<TeamFactory> */
     use HasFactory;
 
-    use HasXlsforms;
-
     protected $fillable = [
         'name',
     ];
@@ -28,5 +26,20 @@ class Team extends Model implements FormOwner
     public function users(): BelongsToMany
     {
         return $this->belongsToMany(User::class)->withTimestamps();
+    }
+
+    public function isActiveOwner(): bool
+    {
+        return true;
+    }
+
+    public function receivesTemplate(Template $template): bool
+    {
+        return true;
+    }
+
+    public function ownerName(): string
+    {
+        return $this->name;
     }
 }

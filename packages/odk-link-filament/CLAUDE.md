@@ -4,12 +4,12 @@ Project working patterns come from the root [CLAUDE.md](../../CLAUDE.md). The he
 
 ## What lives here
 
-The Filament UI for ODK Link, extracted from the core in restructuring step 5:
+The Filament UI for ODK Link. Part C milestone C2a removed every resource, widget, form component and view bound to the old schema; the runtime UI is rebuilt in step 7 of the [Part C plan](../../docs/plans/2026-12-01-part-c-redesign.md).
 
-- `src/OdkLinkAdmin.php`: the panel plugin. Discovers resources in `src/OdkAdmin/Resources` and widgets in `src/Widgets`.
-- `src/OdkLinkFilamentServiceProvider.php`: registers `OdkLinkCoreServiceProvider` first, then binds the Filament adapters in `src/Support` over core's null defaults. Loads the `odk-link::` views and the CSS asset.
-- `src/Forms/`: custom form components. `src/Testing/`: Livewire `Testable` mixin.
-- `resources/views/filament/`, `resources/css/index.css`, `resources/dist/odk-link.css` (built with `npm run build`).
+- `src/OdkLinkAdmin.php`: the panel plugin. Registers explicit lists of resources, pages and widgets (`getResources()`, `getPages()`, `getWidgets()`), all empty for now. No directory discovery.
+- `src/OdkLinkFilamentServiceProvider.php`: registers `OdkLinkCoreServiceProvider` first, then binds `Support\FilamentOperationNotifier` over core's null default. Loads the `odk-link::` view namespace and the CSS asset.
+- `src/Testing/`: Livewire `Testable` mixin.
+- `resources/views/` (empty, kept for the namespace), `resources/css/index.css`, `resources/dist/odk-link.css` (built with `npm run build`).
 
 ## Namespaces
 

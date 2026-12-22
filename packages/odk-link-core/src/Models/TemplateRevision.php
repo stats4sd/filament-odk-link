@@ -1,0 +1,75 @@
+<?php
+
+namespace Stats4sd\OdkLink\Core\Models;
+
+use Illuminate\Database\Eloquent\Attributes\UseFactory;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Spatie\MediaLibrary\HasMedia;
+use Spatie\MediaLibrary\InteractsWithMedia;
+use Stats4sd\OdkLink\Core\Contracts\PlatformUser;
+use Stats4sd\OdkLink\Core\Database\Factories\TemplateRevisionFactory;
+use Stats4sd\OdkLink\Core\Models\Contracts\Owned;
+use Stats4sd\OdkLink\Core\Support\ConfiguredModels;
+use Stats4sd\OdkLink\Core\Support\OdkLinkStorage;
+
+/** One uploaded workbook of a template. `imported_at` stays empty until its import succeeds. */
+#[UseFactory(TemplateRevisionFactory::class)]
+class TemplateRevision extends Model implements HasMedia, Owned
+{
+    /** @use HasFactory<TemplateRevisionFactory> */
+    use HasFactory;
+
+    use InteractsWithMedia;
+
+    public const string WORKBOOK_COLLECTION = 'workbook';
+
+    protected $table = 'odk_template_revisions';
+
+    protected $fillable = [
+        'template_id',
+        'number',
+        'checksum',
+        'original_filename',
+        'created_by',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'imported_at' => 'datetime',
+        ];
+    }
+
+    public function registerMediaCollections(): void
+    {
+        $this->addMediaCollection(self::WORKBOOK_COLLECTION)
+            ->singleFile()
+            ->useDisk(OdkLinkStorage::disk());
+    }
+
+    public function ownerId(): ?int
+    {
+        return $this->template?->ownerId();
+    }
+
+    /** @return BelongsTo<Template, $this> */
+    public function template(): BelongsTo
+    {
+        return $this->belongsTo(Template::class);
+    }
+
+    /** @return BelongsTo<Model&PlatformUser, $this> */
+    public function creator(): BelongsTo
+    {
+        return $this->belongsTo(app(ConfiguredModels::class)->userClass(), 'created_by');
+    }
+
+    /** @return HasMany<FormBuild, $this> */
+    public function builds(): HasMany
+    {
+        return $this->hasMany(FormBuild::class);
+    }
+}

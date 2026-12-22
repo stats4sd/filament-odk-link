@@ -55,16 +55,14 @@ it('importCsvFileToCollection strips trailing blank lines', function () {
 
 // ─── getModelByTablename ──────────────────────────────────────────────────────
 
-// getModelByTablename scans Stats4sd\OdkLink\Core\Models (top-level only — ClassFinder
-// does not recurse into OdkLink subnamespace). Country is a top-level model.
 it('getModelByTablename resolves the countries table to the Country model', function () {
     $model = HelperService::getModelByTablename('countries');
 
     expect($model)->toBeInstanceOf(Country::class);
-});
+})->skip(retireWithApproval('F31', 'models.registry and the Country model are removed; morph aliases replace table lookup'));
 
 it('getModelByTablename returns null for an unknown table name', function () {
     $result = HelperService::getModelByTablename('nonexistent_table_xyz_999');
 
     expect($result)->toBeNull();
-});
+})->skip(retireWithApproval('F31', 'models.registry is removed; morph aliases replace table lookup'));

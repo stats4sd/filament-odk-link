@@ -1,10 +1,13 @@
 <?php
 
+/** The bodies document the expected behaviour of code removed in C2a; each is re-pointed at the new models at the milestone its skip names. */
+
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Stats4sd\OdkLink\Core\Jobs\PullSubmissionsFromXlsform;
 
-beforeEach(function () {
+function arrangePollForOdkData(object $test): void
+{
     Queue::fake();
 
     $teamId = DB::table('teams')->insertGetId([
@@ -19,11 +22,12 @@ beforeEach(function () {
         'updated_at' => now(),
     ]);
 
-    $this->teamId = $teamId;
-    $this->templateId = $templateId;
-});
+    $test->teamId = $teamId;
+    $test->templateId = $templateId;
+}
 
 it('dispatches PullSubmissionsFromXlsform for every active xlsform', function () {
+    arrangePollForOdkData($this);
     $activeId = DB::table('xlsforms')->insertGetId([
         'xlsform_template_id' => $this->templateId,
         'owner_id' => $this->teamId,
@@ -43,9 +47,10 @@ it('dispatches PullSubmissionsFromXlsform for every active xlsform', function ()
         PullSubmissionsFromXlsform::class,
         fn ($job) => $job->xlsform->id === $activeId
     );
-});
+})->skip(restoreIn('C9', 'P21 / L94', 'odk:poll-for-odk-data was removed; only active forms are pulled'));
 
 it('does not dispatch PullSubmissionsFromXlsform for inactive xlsforms', function () {
+    arrangePollForOdkData($this);
     DB::table('xlsforms')->insert([
         'xlsform_template_id' => $this->templateId,
         'owner_id' => $this->teamId,
@@ -60,9 +65,10 @@ it('does not dispatch PullSubmissionsFromXlsform for inactive xlsforms', functio
     $this->artisan('odk:poll-for-odk-data')->assertSuccessful();
 
     Queue::assertNothingPushed();
-});
+})->skip(restoreIn('C9', 'P21 / L94', 'odk:poll-for-odk-data was removed; only active forms are pulled'));
 
 it('dispatches jobs only for active forms when both exist', function () {
+    arrangePollForOdkData($this);
     $activeId = DB::table('xlsforms')->insertGetId([
         'xlsform_template_id' => $this->templateId,
         'owner_id' => $this->teamId,
@@ -90,4 +96,4 @@ it('dispatches jobs only for active forms when both exist', function () {
         PullSubmissionsFromXlsform::class,
         fn ($job) => $job->xlsform->id === $activeId
     );
-});
+})->skip(restoreIn('C9', 'P21 / L94', 'odk:poll-for-odk-data was removed; only active forms are pulled'));

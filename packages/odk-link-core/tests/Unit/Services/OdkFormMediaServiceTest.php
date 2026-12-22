@@ -1,5 +1,7 @@
 <?php
 
+/** The bodies document the expected behaviour of code removed in C2a; each is re-pointed at the new models at the milestone its skip names. */
+
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -13,7 +15,8 @@ use Stats4sd\OdkLink\Core\Tests\Models\Team;
 // Build a minimal Xlsform graph via DB-level inserts to skip the complex booted() hooks
 // (XlsformTemplate::created → OdkLinkService calls; Xlsform::created → setup() dispatch).
 
-beforeEach(function () {
+function arrangeFormMedia(object $test): void
+{
     Cache::flush();
     Queue::fake();
 
@@ -30,14 +33,14 @@ beforeEach(function () {
         'owner_id' => $teamId,
     ]);
 
-    $this->templateId = DB::table('xlsform_templates')->insertGetId([
+    $test->templateId = DB::table('xlsform_templates')->insertGetId([
         'title' => 'Test Template',
         'created_at' => now(),
         'updated_at' => now(),
     ]);
 
     $xlsformId = DB::table('xlsforms')->insertGetId([
-        'xlsform_template_id' => $this->templateId,
+        'xlsform_template_id' => $test->templateId,
         'owner_id' => $teamId,
         'title' => 'Test Survey',
         'odk_id' => 'test-form-001',
@@ -46,8 +49,8 @@ beforeEach(function () {
         'updated_at' => now(),
     ]);
 
-    $this->xlsform = Xlsform::find($xlsformId);
-});
+    $test->xlsform = Xlsform::find($xlsformId);
+}
 
 function declareEntityList(int $templateId, string $listName): void
 {
@@ -62,6 +65,7 @@ function declareEntityList(int $templateId, string $listName): void
 // ─── linkEntityListAttachments ───────────────────────────────────────────────
 
 it('links an unlinked file attachment matching a declared entity list to its dataset', function () {
+    arrangeFormMedia($this);
     declareEntityList($this->templateId, 'Farm_Summary');
 
     Http::fake([
@@ -79,9 +83,10 @@ it('links an unlinked file attachment matching a declared entity list to its dat
         && $request->method() === 'PATCH'
         && $request['dataset'] === true
     );
-});
+})->skip(restoreIn('C8', 'P23 / L93', 'OdkFormMediaService was removed; entity-list attachments are linked on every draft'));
 
 it('does not re-link an attachment that is already linked to a dataset', function () {
+    arrangeFormMedia($this);
     declareEntityList($this->templateId, 'Farm_Summary');
 
     Http::fake([
@@ -94,9 +99,10 @@ it('does not re-link an attachment that is already linked to a dataset', functio
     app(OdkLinkService::class)->linkEntityListAttachments($this->xlsform);
 
     Http::assertNotSent(fn ($request) => $request->method() === 'PATCH');
-});
+})->skip(restoreIn('C8', 'P23 / L93', 'OdkFormMediaService was removed; entity-list attachments are linked on every draft'));
 
 it('ignores attachments that do not match a declared entity list or are not files', function () {
+    arrangeFormMedia($this);
     declareEntityList($this->templateId, 'Farm_Summary');
 
     Http::fake([
@@ -110,9 +116,10 @@ it('ignores attachments that do not match a declared entity list or are not file
     app(OdkLinkService::class)->linkEntityListAttachments($this->xlsform);
 
     Http::assertNotSent(fn ($request) => $request->method() === 'PATCH');
-});
+})->skip(restoreIn('C8', 'P23 / L93', 'OdkFormMediaService was removed; entity-list attachments are linked on every draft'));
 
 it('logs a warning and does not throw when the dataset does not exist on ODK Central', function () {
+    arrangeFormMedia($this);
     declareEntityList($this->templateId, 'Farm_Summary');
 
     Http::fake([
@@ -130,9 +137,10 @@ it('logs a warning and does not throw when the dataset does not exist on ODK Cen
     Log::shouldHaveReceived('warning')
         ->once()
         ->withArgs(fn (string $message, array $context) => $context['attachment_name'] === 'Farm_Summary.csv');
-});
+})->skip(restoreIn('C8', 'P23 / L93', 'OdkFormMediaService was removed; entity-list attachments are linked on every draft'));
 
 it('makes no attachment requests when the form declares no entity lists', function () {
+    arrangeFormMedia($this);
     Http::fake([
         'https://odk.test/v1/sessions' => Http::response(['token' => 'fake'], 200),
     ]);
@@ -140,11 +148,12 @@ it('makes no attachment requests when the form declares no entity lists', functi
     app(OdkLinkService::class)->linkEntityListAttachments($this->xlsform);
 
     Http::assertNotSent(fn ($request) => str_contains($request->url(), 'draft/attachments'));
-});
+})->skip(restoreIn('C8', 'P23 / L93', 'OdkFormMediaService was removed; entity-list attachments are linked on every draft'));
 
 // ─── getDraftAttachments ─────────────────────────────────────────────────────
 
 it('getDraftAttachments GETs the draft attachment list from ODK Central', function () {
+    arrangeFormMedia($this);
     Http::fake([
         'https://odk.test/v1/sessions' => Http::response(['token' => 'fake'], 200),
         'https://odk.test/v1/projects/99/forms/test-form-001/draft/attachments' => Http::response([
@@ -156,4 +165,4 @@ it('getDraftAttachments GETs the draft attachment list from ODK Central', functi
 
     expect($result)->toHaveCount(1)
         ->and($result[0]['name'])->toBe('Farm_Summary.csv');
-});
+})->skip(restoreIn('C6', 'L93', 'OdkFormMediaService was removed; draft attachment listing'));
