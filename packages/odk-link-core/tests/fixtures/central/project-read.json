@@ -1,0 +1,14 @@
+{
+  "source": "recorded on ODK Central v2026.3.1 (C5, real-Central suite of the reference app, 2026-12-22); a project ODK Central no longer has answers problem-404.1",
+  "request": "GET /v1/projects/8",
+  "body": {
+    "id": 8,
+    "name": "Synthetic Platform - Synthetic Team",
+    "description": "Created and managed by Synthetic Platform. Keep the last line: it is how the platform finds this project.\nodk-link:00000000000000000000",
+    "archived": null,
+    "keyId": null,
+    "createdAt": "2026-06-01T10:01:00.000Z",
+    "updatedAt": null,
+    "deletedAt": null
+  }
+}

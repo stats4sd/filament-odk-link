@@ -1,14 +1,15 @@
 {
-  "source": "documented in the ODK Central API reference, not recorded",
+  "source": "recorded on ODK Central v2026.3.1 (C5, real-Central suite of the reference app, 2026-12-22); ODK Central keeps the description sent with a new project. The answer to the creation carries acteeId, which a read of the project does not; archived is null until the project is archived",
   "request": "POST /v1/projects",
   "body": {
     "id": 8,
-    "name": "Synthetic Team Project",
-    "description": null,
-    "archived": false,
-    "keyId": null,
+    "name": "Synthetic Platform - Synthetic Team",
+    "acteeId": "00000000-0000-4000-8000-000000000008",
     "createdAt": "2026-06-01T10:01:00.000Z",
     "updatedAt": null,
-    "deletedAt": null
+    "deletedAt": null,
+    "archived": null,
+    "keyId": null,
+    "description": "Created and managed by Synthetic Platform. Keep the last line: it is how the platform finds this project.\nodk-link:00000000000000000000"
   }
 }

@@ -184,10 +184,12 @@ it('reads the form id, version, fields and expected attachments from the uploade
         ->and($fields['/crop_rep/crop_uses']['selectMultiple'])->toBeTrue()
         ->and($fields['/crop_rep/plot_rep/plot_trees']['type'])->toBe('int')
         ->and($api->get(FAKED_FORM . '/draft.xlsx')->body())->toBe(workbookFixture('template-v1.xlsx'))
-        ->and($api->get(FAKED_FORM)->json('version'))->toBeNull();
+        // Recorded: a form that has only a draft describes itself as that draft.
+        ->and($api->get(FAKED_FORM)->json('version'))->toBe('2026010101')
+        ->and($api->get(FAKED_FORM)->json('publishedAt'))->toBeNull();
 });
 
-it('refuses a second form with the same id (documented 409.3)', function () {
+it('refuses a second form with the same id (409.3)', function () {
     uploadFormToCentral(7, 'template-v1.xlsx');
 
     expect(uploadFormToCentral(7, 'template-v2.xlsx')->json('code'))->toBe(409.3);

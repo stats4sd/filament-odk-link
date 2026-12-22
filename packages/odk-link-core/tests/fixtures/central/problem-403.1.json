@@ -1,5 +1,5 @@
 {
-  "source": "documented in the ODK Central API reference, not yet recorded; the status and code were recorded for the key of a revoked app user on ODK Central v2026.3.1 (review round 2, 2026-12-01), the message was not",
+  "source": "recorded on ODK Central v2026.3.1 (C5, real-Central suite of the reference app, 2026-12-22); answered to the key of a revoked app user, and to an app user that asks for anything outside its forms (another form, the app users, the submissions, the project). On the OpenRosa routes the same refusal is an XML body with status 403, and a submission to a form the app user was not given is 401",
   "request": "GET /v1/key/<the token of a revoked app user>/projects/7/forms/synthetic_household_survey",
   "body": {
     "message": "The authentication you provided does not have rights to perform that action.",

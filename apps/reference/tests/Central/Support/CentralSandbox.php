@@ -3,20 +3,26 @@
 namespace Tests\Central\Support;
 
 use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use RuntimeException;
+use SensitiveParameter;
 
 /**
  * Talks to a real ODK Central for the opt-in scenario suite, and owns the disposable
  * projects a run creates.
  *
- * Written against the documented Central REST API (`POST /v1/sessions`, `POST /v1/projects`,
- * `GET` and `DELETE /v1/projects/{id}`, `DELETE /v1/sessions/{token}`). It has NOT been run
- * against a live Central yet: treat the first run as the verification of this class.
+ * Run against ODK Central v2026.3.1 on 2026-12-22 (`POST /v1/sessions`, `POST /v1/projects`, `GET` and
+ * `DELETE /v1/projects/{id}`, `DELETE /v1/sessions/{token}`, a form upload with `publish=true`, and the
+ * requests of an app user under `/v1/key/{token}`).
  *
- * It only ever deletes a project that this instance created and whose name still carries
- * the disposable prefix. It never lists, edits or deletes any other project.
+ * It only ever deletes a project that this instance created, or was told the package created
+ * (`track()`), and whose name still carries the disposable prefix. It edits no project, and it reads
+ * the list of projects only to name the ones that carry the prefix (`disposableProjects()`).
+ *
+ * A token is never put in an exception here: the requests that carry one in their address do not
+ * use `throw()`, whose message is the address.
  */
 class CentralSandbox
 {
@@ -45,6 +51,42 @@ class CentralSandbox
         }
 
         return new self(rtrim((string) env('ODK_E2E_URL'), '/'), (string) env('ODK_E2E_USERNAME'), (string) env('ODK_E2E_PASSWORD'));
+    }
+
+    /**
+     * Points the package at the same server and account, and makes every project the package creates
+     * carry the disposable prefix, so the sandbox's own rule lets it be deleted afterwards.
+     */
+    public function configurePackage(): void
+    {
+        config()->set('odk-link.odk.url', $this->url);
+        config()->set('odk-link.odk.username', $this->username);
+        config()->set('odk-link.odk.password', $this->password);
+        config()->set('odk-link.odk.platform_project_id', null);
+        config()->set('odk-link.odk.project_prefix', self::ProjectPrefix);
+    }
+
+    /** The host name of the server, for what must not be written down with it. */
+    public function host(): string
+    {
+        return (string) parse_url($this->url, PHP_URL_HOST);
+    }
+
+    /**
+     * The version the server reports about itself, from the page its web server gives to anyone: `version.txt`
+     * at the root, outside the API. Blank when the server does not have it.
+     */
+    public function version(): string
+    {
+        $answer = Http::connectTimeout(5)->timeout(30)->get("{$this->url}/version.txt");
+
+        return $answer->successful() ? trim(Str::limit($answer->body(), 500, '')) : '';
+    }
+
+    /** @return list<string> The values that must never reach a file or a message. */
+    public function secrets(): array
+    {
+        return array_values(array_filter([$this->password, $this->username, $this->token]));
     }
 
     public function authenticate(): void
@@ -91,6 +133,125 @@ class CentralSandbox
         return $response->throw()->json();
     }
 
+    /** Takes over a project the package created, so it is deleted with the others. The prefix rule still holds. */
+    public function track(int $projectId): void
+    {
+        if (! in_array($projectId, $this->createdProjectIds, true)) {
+            $this->createdProjectIds[] = $projectId;
+        }
+    }
+
+    /**
+     * Every project of the server whose name carries the disposable prefix, for the check that a run left
+     * nothing behind. Read only: delete one with `track()` and `deleteCreatedProjects()`.
+     *
+     * @return list<array{id: int, name: string}>
+     */
+    public function disposableProjects(): array
+    {
+        $projects = [];
+
+        foreach ($this->authenticatedRequest()->get('projects')->throw()->json() as $project) {
+            if (str_starts_with((string) $project['name'], self::ProjectPrefix)) {
+                $projects[] = ['id' => (int) $project['id'], 'name' => (string) $project['name']];
+            }
+        }
+
+        return $projects;
+    }
+
+    /**
+     * Ends a session that is not the sandbox's own, as an administrator does: the platform's session
+     * (runbook step 20), or an app user's, which is what "Revoke access" does in ODK Central.
+     */
+    public function dropSession(#[SensitiveParameter] string $token): void
+    {
+        $status = $this->authenticatedRequest()->delete('sessions/'.rawurlencode($token))->status();
+
+        if ($status !== 200) {
+            throw new RuntimeException("ODK Central did not end the session: it answered {$status}.");
+        }
+    }
+
+    /**
+     * Uploads an XLSForm workbook and publishes it at once. It stands in for the publish of C6.
+     *
+     * @return array{xmlFormId: string, version: string}
+     */
+    public function publishForm(int $projectId, string $workbookPath): array
+    {
+        $form = $this->request()
+            ->withToken((string) $this->token)
+            ->withBody((string) file_get_contents($workbookPath), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+            ->post("projects/{$projectId}/forms?publish=true&ignoreWarnings=true")
+            ->throw()
+            ->json();
+
+        return ['xmlFormId' => (string) $form['xmlFormId'], 'version' => (string) $form['version']];
+    }
+
+    /**
+     * The actors that hold a role on the project itself, with the role's id.
+     *
+     * @return list<array{actorId: int, roleId: int}>
+     */
+    public function projectAssignments(int $projectId): array
+    {
+        return $this->authenticatedRequest()->get("projects/{$projectId}/assignments")->throw()->json();
+    }
+
+    /**
+     * The actors that hold a role on one form, with the role's id.
+     *
+     * @return list<array{actorId: int, roleId: int}>
+     */
+    public function formAssignments(int $projectId, string $xmlFormId): array
+    {
+        return $this->authenticatedRequest()->get("projects/{$projectId}/forms/".rawurlencode($xmlFormId).'/assignments')->throw()->json();
+    }
+
+    /**
+     * The app users ODK Central lists for the project, without their tokens.
+     *
+     * @return list<array{id: int, displayName: string, hasToken: bool}>
+     */
+    public function appUsers(int $projectId): array
+    {
+        return array_map(
+            fn (array $appUser): array => ['id' => (int) $appUser['id'], 'displayName' => (string) $appUser['displayName'], 'hasToken' => filled($appUser['token'] ?? null)],
+            $this->authenticatedRequest()->get("projects/{$projectId}/app-users")->throw()->json(),
+        );
+    }
+
+    /** How many submissions ODK Central holds for the form. */
+    public function submissionCount(int $projectId, string $xmlFormId): int
+    {
+        return count($this->authenticatedRequest()->get("projects/{$projectId}/forms/".rawurlencode($xmlFormId).'/submissions')->throw()->json());
+    }
+
+    /**
+     * A request as the app user that holds the token: everything under `/v1/key/{token}`, the way ODK
+     * Collect reaches the server. Never call `throw()` on its answer: the message would carry the token.
+     */
+    public function asAppUser(#[SensitiveParameter] string $token): PendingRequest
+    {
+        return Http::baseUrl("{$this->url}/v1/key/".rawurlencode($token))
+            ->withHeaders(['X-OpenRosa-Version' => '1.0'])
+            ->connectTimeout(5)
+            ->timeout(30);
+    }
+
+    /** One submission to a form, as ODK Collect sends it. */
+    public function submitAsAppUser(#[SensitiveParameter] string $token, int $projectId, string $xmlFormId, string $version): Response
+    {
+        $instanceId = 'uuid:'.Str::uuid();
+        $xml = "<data id=\"{$xmlFormId}\" version=\"{$version}\"><meta><instanceID>{$instanceId}</instanceID></meta><respondent>Synthetic Respondent</respondent></data>";
+
+        return $this->asAppUser($token)
+            ->attach('xml_submission_file', $xml, 'submission.xml', ['Content-Type' => 'text/xml'])
+            ->post("projects/{$projectId}/submission");
+    }
+
     public function deleteCreatedProjects(): void
     {
         foreach ($this->createdProjectIds as $index => $projectId) {
@@ -110,7 +271,7 @@ class CentralSandbox
             return;
         }
 
-        $this->authenticatedRequest()->delete("sessions/{$this->token}");
+        $this->authenticatedRequest()->delete('sessions/'.rawurlencode($this->token));
         $this->token = null;
     }
 

@@ -1,5 +1,5 @@
 {
-  "source": "documented in the ODK Central API reference, not recorded; listing returns the token too (recorded on ODK Central v2026.3.1 (review round 2, 2026-12-01))",
+  "source": "recorded on ODK Central v2026.3.1 (C5, real-Central suite of the reference app, 2026-12-22); the answer to the creation carries the csrf and expiresAt of the app user's session as well as its token, which the list does not. Every secret here is sixty-four zeros, never a real one",
   "request": "POST /v1/projects/7/app-users",
   "body": {
     "projectId": 7,
@@ -9,6 +9,8 @@
     "createdAt": "2026-06-01T10:01:00.000Z",
     "updatedAt": null,
     "deletedAt": null,
-    "token": "0000000000000000000000000000000000000000000000000000000000000000"
+    "token": "0000000000000000000000000000000000000000000000000000000000000000",
+    "csrf": "0000000000000000000000000000000000000000000000000000000000000000",
+    "expiresAt": "9999-12-31T23:59:59.000Z"
   }
 }

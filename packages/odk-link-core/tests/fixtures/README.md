@@ -36,7 +36,7 @@ Languages: `English (en)`, `French (fr)` and the regional `French - Senegal (fr-
 | --- | --- |
 | `survey` | `module`, `type`, `name`, `label::<language>` ×3, `hint::<language>` ×3, `required`, `relevant`, `appearance`, `calculation`, `constraint`, `constraint_message::<language>` ×3, `choice_filter`, `repeat_count`, `default`, `media::image::<language>` ×3, `parameters`, `bind::odk:length` |
 | `choices` | `list_name`, `name`, `label::<language>` ×3, `region` |
-| `settings` | `form_title`, `form_id`, `version`, `default_language`, `instance_name` |
+| `settings` | `form_title`, `form_id`, `version`, `default_language`, `instance_name`, `allow_choice_duplicates` (`yes`) |
 
 What revision 1 contains:
 
@@ -44,7 +44,7 @@ What revision 1 contains:
 | --- | --- |
 | Modules | `household`, `crops`, `livelihoods`, `closing`, in that order |
 | Multilingual text | Labels in all three languages on every labelled row and every choice. Hints on `respondent_name`, `hh_size` (blank in `fr-SN`) and `income`. Constraint messages on `hh_size`, `n_children`, `area`. `media::image` on `livelihoods_note`. The `fr-SN` text differs from `fr` on some rows |
-| Cascading select | `district` filtered by `region=${region}`. The choice `district/central` exists twice, once per region |
+| Cascading select | `district` filtered by `region=${region}`. The choice `district/central` exists twice, once per region. ODK Central refuses that with 400.15 unless the settings sheet has `allow_choice_duplicates`, which is why it does (recorded in C5) |
 | CSV attachment | `village` is `select_one_from_file villages.csv`, filtered by district. The file is `workbooks/attachments/villages.csv` |
 | Entity list reference | `farm` is `select_one_from_file farms.csv`. There is no `farms.csv`: it stands for the entity list `farms` |
 | Image attachment | `livelihoods_note` shows `logo.png` (`workbooks/attachments/logo.png`, one pixel). `photo` is an `image` question with `parameters` |
@@ -83,17 +83,22 @@ Each is the same small valid workbook (module `people`; `full_name`, `age`, `con
 
 ## Central response shapes
 
-`central/*.json` holds the key structure of ODK Central's answers, with synthetic values. Each file has `source`, `request` and `body`. `source` says whether the shape was recorded from ODK Central v2026.3.1 during the round-two review or written from the API reference and not yet recorded. `tests/Unit/Support/FakeOdkCentralShapeTest.php` holds `tests/Support/FakeOdkCentral.php` to these shapes key for key.
+`central/*.json` holds the key structure of ODK Central's answers, with synthetic values. Each file has `source`, `request` and `body`. `source` says where the shape comes from: recorded from ODK Central v2026.3.1 during the round-two review (2026-12-01), recorded from the same version by the real-Central suite of the reference app in C5 (2026-12-22, `apps/reference/tests/Central`), or written from the API reference and not yet recorded. `tests/Unit/Support/FakeOdkCentralShapeTest.php` holds `tests/Support/FakeOdkCentral.php` to these shapes key for key.
+
+A recorded file is never the raw answer. Every token, session and `csrf` value is replaced (sixty-four zeros for an app user's), and so is every id, name, `acteeId`, marker, digest and time that belongs to the installation it was recorded on; no host name, e-mail address or person's name is kept. The suite writes cleaned answers to a directory outside the repository when `ODK_E2E_RECORD_DIR` is set (see its README); a fixture is written from those by hand.
 
 | File | Source |
 | --- | --- |
-| `problem-401.2.json`, `problem-404.1.json` | Recorded |
+| `problem-401.2.json`, `problem-404.1.json` | Recorded in round two, and again with their messages in C5 |
 | `submissions-list.json`, `submission-attachments.json` | Recorded |
 | `odata-submissions-ids.json`, `odata-submissions-expanded.json` | Recorded. The `$skiptoken` inside the next link is opaque |
 | `problem-409.6.json` | Code recorded; message and details documented |
-| `session.json`, `success.json`, `project.json`, `app-user.json`, `form-assignments.json` | Documented |
-| `form.json`, `form-draft.json`, `form-fields.json`, `form-draft-attachments.json` | Documented |
+| `session.json`, `success.json` | Recorded (C5) |
+| `project.json`, `project-read.json`, `projects-list.json` | Recorded (C5). One project in three shapes: the answer to its creation carries `acteeId`, a read carries neither that nor `verbs`, the list carries `verbs`. `archived` is null until a project is archived, and the description sent with a new project is kept |
+| `app-user.json`, `app-users-list.json` | Recorded (C5). The answer to the creation carries `csrf` and `expiresAt` as well as the token; the list has the token only, and keeps an app user whose access was revoked with a null token. Every secret is sixty-four zeros, never a real one |
+| `form-assignments.json`, `form-assignments-by-role.json` | Recorded (C5). The role's id differs per install, so the id in the file is synthetic; an actor is listed without its token |
+| `form-draft.json` | Recorded (C5). A form that has only a draft answers `GET …/forms/{id}` with the same body |
+| `problem-409.3.json`, `problem-403.1.json` | Recorded (C5). `details.table` names the table that refused the row; a repeated assignment has the fields `actorId`, `roleId`, `acteeId` |
+| `problem-400.15.json`, `problem-400.16.json` | Recorded (C5). The fake does not convert workbooks: a test injects the body with `failNext(details: …)`, and `Unit/Central/CentralWorkbookCheckerTest` reads the fixture for it. `workflowWarnings` did not occur and is still documented only |
+| `form.json`, `form-fields.json`, `form-draft-attachments.json` | Documented |
 | `entity-list.json`, `entity.json`, `odata-entities.json` | Documented |
-| `projects-list.json`, `form-assignments-by-role.json`, `problem-409.3.json` | Documented, not yet recorded (C5). The fake answers in these shapes |
-| `app-users-list.json`, `problem-403.1.json` | Documented, not yet recorded (C5b). The list carries a token: the value is sixty-four zeros, never a real one. The status and code of the 403 for a revoked app user's key were recorded in round two; its message was not |
-| `problem-400.15.json`, `problem-400.16.json` | Documented, not yet recorded (C5). The fake does not convert workbooks: a test injects the body with `failNext(details: …)`, and `Unit/Central/CentralWorkbookCheckerTest` reads the fixture for it |

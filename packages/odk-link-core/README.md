@@ -435,6 +435,11 @@ The issues of a run (local ones and ODK Central's) are in the operation's `conte
 | --- | --- |
 | `variable_type_conflict` (a question would change the type of a variable that another template also feeds) | `attachment_unlinked`, `attachment_unreferenced`, `possible_rename`, `owner_collision`, `content_retained`, `source_text_removed`, `mapping_path_absent`, `central_warning` (ODK Central converted the workbook with a warning) |
 
+Two answers of ODK Central that a valid workbook can get (recorded on ODK Central v2026.3.1):
+
+- A choice name that a list has more than once, which the package allows when the rows differ in their filter column (a district called `central` in two regions), is refused by ODK Central (`workbook_rejected_by_central`) unless the settings sheet has `allow_choice_duplicates` set to `yes`. ODK Central's message names the setting.
+- A regional language such as `French - Senegal (fr-SN)` converts with a `central_warning`: ODK Central's converter does not read the regional tag as a language code. The import succeeds.
+
 `owner_collision` means the import created a template question, choice, list or module with the name of one an owner already has under the template. Both rows are kept. Building a form will ask that owner to rename theirs.
 
 A run fails with one of these codes (`odk-link::operations.failures.{code}`): `workbook_invalid`, `workbook_rejected_by_central`, `revision_missing` (the stored file is gone or is not the file that was uploaded), `central_check_unavailable` (ODK Central is not configured or did not answer the check; the template is unchanged and the import can be started again), or one of the general operation codes.
@@ -538,6 +543,8 @@ composer format    # Pint
 ```
 
 The connection comes from `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME` and `DB_PASSWORD`; `phpunit.xml.dist` holds the defaults.
+
+No test of this package reaches an ODK Central: each fakes it with `tests/Support/FakeOdkCentral.php`, which is held to the answers in `tests/fixtures/central`. The answers of sessions, projects, app users, assignments, drafts and the problems 400.15, 400.16, 403.1 and 409.3 are recorded from ODK Central v2026.3.1; the rest are written from its API reference (`tests/fixtures/README.md`). The client, project provisioning, the workbook check and app-user access were also run against that real server, from the reference app's opt-in suite ([apps/reference/tests/Central](../../apps/reference/tests/Central/README.md), 20 tests, 2026-12-22). A stopped or slow ODK Central, a lost answer and parallel first requests are proved against the fake and on two MySQL connections only.
 
 ## Changelog
 

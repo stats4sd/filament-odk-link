@@ -1,5 +1,5 @@
 {
-  "source": "recorded on ODK Central v2026.3.1 (review round 2, 2026-12-01); a deleted session, no token and a bad token all answer this code. The message wording is approximate.",
+  "source": "recorded on ODK Central v2026.3.1 (review round 2, 2026-12-01, and again with its message in C5, 2026-12-22); a deleted session, no token and a bad token all answer this code",
   "request": "GET /v1/projects with a session Central has dropped",
   "body": {
     "message": "Could not authenticate with the provided credentials.",

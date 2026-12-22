@@ -1,12 +1,19 @@
 {
-  "source": "documented in the ODK Central API reference, not yet recorded; answered for a form whose id the project already has and for an assignment that already exists",
-  "request": "POST /v1/projects/7/forms?publish=false with a form_id the project already has",
+  "source": "recorded on ODK Central v2026.3.1 (C5, real-Central suite of the reference app, 2026-12-22); answered for a form whose id the project already has. A repeated assignment answers the same shape, with the fields actorId, roleId and acteeId and the table assignments",
+  "request": "POST /v1/projects/7/forms?publish=false&ignoreWarnings=false with a form_id the project already has",
   "body": {
     "message": "A resource already exists with projectId,xmlFormId value(s) of 7,synthetic_household_survey.",
     "code": 409.3,
     "details": {
-      "fields": ["projectId", "xmlFormId"],
-      "values": ["7", "synthetic_household_survey"]
+      "fields": [
+        "projectId",
+        "xmlFormId"
+      ],
+      "values": [
+        "7",
+        "synthetic_household_survey"
+      ],
+      "table": "forms"
     }
   }
 }

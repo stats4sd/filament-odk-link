@@ -3,7 +3,7 @@
 /*
  * C5 design, section 4.1 (L89, P24, U27): the shipped checker asks ODK Central to convert a workbook on the
  * template's check form, a draft-only form in the platform's project. ODK Central's answer is the verdict;
- * the fake does not convert, so a conversion answer is injected in the documented shape (`problem-400.15`,
+ * the fake does not convert, so a conversion answer is injected in the recorded shape (`problem-400.15`,
  * `problem-400.16`). Every other answer, and no answer, is "did not check", which fails the import.
  */
 
@@ -25,8 +25,8 @@ function checkWorkbook(Template $template, string $workbook = 'template-v1.xlsx'
     return app(CentralWorkbookChecker::class)->check($template, workbookPath($workbook));
 }
 
-/** @return array{message: string, code: float, details: array<string, mixed>} the documented body of a conversion problem */
-function documentedProblem(string $fixture): array
+/** @return array{message: string, code: float, details: array<string, mixed>} the recorded body of a problem */
+function recordedProblem(string $fixture): array
 {
     return json_decode((string) file_get_contents(workbookPath("fixtures:central/{$fixture}.json")), true)['body'];
 }
@@ -101,7 +101,7 @@ it('replaces the draft of the check form on a second check, and makes no second 
 });
 
 it('replaces the draft when the form appears between the read and the create', function () {
-    $documented = documentedProblem('problem-409.3');
+    $recorded = recordedProblem('problem-409.3');
     $this->central->duringNext('POST', '/projects/1/forms', fn () => centralApi()
         ->withBody(file_get_contents(WorkbookEditor::open(workbookPath('template-v1.xlsx'))->set('settings', 'form_id', 2, $this->template->central_form_id)->save()), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
         ->post('/projects/1/forms?publish=false'));
@@ -109,22 +109,22 @@ it('replaces the draft when the form appears between the read and the create', f
     $result = checkWorkbook($this->template);
 
     expect($result->status)->toBe(WorkbookCheckStatus::Passed)
-        ->and($documented['code'])->toBe(409.3)
+        ->and($recorded['code'])->toBe(409.3)
         ->and($this->central->requests('POST', "{$this->form}/draft"))->toHaveCount(1)
         ->and(centralApi()->get("{$this->form}/draft")->json('version'))->toBe('check');
 });
 
 it('rejects a workbook ODK Central cannot convert, with ODK Central\'s own error', function () {
-    $documented = documentedProblem('problem-400.15');
-    $this->central->failNext('POST', '/projects/1/forms', 400, 400.15, $documented['message'], details: $documented['details']);
+    $recorded = recordedProblem('problem-400.15');
+    $this->central->failNext('POST', '/projects/1/forms', 400, 400.15, $recorded['message'], details: $recorded['details']);
 
     $result = checkWorkbook($this->template);
 
     expect($result->status)->toBe(WorkbookCheckStatus::Rejected)
         ->and(checkIssues($result))->toBe([
-            ['central_error', IssueSeverity::Error->value, ['message' => 'The survey sheet is either empty or missing important column headers.', 'code' => '400.15']],
+            ['central_error', IssueSeverity::Error->value, ['message' => 'The survey element named \'consent\' has no label or hint.', 'code' => '400.15']],
         ])
-        ->and($result->central)->toBe(['status' => 400, 'code' => '400.15', 'message' => 'The survey sheet is either empty or missing important column headers.']);
+        ->and($result->central)->toBe(['status' => 400, 'code' => '400.15', 'message' => 'The survey element named \'consent\' has no label or hint.']);
 });
 
 it('uses ODK Central\'s message when a rejection carries no error text', function () {
@@ -134,15 +134,14 @@ it('uses ODK Central\'s message when a rejection carries no error text', functio
 });
 
 it('passes a workbook ODK Central converts with warnings, one issue per warning', function () {
-    $documented = documentedProblem('problem-400.16');
-    $this->central->failNext('POST', '/projects/1/forms', 400, 400.16, $documented['message'], details: $documented['details']);
+    $recorded = recordedProblem('problem-400.16');
+    $this->central->failNext('POST', '/projects/1/forms', 400, 400.16, $recorded['message'], details: $recorded['details']);
 
     $result = checkWorkbook($this->template);
 
     expect($result->status)->toBe(WorkbookCheckStatus::Passed)
         ->and(checkIssues($result))->toBe([
-            ['central_warning', IssueSeverity::Warning->value, ['message' => "[row : 4] Question has no label: {'type': 'text', 'name': 'synthetic_question'}", 'code' => '400.16']],
-            ['central_warning', IssueSeverity::Warning->value, ['message' => 'Fields have been removed from the form.', 'code' => '400.16']],
+            ['central_warning', IssueSeverity::Warning->value, ['message' => 'The following language declarations do not contain valid machine-readable codes: French - Senegal (fr-SN). Learn more: http://xlsform.org#multiple-language-support', 'code' => '400.16']],
         ])
         // The warnings were not waived: nothing was stored, and nothing needs to be.
         ->and(centralApi()->get('/projects/1/forms')->json())->toBe([]);
@@ -155,6 +154,7 @@ it('reads warnings in the shapes ODK Central has used', function (array $details
 })->with([
     'a plain list' => [['warnings' => ['First warning.', 'Second warning.']], ['First warning.', 'Second warning.']],
     'only conversion warnings' => [['warnings' => ['xlsFormWarnings' => ['A conversion warning.']]], ['A conversion warning.']],
+    'conversion and workflow warnings together' => [['warnings' => ['xlsFormWarnings' => ['A conversion warning.'], 'workflowWarnings' => [['type' => 'structureChanged', 'details' => ['synthetic_removed_question'], 'reason' => 'Fields have been removed from the form.']]]], ['A conversion warning.', 'Fields have been removed from the form.']],
     'only workflow warnings' => [['warnings' => ['workflowWarnings' => [['type' => 'deletedFormExists', 'reason' => 'A deleted form has this id.']]]], ['A deleted form has this id.']],
     'a workflow warning without a reason' => [['warnings' => ['workflowWarnings' => [['type' => 'structureChanged']]]], ['{"type":"structureChanged"}']],
     'no warning text at all' => [['warnings' => []], ['The Form is valid, but with warnings.']],
