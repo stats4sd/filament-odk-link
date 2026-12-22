@@ -10,8 +10,9 @@ use Stats4sd\OdkLink\Core\Imports\Workbook\IssueCode;
 use Stats4sd\OdkLink\Core\Models\Template;
 
 /**
- * The ODK Central workbook checker of the package suite: it answers what the test tells it to and records
- * every call. No transport ships in `src/` before C5, so nothing here makes a request.
+ * The scripted workbook checker of the import tests: it answers what the test tells it to, records every call
+ * and makes no request. `prepareImports()` installs it, accepting every workbook. The real checker,
+ * `Central\CentralWorkbookChecker`, has its own tests against `FakeOdkCentral`.
  */
 class FakeCentralWorkbookChecker implements WorkbookChecker
 {
@@ -58,6 +59,13 @@ class FakeCentralWorkbookChecker implements WorkbookChecker
     public function unavailable(): self
     {
         $this->result = new WorkbookCheckResult(WorkbookCheckStatus::Unavailable, central: ['status' => 503]);
+
+        return $this;
+    }
+
+    public function notConfigured(): self
+    {
+        $this->result = new WorkbookCheckResult(WorkbookCheckStatus::NotConfigured);
 
         return $this;
     }

@@ -427,7 +427,7 @@ Kept distinct by `source = central`. Central's text is free text from pyxform, s
 | --- | --- | --- | --- |
 | `central_error` | Error | `message` (redacted), `code` (`400.15`) | The check rejected the workbook |
 | `central_warning` | Warning | `message` (redacted), `code` (`400.16`) | The check accepted it with warnings |
-| `central_check_skipped` | Warning | `reason` (`not_configured`, `unavailable`) | The check did not run and the host allows that ([section 8](#8-central-workbook-check)) |
+| ~~`central_check_skipped`~~ | — | — | Removed in C5a: a check that did not run fails the import with `central_check_unavailable` ([C5 design, section 4.2](2026-12-22-part-c-c5-implementation.md#42-importtemplatejob)) |
 
 The Central check runs only on a workbook with no local error (U27: nothing reaches Central from a workbook the platform has already refused), so a run never mixes local errors with Central errors, and an admin never sees "ODK returned the following error" for something ODK did not say (U3, F26).
 

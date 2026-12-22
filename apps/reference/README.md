@@ -120,16 +120,19 @@ Optional, for a `.test` domain under Herd: `herd link odk-link-reference` inside
 
 ### ODK Central
 
-Nothing in the app calls ODK Central at present: creating a `Team` has no remote side effect, and the core keeps only the session and project calls of its client until C5. An import does not ask Central to check its workbook until C5. The keys below are read by config and will be used again from C5:
+An import asks ODK Central to convert its workbook, and fails with `central_check_unavailable` while these keys are unset; nothing else in the app calls ODK Central yet, and creating a `Team` has no remote side effect. A team's project is created the first time something needs it (`Actions\EnsureProject`).
 
 ```
 ODK_URL=https://your-central.example.org
 ODK_USERNAME=platform@example.org
 ODK_PASSWORD=...
 ODK_PLATFORM_PROJECT_ID=
+ODK_PROJECT_PREFIX=
 ```
 
-`ODK_PLATFORM_PROJECT_ID` is optional: an existing Central project for C5 to adopt as the shared project.
+`ODK_PLATFORM_PROJECT_ID` is optional: an existing Central project to use as the platform's own, where workbooks are checked; without it one is created. `ODK_PROJECT_PREFIX` is optional: it starts the name of every project the app creates, and defaults to `APP_NAME`.
+
+The test suite runs with these keys unset. Its import tests bind `tests/Support/PassingWorkbookChecker.php` in place of the check.
 
 ## Tests
 

@@ -25,6 +25,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
+use Stats4sd\OdkLink\Core\Central\CentralClient;
 use Stats4sd\OdkLink\Core\Jobs\OdkSubmissions\ProcessOdkSubmission;
 use Stats4sd\OdkLink\Core\Jobs\PullSubmissionsFromXlsformQuietly;
 use Stats4sd\OdkLink\Core\Models\OdkLink\DatasetVariable;
@@ -590,6 +591,23 @@ it('step 22: records a rejection made on Central and leaves the submission out o
         ->and(entityCount())->toBe(0);
 })->skip(restoreIn('C9', 'P15, D12 / L95', 'a review state set on Central is never read again (decision D12: rejected is soft-deleted or marked rejected).'));
 
+// Step 23 has two halves. C5a built the transport and proves it here; the poll is rebuilt in C9.
+it('step 23: signs in again once when Central has dropped the session, and reads the form\'s feed', function () {
+    $central = (new FakeOdkCentral(projectId: 99, formId: 'scenario-form', formVersion: SCENARIO_FORM_VERSION))->fake();
+    $feed = '/projects/99/forms/scenario-form.svc/Submissions';
+    $central->submit('uuid:hh-1', household());
+    $client = app(CentralClient::class);
+
+    expect($client->get($feed)['value'])->toHaveCount(1);
+
+    $central->invalidateSessions();
+    $central->submit('uuid:hh-2', household());
+
+    expect($client->get($feed)['value'])->toHaveCount(2)
+        ->and($central->sessionsOpened())->toBe(2)
+        ->and($central->requests('GET', $feed))->toHaveCount(3);
+});
+
 it('step 23: signs in again once when Central has dropped the session, then finishes the poll', function () {
     arrangeScenario($this);
     $this->central->submit('uuid:hh-1', household());
@@ -600,7 +618,7 @@ it('step 23: signs in again once when Central has dropped the session, then fini
 
     expect(pollForm())->toBe(1)
         ->and($this->central->sessionsOpened())->toBe(2);
-})->skip(restoreIn('C5', 'P20 / L88', 'a 401.2 is not recovered from; every poll fails until the cached token expires.'));
+})->skip(restoreIn('C9', 'P20 / L94', 'there is no pull before C9. The transport half is proved by the case above: a 401.2 is recovered from with one sign-in.'));
 
 it('step 24: keeps the entities of an edited submission when the app timezone is not UTC', function () {
     arrangeScenario($this);

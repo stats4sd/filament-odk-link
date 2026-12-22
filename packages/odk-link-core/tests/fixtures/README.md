@@ -94,3 +94,5 @@ Each is the same small valid workbook (module `people`; `full_name`, `age`, `con
 | `session.json`, `success.json`, `project.json`, `app-user.json`, `form-assignments.json` | Documented |
 | `form.json`, `form-draft.json`, `form-fields.json`, `form-draft-attachments.json` | Documented |
 | `entity-list.json`, `entity.json`, `odata-entities.json` | Documented |
+| `projects-list.json`, `form-assignments-by-role.json`, `problem-409.3.json` | Documented, not yet recorded (C5). The fake answers in these shapes |
+| `problem-400.15.json`, `problem-400.16.json` | Documented, not yet recorded (C5). The fake does not convert workbooks: a test injects the body with `failNext(details: …)`, and `Unit/Central/CentralWorkbookCheckerTest` reads the fixture for it |

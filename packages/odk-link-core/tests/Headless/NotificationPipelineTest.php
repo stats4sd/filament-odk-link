@@ -180,7 +180,7 @@ it('delivers import completion through host recipients with duplicates removed',
         ->and($notification->operationId)->toBe($operation->id)
         ->and($notification->subjectLabel)->toBe('Household survey')
         ->and($notification->severity)->toBe('warning')
-        ->and((string) $notification->body)->toBe("Revision 1 of \"Household survey\" was imported. It has 4 warning(s) to review. ODK Central did not check this workbook. Operation #{$operation->id}.");
+        ->and((string) $notification->body)->toBe("Revision 1 of \"Household survey\" was imported. It has 3 warning(s) to review. Operation #{$operation->id}.");
 });
 
 it('sends the completion to the person who uploaded, and not to the administrators', function () {

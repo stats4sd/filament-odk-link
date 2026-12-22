@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Stats4sd\OdkLink\Core\Actions\ImportTemplate;
 use Stats4sd\OdkLink\Core\Authorization\Actor;
+use Stats4sd\OdkLink\Core\Central\WorkbookChecker;
 use Stats4sd\OdkLink\Core\Enums\RevisionState;
 use Stats4sd\OdkLink\Core\Events\OperationFailed;
 use Stats4sd\OdkLink\Core\Events\TemplateImportCompleted;
@@ -22,12 +23,14 @@ use Stats4sd\OdkLink\Core\Jobs\ImportTemplateJob;
 use Stats4sd\OdkLink\Core\Models\Form;
 use Stats4sd\OdkLink\Core\Models\FormBuild;
 use Stats4sd\OdkLink\Core\Models\Operation;
+use Stats4sd\OdkLink\Core\Models\Project;
 use Stats4sd\OdkLink\Core\Models\Template;
 use Stats4sd\OdkLink\Core\Models\TemplateRevision;
 use Stats4sd\OdkLink\Core\Operations\OperationFailure;
 use Stats4sd\OdkLink\Core\Operations\OperationStatus;
 use Stats4sd\OdkLink\Core\Tests\Models\Team;
 use Stats4sd\OdkLink\Core\Tests\Support\Central\FakeCentralWorkbookChecker;
+use Stats4sd\OdkLink\Core\Tests\Support\FakeOdkCentral;
 use Stats4sd\OdkLink\Core\Tests\Support\WorkbookBuilder;
 use Stats4sd\OdkLink\Core\Tests\Support\WorkbookEditor;
 
@@ -84,7 +87,6 @@ it('completes with one event after its transaction, and starts nothing else', fu
         && $event->revisionNumber === 2
         && $event->revisionId === $template->refresh()->current_revision_id
         && $event->changed
-        && ! $event->centralChecked
         && $event->warnings === $operation->counts['warnings']
         && $event->ownerId === null);
     Event::assertNotDispatched(TemplateImportFailed::class);
@@ -121,6 +123,46 @@ it('records a failed run with its code, leaves the revision failed and the templ
         && $event->operationId === $operation->id
         && $event->failureCode === 'workbook_invalid');
     Event::assertNotDispatched(TemplateImportCompleted::class);
+});
+
+it('fails the import, and leaves the template as it was, when ODK Central did not check the workbook', function (Closure $arrange, string $reason, ?array $central) {
+    $template = importedTemplate();
+    $current = $template->current_revision_id;
+    $before = contentSnapshot();
+    $ownerContent = ownerContent();
+    $arrange();
+
+    $operation = importWorkbook($template, workbookPath('template-v2.xlsx'));
+
+    expect($operation->status)->toBe(OperationStatus::Failed)
+        ->and($operation->failure_code)->toBe('central_check_unavailable')
+        ->and($operation->step)->toBe('checking_with_central')
+        ->and($operation->errors[0]['params'])->toBe(['reason' => $reason])
+        ->and($operation->errors[0]['central'])->toBe($central)
+        ->and($operation->cause_key)->toBe('global:central_check_unavailable')
+        ->and($template->refresh()->current_revision_id)->toBe($current)
+        ->and(TemplateRevision::query()->findOrFail($operation->context['revision_id'])->state())->toBe(RevisionState::Failed)
+        ->and(contentSnapshot())->toBe($before)
+        ->and(ownerContent())->toBe($ownerContent);
+})->with([
+    'ODK Central is not configured' => [fn () => FakeCentralWorkbookChecker::install()->notConfigured(), 'not_configured', null],
+    'ODK Central cannot be reached' => [fn () => FakeCentralWorkbookChecker::install()->unavailable(), 'unavailable', ['status' => 503]],
+]);
+
+it('imports a workbook that the shipped checker sends to ODK Central, on the check form of the platform project', function () {
+    $central = (new FakeOdkCentral)->fake();
+    config()->set('odk-link.odk.platform_project_id', null);
+    app()->forgetInstance(WorkbookChecker::class);
+
+    $template = importedTemplate();
+    $operation = $template->operations()->firstOrFail();
+    $project = Project::query()->where('owner_key', 0)->sole();
+
+    expect($operation->status)->toBe(OperationStatus::Succeeded)
+        ->and($central->requests('POST', '/projects'))->toHaveCount(1)
+        ->and($central->requests('POST', "/projects/{$project->central_project_id}/forms"))->toHaveCount(1)
+        ->and($central->requests('POST', '*/draft/publish'))->toBe([])
+        ->and($template->modules()->count())->toBe(4);
 });
 
 it('announces an import failure only for a template import', function () {

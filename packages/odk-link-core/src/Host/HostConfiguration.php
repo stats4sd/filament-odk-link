@@ -5,6 +5,7 @@ namespace Stats4sd\OdkLink\Core\Host;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Arr;
 use ReflectionClass;
+use Stats4sd\OdkLink\Core\Central\CentralTimeouts;
 use Stats4sd\OdkLink\Core\Contracts\AdministratorResolver;
 use Stats4sd\OdkLink\Core\Contracts\FormOwner;
 use Stats4sd\OdkLink\Core\Contracts\OdkLinkAuthorizer;
@@ -72,6 +73,7 @@ final class HostConfiguration
             ...self::modelProblems(self::USER),
             ...self::contractProblems(),
             ...self::storageProblems(),
+            ...self::centralTimeoutProblems(),
             ...self::legacyProblems(),
         ];
     }
@@ -218,6 +220,39 @@ final class HostConfiguration
         }
 
         return '/' . implode('/', $segments);
+    }
+
+    /**
+     * The limits of a request to ODK Central. A run that waits on one request for longer than half of
+     * `operations.running_timeout` could be taken over while it is still working.
+     *
+     * @return list<Precondition>
+     */
+    private static function centralTimeoutProblems(): array
+    {
+        $limits = [
+            'connect_timeout' => config('odk-link.odk.http.connect_timeout', CentralTimeouts::ConnectTimeout),
+            'timeout' => config('odk-link.odk.http.timeout', CentralTimeouts::Timeout),
+            'upload_timeout' => config('odk-link.odk.http.upload_timeout', CentralTimeouts::UploadTimeout),
+            'get_attempts' => config('odk-link.odk.http.get_attempts', CentralTimeouts::GetAttempts),
+        ];
+
+        $half = intdiv(max(0, (int) config('odk-link.operations.running_timeout', 600)), 2);
+
+        foreach ($limits as $limit) {
+            if (! is_int($limit) || $limit < 1) {
+                return [self::centralTimeoutProblem($half)];
+            }
+        }
+
+        return $limits['upload_timeout'] < $half && $half > $limits['get_attempts'] * $limits['timeout']
+            ? []
+            : [self::centralTimeoutProblem($half)];
+    }
+
+    private static function centralTimeoutProblem(int $half): Precondition
+    {
+        return Precondition::error('central.http_timeouts', "odk-link.odk.http: connect_timeout, timeout, upload_timeout and get_attempts must be whole numbers above zero, and upload_timeout and get_attempts x timeout must each be below {$half} seconds, half of odk-link.operations.running_timeout.");
     }
 
     /** @return list<Precondition> */

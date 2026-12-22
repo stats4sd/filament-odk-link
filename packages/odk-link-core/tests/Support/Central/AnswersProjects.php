@@ -85,6 +85,7 @@ trait AnswersProjects
             ['POST', '#^/projects/(\d+)/assignments/([^/]+)/(\d+)$#', fn ($request, $query, $project, $role, $actor) => $this->withProject($project, fn () => $this->assign((int) $project, null, $role, (int) $actor))],
             ['DELETE', '#^/projects/(\d+)/assignments/([^/]+)/(\d+)$#', fn ($request, $query, $project, $role, $actor) => $this->withProject($project, fn () => $this->unassign((int) $project, null, $role, (int) $actor))],
 
+            ['GET', '#^/projects/(\d+)/forms/([^/]+)/assignments/([^/]+)$#', fn ($request, $query, $project, $form, $role) => $this->withForm($project, $form, fn () => $this->listActorsWithRole((int) $project, $form, $role))],
             ['GET', '#^/projects/(\d+)/forms/([^/]+)/assignments$#', fn ($request, $query, $project, $form) => $this->withForm($project, $form, fn () => $this->listAssignments((int) $project, $form))],
             ['POST', '#^/projects/(\d+)/forms/([^/]+)/assignments/([^/]+)/(\d+)$#', fn ($request, $query, $project, $form, $role, $actor) => $this->withForm($project, $form, fn () => $this->assign((int) $project, $form, $role, (int) $actor))],
             ['DELETE', '#^/projects/(\d+)/forms/([^/]+)/assignments/([^/]+)/(\d+)$#', fn ($request, $query, $project, $form, $role, $actor) => $this->withForm($project, $form, fn () => $this->unassign((int) $project, $form, $role, (int) $actor))],
@@ -190,6 +191,26 @@ trait AnswersProjects
             ->all();
 
         return $this->json($rows);
+    }
+
+    /** The actors that hold the role on the form, as Central describes an actor: without its token. */
+    private function listActorsWithRole(int $projectId, string $xmlFormId, string $role): PromiseInterface
+    {
+        $roleId = $this->roleIds[$role] ?? (in_array((int) $role, $this->roleIds, true) ? (int) $role : null);
+
+        if ($roleId === null) {
+            return $this->notFound();
+        }
+
+        $actors = collect($this->assignments)
+            ->where('projectId', $projectId)
+            ->where('xmlFormId', $xmlFormId)
+            ->where('roleId', $roleId)
+            ->map(fn (array $assignment) => collect($this->appUsers[$assignment['actorId']])->except(['projectId', 'token'])->all())
+            ->values()
+            ->all();
+
+        return $this->json($actors);
     }
 
     private function assign(int $projectId, ?string $xmlFormId, string $role, int $actorId): PromiseInterface

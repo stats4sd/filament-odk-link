@@ -1,0 +1,22 @@
+{
+  "source": "documented in the ODK Central API reference, not yet recorded; the fake does not convert workbooks, so a test injects this body with failNext()",
+  "request": "POST /v1/projects/7/forms?publish=false&ignoreWarnings=false with a workbook that converts with warnings",
+  "body": {
+    "message": "The Form is valid, but with warnings. Please check the warnings and if they are acceptable resubmit with ?ignoreWarnings=true",
+    "code": 400.16,
+    "details": {
+      "warnings": {
+        "xlsFormWarnings": [
+          "[row : 4] Question has no label: {'type': 'text', 'name': 'synthetic_question'}"
+        ],
+        "workflowWarnings": [
+          {
+            "type": "structureChanged",
+            "details": ["synthetic_removed_question"],
+            "reason": "Fields have been removed from the form."
+          }
+        ]
+      }
+    }
+  }
+}

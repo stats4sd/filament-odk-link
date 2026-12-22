@@ -13,6 +13,22 @@ return [
         'workbook_rejected_by_central' => 'ODK Central did not accept the workbook. The template is unchanged.',
         'central_check_unavailable' => 'The workbook could not be checked with ODK Central, so it was not imported. The template is unchanged.',
         'revision_missing' => 'The uploaded workbook is no longer stored. Upload it again.',
+
+        // A request to ODK Central failed. The codes are the values of Central\CentralFailure.
+        'central_not_configured' => 'ODK Central is not set up for this platform, so the work was not carried out.',
+        'central_unreachable' => 'ODK Central could not be reached. Nothing was changed there by this step. Try again later.',
+        'central_unavailable' => 'ODK Central is not responding normally. Try again later.',
+        'central_authentication_failed' => 'ODK Central refused the platform\'s sign-in. An administrator needs to check the account.',
+        'central_forbidden' => 'The platform\'s account on ODK Central is not allowed to do this.',
+        'central_not_found' => 'ODK Central did not accept the request. The details have been recorded for an administrator.',
+        'central_conflict' => 'ODK Central did not accept the request. The details have been recorded for an administrator.',
+        'central_rejected' => 'ODK Central did not accept the request. The details have been recorded for an administrator.',
+        'central_unexpected_response' => 'ODK Central answered in a way the platform does not understand.',
+
+        // A project could not be given to an owner. The codes are the reasons of Exceptions\ProvisioningRefused.
+        'project_missing_on_central' => 'The project for this owner no longer exists on ODK Central. An administrator needs to resolve this before anything else is sent.',
+        'project_archived' => 'The project for this owner is archived on ODK Central.',
+        'provisioning_busy' => 'The project for this owner is being set up on ODK Central by another request. Try again in a moment.',
     ],
 
     'refusals' => [
@@ -39,7 +55,6 @@ return [
         'import_completed_body' => 'Revision :revision of ":title" was imported.',
         'import_completed_unchanged' => 'Revision :revision of ":title" was stored. Its content is what the template already had, so nothing changed.',
         'import_completed_warnings' => 'It has :count warning(s) to review.',
-        'import_completed_unchecked' => 'ODK Central did not check this workbook.',
     ],
 
 ];

@@ -2,14 +2,15 @@
 
 use App\Models\Team;
 use Illuminate\Support\Facades\Schema;
+use Stats4sd\OdkLink\Core\Central\CentralWorkbookChecker;
+use Stats4sd\OdkLink\Core\Central\WorkbookChecker;
 use Stats4sd\OdkLink\Core\OdkLinkCoreServiceProvider;
-use Stats4sd\OdkLink\Core\Services\OdkLinkService;
 use Stats4sd\OdkLink\Filament\OdkLinkFilamentServiceProvider;
 
 it('registers the core and Filament package service providers once each', function () {
     expect(app()->getProviders(OdkLinkCoreServiceProvider::class))->toHaveCount(1);
     expect(app()->getProviders(OdkLinkFilamentServiceProvider::class))->toHaveCount(1);
-    expect(app(OdkLinkService::class))->toBeInstanceOf(OdkLinkService::class);
+    expect(app(WorkbookChecker::class))->toBeInstanceOf(CentralWorkbookChecker::class);
 });
 
 it('creates the permission and host tables from the migrations', function () {

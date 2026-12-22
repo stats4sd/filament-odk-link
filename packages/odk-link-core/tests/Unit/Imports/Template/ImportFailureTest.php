@@ -10,8 +10,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Stats4sd\OdkLink\Core\Actions\DownloadFile;
 use Stats4sd\OdkLink\Core\Authorization\Actor;
-use Stats4sd\OdkLink\Core\Central\UnavailableWorkbookChecker;
-use Stats4sd\OdkLink\Core\Central\WorkbookChecker;
 use Stats4sd\OdkLink\Core\Events\TemplateImportCompleted;
 use Stats4sd\OdkLink\Core\Imports\Template\DefaultDataStructures;
 use Stats4sd\OdkLink\Core\Imports\Template\FormModuleSynchroniser;
@@ -111,7 +109,7 @@ it('gives exactly the next workbook\'s content after a failed import, with no fl
     app()->bind(DefaultDataStructures::class);
     app()->bind(FormModuleSynchroniser::class, NullFormModuleSynchroniser::class);
     app()->bind(WorkbookLoader::class);
-    app()->singleton(WorkbookChecker::class, UnavailableWorkbookChecker::class);
+    FakeCentralWorkbookChecker::install();
 
     $next = WorkbookEditor::open(workbookPath('template-v2.xlsx'))->save();
     $afterFailure = importWorkbook($failed, $next);

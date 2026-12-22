@@ -38,6 +38,7 @@ use Stats4sd\OdkLink\Core\Models\Variable;
 use Stats4sd\OdkLink\Core\Operations\OperationType;
 use Stats4sd\OdkLink\Core\Tests\Models\Team;
 use Stats4sd\OdkLink\Core\Tests\Models\User;
+use Stats4sd\OdkLink\Core\Tests\Support\Central\FakeCentralWorkbookChecker;
 use Stats4sd\OdkLink\Core\Tests\Support\DeletionScenarios;
 use Stats4sd\OdkLink\Core\Tests\Support\GrantTable;
 use Stats4sd\OdkLink\Core\Tests\Support\StoredFiles;
@@ -344,6 +345,7 @@ it('refuses to delete a template while an owner has a variable in one of its tab
 it('deletes a really imported template with everything its imports created', function () {
     Storage::fake('local');
     installImportLanguages();
+    FakeCentralWorkbookChecker::install();
     $before = DeletionScenarios::counts();
     $template = importedTemplate();
     importWorkbook($template, workbookPath('template-v2.xlsx'));

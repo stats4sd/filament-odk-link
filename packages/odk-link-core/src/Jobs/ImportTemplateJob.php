@@ -4,7 +4,6 @@ namespace Stats4sd\OdkLink\Core\Jobs;
 
 use Spatie\MediaLibrary\MediaCollections\Models\Media;
 use Stats4sd\OdkLink\Core\Central\WorkbookChecker;
-use Stats4sd\OdkLink\Core\Central\WorkbookCheckResult;
 use Stats4sd\OdkLink\Core\Central\WorkbookCheckStatus;
 use Stats4sd\OdkLink\Core\Events\TemplateImportCompleted;
 use Stats4sd\OdkLink\Core\Exceptions\ImportRefused;
@@ -12,7 +11,6 @@ use Stats4sd\OdkLink\Core\Imports\Template\TemplateImporter;
 use Stats4sd\OdkLink\Core\Imports\Template\TemplateImportReport;
 use Stats4sd\OdkLink\Core\Imports\Template\WorkbookLoader;
 use Stats4sd\OdkLink\Core\Imports\Workbook\IssueBag;
-use Stats4sd\OdkLink\Core\Imports\Workbook\IssueCode;
 use Stats4sd\OdkLink\Core\Imports\Workbook\WorkbookIssue;
 use Stats4sd\OdkLink\Core\Models\Operation;
 use Stats4sd\OdkLink\Core\Models\Template;
@@ -30,7 +28,8 @@ use Throwable;
  * It reads and checks the stored workbook outside any transaction, then applies it in a single
  * `Operations::write()` that also completes the run: a superseded worker's content rolls back with its
  * failed completion, and any failure leaves the template, its current revision and every owner's content
- * exactly as they were. Nothing is deployed, republished or sent to ODK Central for any form.
+ * exactly as they were. Nothing is deployed, republished or sent to ODK Central for any form: the one request
+ * is the check of the workbook, on the template's own check form in the platform's project.
  */
 class ImportTemplateJob extends OperationJob
 {
@@ -38,7 +37,7 @@ class ImportTemplateJob extends OperationJob
 
     public const string RejectedByCentral = 'workbook_rejected_by_central';
 
-    /** Not used until C5 binds the real checker: from then an ODK Central that cannot be asked fails the import. */
+    /** ODK Central is not configured or did not answer: a workbook it has not checked is never imported. */
     public const string CentralCheckUnavailable = 'central_check_unavailable';
 
     public const string RevisionMissing = 'revision_missing';
@@ -105,7 +104,20 @@ class ImportTemplateJob extends OperationJob
         // Checkpointed before the call, and never inside a transaction: it is a request to another server.
         $operations->checkpoint($handle, 'checking_with_central');
         $check = app(WorkbookChecker::class)->check($template, $path);
-        $issues->merge($this->issuesOfCheck($check));
+
+        if (! $check->status->answered()) {
+            // Global: an outage during ten imports is one cause, and administrators hear of it once.
+            $operations->fail($handle, new OperationFailure(
+                self::CentralCheckUnavailable,
+                params: ['reason' => $check->status->value],
+                central: $check->central,
+                global: true,
+            ));
+
+            return;
+        }
+
+        $issues->merge($check->issues);
 
         if ($check->status === WorkbookCheckStatus::Rejected) {
             $operations->checkpoint($handle, counts: $this->issueCounts($issues), context: $this->issueContext($issues));
@@ -114,22 +126,21 @@ class ImportTemplateJob extends OperationJob
             return;
         }
 
-        $centralChecked = $check->status === WorkbookCheckStatus::Passed;
         $operations->checkpoint($handle, 'applying', $this->issueCounts($issues), $this->issueContext($issues));
 
         try {
-            $operations->write($handle, function () use ($operations, $handle, $operation, $template, $revision, $workbook, $issues, $centralChecked): void {
+            $operations->write($handle, function () use ($operations, $handle, $operation, $template, $revision, $workbook, $issues): void {
                 $report = app(TemplateImporter::class)->apply($template, $revision, $workbook);
                 $issues->merge($report->issues());
 
                 $operations->checkpoint($handle, 'applied', context: [
                     ...$this->issueContext($issues),
-                    'report' => ['changed' => $report->changed(), 'central_checked' => $centralChecked, 'identical' => false],
+                    'report' => ['changed' => $report->changed(), 'identical' => false],
                 ]);
 
                 $operations->complete(
                     $handle,
-                    $this->completed($operation, $template, $revision, $report->changed(), $centralChecked, count($issues->warnings())),
+                    $this->completed($operation, $template, $revision, $report->changed(), count($issues->warnings())),
                     [...$report->counts(), ...$this->issueCounts($issues)],
                 );
             });
@@ -139,21 +150,6 @@ class ImportTemplateJob extends OperationJob
             $operations->checkpoint($handle, counts: $this->issueCounts($issues), context: $this->issueContext($issues));
             $operations->fail($handle, new OperationFailure(self::WorkbookInvalid, ['errors' => count($issues->errors())]));
         }
-    }
-
-    /**
-     * What the check adds to the run. Until C5 binds a real checker, a check that did not run is a recorded
-     * warning and the import goes on. C5 makes that case a failure with `central_check_unavailable` here.
-     *
-     * @return list<WorkbookIssue>
-     */
-    private function issuesOfCheck(WorkbookCheckResult $check): array
-    {
-        if ($check->status->answered()) {
-            return $check->issues;
-        }
-
-        return [IssueCode::CentralCheckSkipped->issue(params: ['reason' => $check->status->value])];
     }
 
     private function isIdenticalToCurrent(Template $template, TemplateRevision $revision): bool
@@ -172,18 +168,18 @@ class ImportTemplateJob extends OperationJob
 
             $operations->checkpoint($handle, 'applied', context: [
                 'issues' => [],
-                'report' => ['changed' => false, 'central_checked' => false, 'identical' => true],
+                'report' => ['changed' => false, 'identical' => true],
             ]);
 
             $operations->complete(
                 $handle,
-                $this->completed($operation, $template, $revision, changed: false, centralChecked: false, warnings: 0),
+                $this->completed($operation, $template, $revision, changed: false, warnings: 0),
                 [...(new TemplateImportReport)->counts()],
             );
         });
     }
 
-    private function completed(Operation $operation, Template $template, TemplateRevision $revision, bool $changed, bool $centralChecked, int $warnings): TemplateImportCompleted
+    private function completed(Operation $operation, Template $template, TemplateRevision $revision, bool $changed, int $warnings): TemplateImportCompleted
     {
         return new TemplateImportCompleted(
             templateId: (int) $template->getKey(),
@@ -193,7 +189,6 @@ class ImportTemplateJob extends OperationJob
             ownerId: $template->ownerId(),
             requestedBy: $operation->requested_by,
             changed: $changed,
-            centralChecked: $centralChecked,
             warnings: $warnings,
         );
     }

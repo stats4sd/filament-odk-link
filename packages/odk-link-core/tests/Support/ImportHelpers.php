@@ -21,6 +21,7 @@ use Stats4sd\OdkLink\Core\Operations\Operations;
 use Stats4sd\OdkLink\Core\Operations\OperationStatus;
 use Stats4sd\OdkLink\Core\Tests\Models\Team;
 use Stats4sd\OdkLink\Core\Tests\Models\User;
+use Stats4sd\OdkLink\Core\Tests\Support\Central\FakeCentralWorkbookChecker;
 
 /** The tables an import writes content to. Revisions, operations and forms are not content. */
 const IMPORT_CONTENT_TABLES = [
@@ -29,11 +30,16 @@ const IMPORT_CONTENT_TABLES = [
     'odk_forms', 'odk_form_modules',
 ];
 
-/** What every import test needs: a fake package disk and the languages of the fixtures. Call it in `beforeEach`. */
+/**
+ * What every import test needs: a fake package disk, the languages of the fixtures and an ODK Central that
+ * accepts every workbook. An import is refused when nothing checks its workbook, so the scripted checker
+ * stands in; a test of the real one binds `CentralWorkbookChecker` again. Call it in `beforeEach`.
+ */
 function prepareImports(): void
 {
     Storage::fake('local');
     installImportLanguages();
+    FakeCentralWorkbookChecker::install();
 }
 
 /** @param  list<string>  $tags */

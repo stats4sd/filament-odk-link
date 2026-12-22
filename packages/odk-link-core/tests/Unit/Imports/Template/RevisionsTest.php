@@ -41,7 +41,7 @@ it('adds history only for an upload identical to the current revision', function
 
     expect($operation->status)->toBe(OperationStatus::Succeeded)
         ->and($loader->calls)->toBe(0)
-        ->and($operation->context['report'])->toBe(['changed' => false, 'identical' => true, 'central_checked' => false])
+        ->and($operation->context['report'])->toBe(['changed' => false, 'identical' => true])
         ->and($revisions->pluck('number')->all())->toBe([1, 2])
         ->and($revisions[0]->checksum)->toBe($revisions[1]->checksum)
         ->and($template->refresh()->current_revision_id)->toBe($revisions[1]->id)

@@ -316,7 +316,7 @@ Both need `templates.manage` with `Access::Change`. See "Templates and imports" 
 
 - An import is one job and one transaction. It needs a queue worker on `operations.connection`, with `retry_after` above the job timeout (see C3a).
 - A renamed question, choice or module is not followed: it is a removal and an addition, reported as `possible_rename`.
-- ODK Central does not check a workbook until C5. Every import records the warning `central_check_skipped` and its notification says so.
+- ODK Central does not check a workbook until C5. Every import records the warning `central_check_skipped` and its notification says so. (Changed in C5: see "Part C, milestone C5".)
 - A successful import notifies the person who uploaded (or the administrators) once, with a notification that is not stored. Its `id` is `template_import_completed`.
 - `DeleteTemplate` now also deletes the data tables and variables that exist only for the template: a table no other template maps to and that holds no record. Its `DeletionImpact` lists them as `data_tables` and `variables`, and an owner's variable in such a table is an `owner_content_exists` blocker.
 
@@ -391,3 +391,61 @@ Hosts that check individual abilities should update their authoriser or `odk-lin
 | Start an archive at platform scope | `templates.publish` | `owners.archive` |
 
 Reserve `appUsers.manage` for app users, assignments and QR codes in C5. Distribution still checks `templates.publish` once on the template. Build downloads still use `forms.deploy` with View. Pulls still use `submissions.view` with Change. Hosts that decide by scope and access alone retain their existing grants.
+
+## Part C, milestone C5: the ODK Central client, the workbook check and projects
+
+C5a rebuilds the client and adds the check of a workbook on ODK Central and an owner's project there. App users and form access follow in C5b.
+
+### Imports now need ODK Central
+
+Every import asks ODK Central to convert the workbook, and an import whose workbook was not checked fails with `central_check_unavailable`; the template is unchanged. Until C5 such an import went on with the warning `central_check_skipped`. Set `ODK_URL`, `ODK_USERNAME` and `ODK_PASSWORD` before importing. The account needs to create a project, or to manage the project named by `ODK_PLATFORM_PROJECT_ID`; the check uses a draft-only form there, one per template, that is never published. A host test that imports a workbook binds its own `Central\WorkbookChecker` (see the reference app's `tests/Support/PassingWorkbookChecker.php`).
+
+### Removed
+
+| Removed | Replacement |
+| --- | --- |
+| `Services\OdkLinkService` (`authenticate()`, `forgetToken()`, `createProject()`, `updateProject()`, `archiveProject()`) and its trait `Services\OdkLinkServices\OdkProjectService` | `Central\CentralClient` with `Central\ProjectsEndpoint` and `Central\FormsEndpoint`; `Actions\EnsureProject` creates a project. Nothing renames or archives a project until `ArchiveOwner` (C9) |
+| `Exceptions\OdkCentralRequestException` | `Exceptions\CentralRequestFailed` |
+| `Central\UnavailableWorkbookChecker` | `Central\CentralWorkbookChecker`, bound to `Central\WorkbookChecker` |
+| `Events\TemplateImportCompleted::$centralChecked` | None: a completed import was always checked |
+| Issue code `central_check_skipped` and its sentence `odk-link::import.central_check_skipped` | The failure `central_check_unavailable` |
+| Sentence `odk-link::operations.notifications.import_completed_unchecked` | None |
+| `central_checked` in an import operation's `context.report` | None |
+| The cache key `odk-token` | `odk-link:central:session:{key}`, encrypted, one per server and account. Nothing reads the old key; it expires by itself |
+| The 57-character limit on a project's name | Names are `{prefix} - {owner name}`, cut at 255 characters |
+
+### New config keys
+
+| Key | Default | Purpose |
+| --- | --- | --- |
+| `odk.project_prefix` | `env('ODK_PROJECT_PREFIX')`, then `app.name` | Starts the name of every project the package creates |
+| `odk.shared_app_user_name` | `Shared access` | The display name of the shared app user (used from C5b) |
+| `odk.http.connect_timeout`, `odk.http.timeout`, `odk.http.upload_timeout` | `5`, `30`, `120` | Seconds allowed for a connection, a request and an upload |
+| `odk.http.get_attempts` | `3` | How often a read is sent when ODK Central does not answer |
+
+A published `config/odk-link.php` replaces the package's `odk` block. Each key is read with its default, so a file published before C5 keeps working; add the keys to change them.
+
+### New preconditions
+
+| Code | Level | Meaning |
+| --- | --- | --- |
+| `central.http_timeouts` | Error | An `odk.http` value is not a whole number above zero, or `upload_timeout` or `get_attempts x timeout` is not below half of `operations.running_timeout` |
+| `central.platform_project` | Error, in `odk-link:check` and when the project is first needed | `ODK_PLATFORM_PROJECT_ID` names a project the account cannot find, or one that is already an owner's |
+| `central.sign_in` | Warning, in `odk-link:check` only | ODK Central could not be used with the configured account |
+
+`odk-link:check` now makes up to two requests to ODK Central when it is configured.
+
+### New failure codes and translations
+
+`odk-link::operations.failures` gains `central_not_configured`, `central_unreachable`, `central_unavailable`, `central_authentication_failed`, `central_forbidden`, `central_not_found`, `central_conflict`, `central_rejected`, `central_unexpected_response`, `project_missing_on_central`, `project_archived` and `provisioning_busy`. Re-publish or extend a published translation file. Failures that are ODK Central's own state (unreachable, unavailable, sign-in refused, forbidden, unexpected response, not configured) notify once for the whole platform, not once per item.
+
+### New action
+
+`Actions\EnsureProject::handle(Actor $by, ?Model $owner = null): Project`. It needs `forms.deploy` with Change at the owner's scope, or `templates.manage` with Change at platform scope when no owner is named. It throws `MissingPrecondition`, `OwnerInactive`, `Exceptions\ProvisioningRefused` or `Exceptions\CentralRequestFailed`.
+
+### Steps
+
+1. Replace any use of `OdkLinkService` and `OdkCentralRequestException`.
+2. Remove any reading of `TemplateImportCompleted::$centralChecked`, of the issue `central_check_skipped` and of `context.report.central_checked`.
+3. Set the ODK Central variables on every environment that imports, then run `php artisan odk-link:check`.
+4. In host tests that import a workbook, bind a `Central\WorkbookChecker` that passes, or fake ODK Central.

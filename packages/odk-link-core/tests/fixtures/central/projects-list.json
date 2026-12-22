@@ -1,0 +1,16 @@
+{
+  "source": "documented in the ODK Central API reference, not yet recorded; the description is where the platform keeps its marker, on its last line",
+  "request": "GET /v1/projects",
+  "body": [
+    {
+      "id": 8,
+      "name": "Synthetic Platform - Synthetic Team",
+      "description": "Created and managed by Synthetic Platform.\nodk-link:00000000000000000000",
+      "archived": false,
+      "keyId": null,
+      "createdAt": "2026-06-01T10:01:00.000Z",
+      "updatedAt": null,
+      "deletedAt": null
+    }
+  ]
+}

@@ -1,5 +1,11 @@
 <?php
 
+/*
+ * What is left of the old project service's tests. The four cases of the project name moved to
+ * `Unit/Central/ProjectProvisionerTest` (the rules of `ProjectIdentity`) in C5a, when the service was removed.
+ * Each case below is the expected behaviour of something a later step builds, kept skipped until then.
+ */
+
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Stats4sd\OdkLink\Core\Models\OdkLink\OdkProject;
@@ -11,90 +17,6 @@ use Stats4sd\OdkLink\Core\Tests\Support\FakeOdkCentral;
 // Only the cache is cleared globally so no test leaks a token.
 beforeEach(function () {
     Cache::flush();
-});
-
-// ─── createProject: name logic ────────────────────────────────────────────────
-
-it('createProject prepends the app name prefix to the project name', function () {
-    config()->set('app.name', 'TestApp');
-    config()->set('app.short_name', null);
-
-    Http::fake([
-        'https://odk.test/v1/sessions' => Http::response(['token' => 'fake'], 200),
-        'https://odk.test/v1/projects' => Http::response(['id' => 1, 'name' => 'TestApp- My Survey'], 200),
-    ]);
-
-    app(OdkLinkService::class)->createProject('My Survey');
-
-    Http::assertSent(
-        fn ($req) => $req->url() === 'https://odk.test/v1/projects'
-        && $req['name'] === 'TestApp- My Survey'
-    );
-});
-
-it('createProject uses short_name over app name when configured', function () {
-    config()->set('app.name', 'LongAppName');
-    config()->set('app.short_name', 'SHORT');
-
-    Http::fake([
-        'https://odk.test/v1/sessions' => Http::response(['token' => 'fake'], 200),
-        'https://odk.test/v1/projects' => Http::response(['id' => 1, 'name' => 'SHORT- Survey'], 200),
-    ]);
-
-    app(OdkLinkService::class)->createProject('Survey');
-
-    Http::assertSent(
-        fn ($req) => $req->url() === 'https://odk.test/v1/projects'
-        && $req['name'] === 'SHORT- Survey'
-    );
-});
-
-it('createProject squishes whitespace when the prefixed name exceeds 57 characters', function () {
-    config()->set('app.short_name', null);
-    config()->set('app.name', 'App');
-
-    Http::fake([
-        'https://odk.test/v1/sessions' => Http::response(['token' => 'fake'], 200),
-        'https://odk.test/v1/projects' => Http::response(['id' => 1, 'name' => 'x'], 200),
-    ]);
-
-    // 27 single-char words separated by double spaces — raw length 79, squished length 53.
-    // 'App- ' (5 chars) + 79 = 84 raw > 57, but 5 + 53 = 58 > 57 still. Hmm.
-    // Need: after-prefix squished total ≤ 57. Use prefix 'App- ' (5) + squished ≤ 52.
-    // 26 'A' words with double spaces: 26 + 25*2 = 76 raw, 26+25=51 squished → 5+51=56 ≤ 57.
-    $rawName = implode('  ', array_fill(0, 26, 'A')); // 76 raw, 51 squished
-
-    app(OdkLinkService::class)->createProject($rawName);
-
-    Http::assertSent(function ($req) {
-        if ($req->url() !== 'https://odk.test/v1/projects') {
-            return false;
-        }
-        $name = $req['name'];
-
-        return ! str_contains($name, '  ') // no double spaces (squished)
-            && strlen($name) <= 57;
-    });
-});
-
-it('createProject limits the name to 57 characters when squish alone is insufficient', function () {
-    config()->set('app.short_name', null);
-    config()->set('app.name', 'App');
-
-    Http::fake([
-        'https://odk.test/v1/sessions' => Http::response(['token' => 'fake'], 200),
-        'https://odk.test/v1/projects' => Http::response(['id' => 1, 'name' => 'x'], 200),
-    ]);
-
-    // 'App- ' (5) + 60 chars with no whitespace = 65 > 57, squish has no effect.
-    $longName = str_repeat('X', 60);
-
-    app(OdkLinkService::class)->createProject($longName);
-
-    Http::assertSent(
-        fn ($req) => $req->url() === 'https://odk.test/v1/projects'
-        && strlen($req['name']) === 57
-    );
 });
 
 // ─── createProjectAppUser ─────────────────────────────────────────────────────
@@ -132,7 +54,7 @@ it('updateProject POSTs to the correct URL with the new name', function () {
         fn ($req) => $req->url() === 'https://odk.test/v1/projects/7'
         && $req['name'] === 'New Name'
     );
-});
+})->skip(restoreIn('C9', 'L97', 'OdkLinkService was removed in C5a. C5 sets a project\'s name once and does not rename it (C5 design, question 6): decide with ArchiveOwner whether anything renames a project.'));
 
 // ─── archiveProject ───────────────────────────────────────────────────────────
 
@@ -149,4 +71,4 @@ it('archiveProject POSTs archived=true to the project URL', function () {
         && $req['archived'] === true
         && $req['name'] === 'To Archive'
     );
-});
+})->skip(restoreIn('C9', 'L97', 'OdkLinkService was removed in C5a; archiving a project on ODK Central is ArchiveOwner.'));

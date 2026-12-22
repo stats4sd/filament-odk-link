@@ -13,7 +13,10 @@ use Spatie\LaravelPackageTools\Package;
 use Spatie\LaravelPackageTools\PackageServiceProvider;
 use Stats4sd\OdkLink\Core\Authorization\AccessGate;
 use Stats4sd\OdkLink\Core\Authorization\DenyAllAuthorizer;
-use Stats4sd\OdkLink\Core\Central\UnavailableWorkbookChecker;
+use Stats4sd\OdkLink\Core\Central\CentralClient;
+use Stats4sd\OdkLink\Core\Central\CentralConnection;
+use Stats4sd\OdkLink\Core\Central\CentralSessions;
+use Stats4sd\OdkLink\Core\Central\CentralWorkbookChecker;
 use Stats4sd\OdkLink\Core\Central\WorkbookChecker;
 use Stats4sd\OdkLink\Core\Commands\CheckCommand;
 use Stats4sd\OdkLink\Core\Commands\CloseExpiredOperationsCommand;
@@ -30,7 +33,6 @@ use Stats4sd\OdkLink\Core\Imports\Template\FormModuleSynchroniser;
 use Stats4sd\OdkLink\Core\Listeners\AnnounceTemplateImportFailure;
 use Stats4sd\OdkLink\Core\Listeners\SendOperationFailureNotification;
 use Stats4sd\OdkLink\Core\Listeners\SendTemplateImportCompletedNotification;
-use Stats4sd\OdkLink\Core\Services\OdkLinkService;
 use Stats4sd\OdkLink\Core\Support\ConfiguredContracts;
 use Stats4sd\OdkLink\Core\Support\MorphAliases;
 use Stats4sd\OdkLink\Core\Support\NoAdministrators;
@@ -69,11 +71,14 @@ class OdkLinkCoreServiceProvider extends PackageServiceProvider
         }
 
         $this->app->singleton(AccessGate::class);
-        // Until C5 binds the checker of the rebuilt ODK Central client, nothing checks a workbook with Central.
-        $this->app->singleton(WorkbookChecker::class, UnavailableWorkbookChecker::class);
         $this->app->bind(FormModuleSynchroniser::class, DatabaseFormModuleSynchroniser::class);
 
-        $this->app->singleton(OdkLinkService::class, fn () => new OdkLinkService(rtrim((string) config('odk-link.odk.url'), '/') . '/v1'));
+        // The connection is read when something is about to send a request, and refuses there when ODK Central
+        // is not configured. The client is not a singleton: a test or a later release may use another connection.
+        $this->app->bind(CentralConnection::class, fn (): CentralConnection => CentralConnection::required());
+        $this->app->bind(CentralClient::class);
+        $this->app->singleton(CentralSessions::class);
+        $this->app->singleton(WorkbookChecker::class, CentralWorkbookChecker::class);
     }
 
     /**

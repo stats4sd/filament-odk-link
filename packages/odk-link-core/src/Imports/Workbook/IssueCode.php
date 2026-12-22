@@ -69,7 +69,6 @@ enum IssueCode: string
     // ODK Central's own check of the workbook.
     case CentralError = 'central_error';
     case CentralWarning = 'central_warning';
-    case CentralCheckSkipped = 'central_check_skipped';
 
     public function severity(): IssueSeverity
     {
@@ -90,8 +89,7 @@ enum IssueCode: string
             self::ContentRetained,
             self::SourceTextRemoved,
             self::MappingPathAbsent,
-            self::CentralWarning,
-            self::CentralCheckSkipped => IssueSeverity::Warning,
+            self::CentralWarning => IssueSeverity::Warning,
             default => IssueSeverity::Error,
         };
     }
@@ -99,7 +97,7 @@ enum IssueCode: string
     public function source(): IssueSource
     {
         return match ($this) {
-            self::CentralError, self::CentralWarning, self::CentralCheckSkipped => IssueSource::Central,
+            self::CentralError, self::CentralWarning => IssueSource::Central,
             default => IssueSource::Local,
         };
     }

@@ -16,6 +16,7 @@ use Stats4sd\OdkLink\Core\Forms\ModuleRow;
 use Stats4sd\OdkLink\Core\Imports\Workbook\WorkbookUpload;
 use Stats4sd\OdkLink\Core\Models\Language;
 use Stats4sd\OdkLink\Core\Models\Module;
+use Tests\Support\PassingWorkbookChecker;
 
 use function Pest\Laravel\artisan;
 
@@ -26,6 +27,8 @@ use function Pest\Laravel\artisan;
 
 beforeEach(function () {
     Storage::fake(config('odk-link.storage.disk'));
+    // This suite has no ODK Central: an import needs its workbook checked, so the check is stood in for.
+    PassingWorkbookChecker::install();
     artisan('odk-link:install-languages')->assertSuccessful();
     Language::query()->firstOrCreate(['tag' => 'fr-SN'], ['name' => 'French (Senegal)']);
 });

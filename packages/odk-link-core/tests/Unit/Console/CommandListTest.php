@@ -2,7 +2,11 @@
 
 use Illuminate\Support\Facades\Artisan;
 use Stats4sd\OdkLink\Core\Models\Language;
+use Stats4sd\OdkLink\Core\Tests\Support\FakeOdkCentral;
 use Symfony\Component\Console\Command\Command;
+
+// `odk-link:install` ends with the check, which asks ODK Central about the configured account (C5).
+beforeEach(fn () => (new FakeOdkCentral)->hasProject(1)->fake());
 
 it('registers exactly the package commands in the literal list', function () {
     $packageCommands = collect(Artisan::all())
