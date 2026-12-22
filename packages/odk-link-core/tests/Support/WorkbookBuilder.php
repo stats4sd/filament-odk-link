@@ -49,6 +49,126 @@ final class WorkbookBuilder
             ->settings(['form_title' => 'Small workbook', 'form_id' => 'small_workbook', 'version' => '1', 'default_language' => self::ENGLISH]);
     }
 
+    /**
+     * A realistic large workbook, for the performance test: `$questions` questions spread evenly over
+     * `$modules` modules, each module inside a group of its own; `$repeats` repeats, the last one nested in
+     * the one before it; a label in every language on every question, a hint on every third and a
+     * constraint message on every tenth; every fifth question a select, so each of the `$lists` lists of
+     * `$choicesPerList` choices is used; one cascading pair of lists; one CSV and one image attachment; a
+     * `bind::` column.
+     *
+     * The same arguments give the same content. `$relabelQuestions` and `$relabelChoices` change the default
+     * language label of that many questions and choices, spread over the workbook: a replacement.
+     *
+     * @param  array<string, string>  $languages  Tag => name. The first is the default language.
+     */
+    public static function large(
+        int $questions = 400,
+        array $languages = ['en' => 'English', 'fr' => 'French', 'es' => 'Spanish', 'pt' => 'Portuguese'],
+        int $modules = 10,
+        int $lists = 40,
+        int $choicesPerList = 8,
+        int $repeats = 4,
+        int $relabelQuestions = 0,
+        int $relabelChoices = 0,
+    ): self {
+        $headers = array_map(fn (string $tag, string $name): string => "{$name} ({$tag})", array_keys($languages), $languages);
+        $texts = fn (string $field, string $text): array => array_combine(
+            array_map(fn (string $header): string => "{$field}::{$header}", $headers),
+            array_map(fn (string $header): string => "{$text} [{$header}]", $headers),
+        );
+        $perModule = intdiv($questions, $modules);
+        $relabelEvery = $relabelQuestions > 0 ? max(1, intdiv($questions, $relabelQuestions)) : 0;
+        $survey = [];
+        $number = 0;
+        $relabelled = 0;
+
+        for ($module = 0; $module < $modules; $module++) {
+            $key = "module_{$module}";
+            $row = fn (array $cells): array => ['module' => $key, ...$cells];
+            $survey[] = $row(['type' => 'begin_group', 'name' => "group_{$module}", ...$texts('label', "Section {$module}")]);
+
+            // The first modules open a repeat after their fifth question; the last of them nests a second one.
+            $opensRepeat = $module < $repeats - 1;
+            $nestsRepeat = $repeats > 1 && $module === $repeats - 2;
+            $open = [];
+
+            for ($index = 0; $index < $perModule; $index++, $number++) {
+                if ($index === 5 && $opensRepeat) {
+                    $survey[] = $row(['type' => 'begin_repeat', 'name' => $open[] = "repeat_{$module}", ...$texts('label', "Repeat {$module}")]);
+                }
+
+                if ($index === 10 && $nestsRepeat) {
+                    $survey[] = $row(['type' => 'begin_repeat', 'name' => $open[] = "repeat_{$module}_inner", ...$texts('label', "Inner repeat {$module}")]);
+                }
+
+                $name = "q_{$number}";
+                $label = "Question {$number}";
+
+                if ($relabelEvery > 0 && $relabelled < $relabelQuestions && $number % $relabelEvery === 0) {
+                    $label .= ' (revised)';
+                    $relabelled++;
+                }
+
+                $cells = ['name' => $name, ...$texts('label', $label)];
+
+                $cells += match (true) {
+                    $number === 1 => ['type' => 'select_one list_1', 'choice_filter' => 'parent=${q_0}'],
+                    $number === 2 => ['type' => 'select_one_from_file places.csv'],
+                    $number === 3 => ['type' => 'note', 'media::image::' . $headers[0] => 'logo.png'],
+                    $number % 5 === 0 => ['type' => ($number % 10 === 0 ? 'select_one' : 'select_multiple') . ' list_' . (intdiv($number, 5) % $lists)],
+                    $number % 5 === 4 => ['type' => 'integer', 'default' => 0],
+                    $number % 5 === 3 => ['type' => 'decimal'],
+                    default => ['type' => 'text', 'bind::odk:length' => 120],
+                };
+
+                if ($number % 3 === 0) {
+                    $cells += $texts('hint', "Hint {$number}");
+                }
+
+                if ($number % 10 === 4) {
+                    $cells += ['constraint' => '. >= 0', 'required' => 'yes', ...$texts('constraint_message', "Not below zero ({$number})")];
+                }
+
+                $survey[] = $row($cells);
+            }
+
+            foreach (array_reverse($open) as $ignored) {
+                $survey[] = $row(['type' => 'end_repeat']);
+            }
+
+            $survey[] = $row(['type' => 'end_group']);
+        }
+
+        $relabelChoiceEvery = $relabelChoices > 0 ? max(1, intdiv($lists * $choicesPerList, $relabelChoices)) : 0;
+        $choices = [];
+        $relabelled = 0;
+
+        for ($list = 0, $number = 0; $list < $lists; $list++) {
+            for ($choice = 0; $choice < $choicesPerList; $choice++, $number++) {
+                $label = "Choice {$list}.{$choice}";
+
+                if ($relabelChoiceEvery > 0 && $relabelled < $relabelChoices && $number % $relabelChoiceEvery === 0) {
+                    $label .= ' (revised)';
+                    $relabelled++;
+                }
+
+                $choices[] = [
+                    'list_name' => "list_{$list}",
+                    'name' => "c_{$choice}",
+                    ...$texts('label', $label),
+                    // The second list cascades from the first: each of its choices belongs to one choice of that.
+                    'parent' => $list === 1 ? 'c_' . ($choice % 2) : null,
+                ];
+            }
+        }
+
+        return self::make()
+            ->survey($survey)
+            ->choices($choices)
+            ->settings(['form_title' => 'Large workbook', 'form_id' => 'large_workbook', 'version' => '1', 'default_language' => $headers[0], 'instance_name' => 'concat("Large ", ${q_5})']);
+    }
+
     /** @param  list<array<string, mixed>>  $rows */
     public function survey(array $rows): self
     {

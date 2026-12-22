@@ -7,6 +7,7 @@ use Stats4sd\OdkLink\Core\Imports\Workbook\IssueCode;
 use Stats4sd\OdkLink\Core\Imports\Workbook\ParsedWorkbook;
 use Stats4sd\OdkLink\Core\Models\Template;
 use Stats4sd\OdkLink\Core\Models\TemplateRevision;
+use Stats4sd\OdkLink\Core\Support\MarkFormsStale;
 use Stats4sd\OdkLink\Core\Support\TemplateLock;
 
 /**
@@ -14,7 +15,7 @@ use Stats4sd\OdkLink\Core\Support\TemplateLock;
  * everything here is one transaction: it all happens, with the revision becoming current, or none of it does.
  *
  * The order is fixed. Lists come before rows because a row references its list; the sweep runs after every
- * upsert, children first; the forms follow the modules; the revision becomes current last.
+ * upsert, children first; the forms follow the modules and are then marked; the revision becomes current last.
  */
 final class TemplateImporter
 {
@@ -24,6 +25,7 @@ final class TemplateImporter
         private TemplateSweeper $sweeper,
         private DefaultDataStructures $dataStructures,
         private FormModuleSynchroniser $forms,
+        private MarkFormsStale $stale,
     ) {}
 
     /** @throws ImportRefused carrying the issues, when the stored content refuses the workbook; the transaction must roll back */
@@ -50,6 +52,10 @@ final class TemplateImporter
         $synced = $this->forms->sync($template);
         $report->count('forms_synced', count($synced->synced));
         $report->count('forms_skipped_inactive', count($synced->skippedInactive));
+
+        // A hint, never a deploy. Every active owner's form when the template changed; otherwise only a form
+        // that was given a module it lacked. Nothing for an import that changed nothing.
+        $report->count('forms_marked', $this->stale->forForms($report->changed() ? $synced->synced : $synced->gained, MarkFormsStale::TEMPLATE_IMPORT));
 
         $this->makeCurrent($template, $revision);
 

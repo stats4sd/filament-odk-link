@@ -1,8 +1,8 @@
 # Part C, milestone C3: implementation design
 
-**Status**: In Progress
+**Status**: Completed
 
-C3a (workbook reading, parsing and validation) and C3b (template creation and import) are done. C3c (distribution) remains.
+Change log: [2026-12-21-part-c-c3-template-import.md](../change-logs/2026-12-21-part-c-c3-template-import.md).
 
 Implementation design for [C3 of the Part C plan](2026-12-01-part-c-redesign.md#c3-import-revisions-and-distribution). It turns [section 4 of the target design](2026-11-27-target-design.md#4-template-import-and-distribution) into classes, signatures, write order and tests, on the schema and services built by [C2](2026-12-21-part-c-c2-implementation.md). Acceptance is in the [requirements ledger](2026-11-27-hotfix-requirements-ledger.md) (L12–L20, L22, L26, L27, L55, L56, L63, L65, L85). The findings it closes are in the [round-two review](../code-reviews/2026-12-01-package-review-round-2.md) (F1–F4, F6, F11, F14–F17, F21, F26, F28, F32, F34, F37, U1–U4, U27–U30).
 
@@ -43,6 +43,18 @@ Out of scope: owner adaptation and form resolution (C4), the real Central client
 - The Central test double is a scripted checker, not HTTP against the fake. `central_check_unavailable` exists as a code but nothing raises it until C5.
 - Rename detection is a heuristic: same type or filter with the same default-language label, or the same slot among unchanged items.
 - `DeletionScenarios::orphans()` is not extended; a test imports two revisions and a failing workbook, deletes the template and asserts every table count returns to its start.
+
+**As built in C3c.** Where the code differs from sections 9 to 11:
+
+- The real synchroniser is `DatabaseFormModuleSynchroniser` behind the `FormModuleSynchroniser` interface. `FormSyncResult` also lists the forms that gained a module.
+- Forms are marked when the import changed anything, and also when a form gained a module without a content change. `forms_marked` counts newly marked forms. `SyncFormWithTemplate` marks the form when it gained a module.
+- `DistributeTemplate` calls an internal `FormCreator`, not `CreateForm`, and reads owners in chunks. `receivesTemplate()` is called twice for an owner that gets a form.
+- Availability is checked under the lock in the order privacy, inactive, withdrawn, not imported, not eligible.
+- `SetModuleSettings` checks for replacements only on a change from replaceable to fixed. Making a module mandatory re-includes it in every form, inactive owners' included.
+- `SetChoiceListSettings` does not refuse turning a permission off while owners have added or hidden choices.
+- `OwnerCollisions` does not report the questions a replacement keeps from the module it replaces.
+- The worker comparison runs one worker, wipes, then runs three deliveries, so table names match. The late worker waits on the operation row instead of exiting.
+- Changed texts are written with one `CASE` statement per 500 rows.
 
 Conventions used below:
 

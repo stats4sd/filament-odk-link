@@ -10,6 +10,15 @@ return [
         'empty' => 'The file is empty.',
     ],
 
+    // Why an action on a template, a module or a form was refused. No sentence names an owner.
+    'refusals' => [
+        'withdrawn' => 'This template has been withdrawn, so no new form can be made from it.',
+        'not_imported' => 'This template has no imported workbook yet, so no form can be made from it.',
+        'not_eligible' => 'This template is not available to this owner.',
+        'owner_module' => 'This module belongs to an owner, not to the template, so it has no settings to change.',
+        'replacements_exist' => '{1} One owner has replaced this module, so it must stay replaceable.|[2,*] :count owners have replaced this module, so it must stay replaceable.',
+    ],
+
     // One sentence per issue code. The parameters hold text typed by the workbook's author, and for the
     // `central_` codes text from ODK Central: escape the sentence when it is shown as HTML.
     'issues' => [

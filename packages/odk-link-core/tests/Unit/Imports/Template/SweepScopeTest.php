@@ -32,7 +32,8 @@ function contentOutside(Template $template): array
     $mappings = DB::table('odk_data_mappings')->where('template_id', '<>', $template->id);
 
     return [
-        'of owners' => ownerContent(),
+        // Without the forms' selections and stale mark, which the import's form sync writes (FormSyncOnImportTest).
+        'of owners' => ownerContentAnImportLeaves(),
         'modules' => $rows($modules),
         'variants' => $rows($variants),
         'rows' => $rows($surveyRows),

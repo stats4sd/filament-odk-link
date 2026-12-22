@@ -55,7 +55,9 @@ final class OwnerCollisions
             ->whereNull('t.retired_at'), 'o.owner_id')
             ->get(['t.id', 't.key as name', 'o.owner_id']);
 
-        // An owner's question is a row of its own module, or of its replacement of a template module.
+        // An owner's question is a row of its own module, or of its replacement of a template module. A
+        // replacement stands in for the template's content of the module it replaces, so the names it shares
+        // with that module are the replacement, not a collision: only another module's questions collide.
         $questions = $database->table('odk_survey_rows as t')
             ->join('odk_module_variants as tv', 'tv.id', '=', 't.module_variant_id')
             ->join('odk_modules as tm', 'tm.id', '=', 'tv.module_id')
@@ -68,6 +70,7 @@ final class OwnerCollisions
             ->whereNull('tm.owner_id')
             ->whereNull('tv.owner_id')
             ->whereNull('t.retired_at')
+            ->whereColumn('om.id', '<>', 'tm.id')
             ->whereRaw('coalesce(ov.owner_id, om.owner_id) is not null')
             ->when($ownerId !== null, fn (Builder $query) => $query->whereRaw('coalesce(ov.owner_id, om.owner_id) = ?', [$ownerId]))
             ->selectRaw('t.id, t.name, tm.`key` as `in`, coalesce(ov.owner_id, om.owner_id) as owner_id')

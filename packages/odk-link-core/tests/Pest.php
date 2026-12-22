@@ -13,14 +13,15 @@ require_once __DIR__ . '/Support/GuardedActionExpectations.php';
 require_once __DIR__ . '/Support/OperationHelpers.php';
 require_once __DIR__ . '/Support/WorkbookHelpers.php';
 require_once __DIR__ . '/Support/ImportHelpers.php';
+require_once __DIR__ . '/Support/TwoConnections.php';
 
-uses(TestCase::class)->in('Unit', 'Smoke', 'Schema', 'Architecture', 'ArchTest.php', 'ExampleTest.php');
+uses(TestCase::class)->in('Unit', 'Smoke', 'Schema', 'Architecture', 'Performance', 'ArchTest.php', 'ExampleTest.php');
 uses(HeadlessTestCase::class)->in('Headless');
 
 // One `migrate:fresh` per process on the env-driven connection (see
 // RegistersTestMigrationPaths), then a transaction around each test. Tests that
 // issue DDL opt out of the shared schema with the ChangesSchema trait.
-uses(RefreshDatabase::class)->in('Unit', 'Smoke', 'Schema', 'Architecture', 'Headless', 'ArchTest.php', 'ExampleTest.php');
+uses(RefreshDatabase::class)->in('Unit', 'Smoke', 'Schema', 'Architecture', 'Performance', 'Headless', 'ArchTest.php', 'ExampleTest.php');
 
 /**
  * The one skip message for an expectation whose subject is not there yet. It names the finding or

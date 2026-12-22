@@ -45,10 +45,10 @@ The nine abilities all use that table: this app has one permission for viewing a
 | Ability | Covers | Scope it is asked at |
 | --- | --- | --- |
 | `templates.manage` | Importing and editing a template, its workbooks and attachments | Platform for a shared template, the team for a private one |
-| `templates.publish` | Making a template available, withdrawing it, archiving an owner | Platform, or the team for a private template |
+| `templates.publish` | Distributing a template to teams as forms, withdrawing it, archiving an owner | Platform, or the team for a private template |
 | `choiceLists.manage` | A template's choice lists and their settings | Platform, or the team for a private template |
 | `ownerChoices.manage` | A team's own choices and hidden choices | The team |
-| `forms.deploy` | A team's form structure, builds and draft deployment | The team |
+| `forms.deploy` | Creating a team's form of a template, its structure, builds and draft deployment | The team |
 | `forms.publish` | Publishing a team's form, app users and QR codes | The team |
 | `texts.manage` | Labels and translations | Platform for template text, the team for its overrides |
 | `entityLists.manage` | Entity lists and their sync | Platform for a shared list, the team for its own |
@@ -109,7 +109,7 @@ DB_PASSWORD=
 - Roles are global (Spatie teams mode is off); which team a user acts in comes from `team_user`.
 - In tests: `seededUser(ReferenceUsersSeeder::TeamManagerEmail)` (in `tests/Pest.php`) seeds and returns one profile; `seededAdmin()` is the platform admin.
 
-`composer dev` (server, worker and log tail in one) needs Node, because `php artisan dev` runs its process multiplexer through `npx`. The one package job so far is the template import (`ImportTemplateJob`, C3b); no screen starts it yet, so it runs only from code or a test.
+`composer dev` (server, worker and log tail in one) needs Node, because `php artisan dev` runs its process multiplexer through `npx`. The one package job so far is the template import (`ImportTemplateJob`, C3b); no screen starts it yet, so it runs only from code or a test. The same holds for distributing a template and creating a team's form (C3c): `Team::receivesTemplate()` answers yes for every team and every team is active, so `DistributeTemplate` gives each team a form of a shared template.
 
 Optional, for a `.test` domain under Herd: `herd link odk-link-reference` inside `apps/reference`.
 
@@ -147,7 +147,7 @@ Pest with `RefreshDatabase` on MySQL, foreign keys enforced. `phpunit.xml` holds
 
 For a different local server, export the variable for the run (`DB_PORT=3307 DB_PASSWORD=secret vendor/bin/pest`). The core and Filament suites follow the same convention with `odk_link_core_test` and `odk_link_filament_test`. The suite owns its database: `RefreshDatabase` runs `migrate:fresh` on it, so never point `DB_DATABASE` at a database you want to keep.
 
-`phpunit.xml` also carries a fixed `APP_KEY` so CI needs no `.env`, and pins `ODK_URL` and the other `ODK_*` keys to empty so a developer's `.env` with a real server never leaks into the suite. The suite is a smoke layer: the package boots, the host, permission, media and package tables exist, the published package migrations match the package and roll back cleanly, a foreign key is enforced, both panels serve their login pages, the old guest submission route is gone, the four seeded profiles differ in admin panel access, team access, host permissions and notifications, tenancy sends users to their team or 404s a teamless user and a foreign team, the authoriser answers each profile for its own team, another team and the platform, a team's files are served to its viewers and refused to everyone else, and the app passes `odk-link:check` after migrating and installing languages with no `Model::unguard()` anywhere. Tests of removed package behaviour are kept as skipped expectations: `restoreIn('<milestone>', ...)` in `tests/Pest.php` names the milestone that restores each, and `retireWithApproval(...)` marks the ones proposed for deletion.
+`phpunit.xml` also carries a fixed `APP_KEY` so CI needs no `.env`, and pins `ODK_URL` and the other `ODK_*` keys to empty so a developer's `.env` with a real server never leaks into the suite. The suite is a smoke layer: the package boots, the host, permission, media and package tables exist, the published package migrations match the package and roll back cleanly, a foreign key is enforced, both panels serve their login pages, the old guest submission route is gone, the four seeded profiles differ in admin panel access, team access, host permissions and notifications, tenancy sends users to their team or 404s a teamless user and a foreign team, the authoriser answers each profile for its own team, another team and the platform, a team's files are served to its viewers and refused to everyone else, the app passes `odk-link:check` after migrating and installing languages with no `Model::unguard()` anywhere, and (`tests/Feature/Templates`) only the platform admin creates, imports and distributes a shared template while a team manager does so for the team's own, an import travels through the `database` queue to `queue:work --once`, and distribution gives each team its form. Those tests import the core's `template-v1.xlsx` from `vendor/stats4sd/odk-link-core/tests/fixtures/workbooks`, which has a column for `fr-SN`: they add that language themselves. Tests of removed package behaviour are kept as skipped expectations: `restoreIn('<milestone>', ...)` in `tests/Pest.php` names the milestone that restores each, and `retireWithApproval(...)` marks the ones proposed for deletion.
 
 `phpunit.xml` sets `defaultTestSuite="Feature"`. The second suite, `Central`, runs against a real ODK Central, is opt-in and never runs in CI: see [tests/Central/README.md](tests/Central/README.md) for how to run it and for the real-Central runbook with the milestone at which each step becomes an acceptance check.
 

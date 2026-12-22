@@ -340,3 +340,41 @@ Both need `templates.manage` with `Access::Change`. See "Templates and imports" 
 2. Replace any code that attached a workbook to a template with a call to `ImportTemplate`.
 3. Make sure a queue worker runs for operation jobs.
 
+## Part C, milestone C3c: distribution and forms
+
+Nothing is renamed or removed. No migration and no config key is added.
+
+### New actions
+
+| Action | Ability (`Access::Change`) | What it does |
+| --- | --- | --- |
+| `Actions\SetModuleSettings::handle(Actor $by, Module $module, bool $isOptional, bool $isReplaceable, ?string $label = null): Module` | `templates.manage` | A template module's label and its optional and replaceable flags |
+| `Actions\SetChoiceListSettings::handle(Actor $by, ChoiceList $list, bool $ownersMayAdd, bool $ownersMayHide): ChoiceList` | `choiceLists.manage` | Whether owners may add choices to a template list and hide its choices |
+| `Actions\DistributeTemplate::handle(Actor $by, Template $template): DistributionResult` | `templates.publish` | A form for every active owner whose `receivesTemplate()` says yes |
+| `Actions\CreateForm::handle(Actor $by, Template $template, Model&FormOwner $owner): Form` | `forms.deploy` | One owner's form of a template |
+| `Actions\WithdrawTemplate::handle(Actor $by, Template $template): Template` | `templates.publish` | Stops new forms of a template |
+| `Actions\SyncFormWithTemplate::handle(Actor $by, Form $form): FormSyncResult` | `forms.deploy` | Gives one form the modules its template gained |
+
+No ability is added: the nine of C2b are used. See "Distributing a template and creating forms" in the README.
+
+### Behaviour to know about
+
+- **`FormOwner::receivesTemplate()` is now called.** It decides which owners `DistributeTemplate` gives a form and whether `CreateForm` may. It is called while a database transaction is open, up to twice for an owner that gets a form: keep it cheap, free of side effects and free of requests to other servers. `isActiveOwner()` is asked first.
+- **An import now writes to forms.** Each import adds a selection for every new template module to every form of an active owner, and sets `stale_since` and `stale_reason` on the forms of a template it changed. Both happen inside the import's one transaction. It still deploys nothing and starts no other operation.
+- **A private template makes a form for its owner only.** `CreateForm` throws `OwnerMismatch` for any other owner, whoever asks.
+- **Nothing reads the stale mark yet.** Building and deploying a form arrive with C4 and C7.
+- An import that changes many texts now writes them in one statement per 500, not one each.
+
+### New exceptions and translations
+
+`Exceptions\TemplateNotAvailable` (`withdrawn`, `not_imported`, `not_eligible`) and `Exceptions\ModuleSettingsRefused` (`owner_module`, `replacements_exist`). Their messages are `odk-link::import.refusals.{reason}`; republish or extend your translations if you keep copies.
+
+### Bindings
+
+`Imports\Template\FormModuleSynchroniser` is bound to `DatabaseFormModuleSynchroniser`. Do not bind your own.
+
+### Steps
+
+1. Check your owner model's `receivesTemplate()` and `isActiveOwner()`: they now decide who gets a form.
+2. Map `templates.publish`, `choiceLists.manage` and `forms.deploy` in your authoriser if it decides by ability.
+3. Call `DistributeTemplate` after a template's first import, and again when an owner is added.

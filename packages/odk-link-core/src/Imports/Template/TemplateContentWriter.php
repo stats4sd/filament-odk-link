@@ -32,6 +32,8 @@ class TemplateContentWriter
 
     private const int TEXTS_PER_INSERT = 1000;
 
+    private const int TEXTS_PER_UPDATE = 500;
+
     private Connection $database;
 
     private string $now;
@@ -505,6 +507,7 @@ class TemplateContentWriter
 
         $kept = [];
         $inserts = [];
+        $changed = [];
 
         foreach ($this->itemsWithText($workbook, $written) as [$kind, $alias, $itemId, $texts]) {
             foreach ($texts as $text) {
@@ -528,8 +531,7 @@ class TemplateContentWriter
                 $kept[$id] = true;
 
                 if ((string) $existing->texts[$id]->text !== $text->text) {
-                    $this->update('odk_texts', $id, ['text' => $text->text]);
-                    $this->report->count('texts_updated');
+                    $changed[$id] = $text->text;
                 }
             }
         }
@@ -551,10 +553,13 @@ class TemplateContentWriter
             $this->database->table('odk_texts')->whereIn('id', $ids)->delete();
         }
 
+        $this->updateTexts($changed);
+
         foreach (array_chunk($inserts, self::TEXTS_PER_INSERT) as $chunk) {
             $this->database->table('odk_texts')->insert($chunk);
         }
 
+        $this->report->count('texts_updated', count($changed));
         $this->report->count('texts_removed', count($removed));
         $this->report->count('texts_created', count($inserts));
     }
@@ -644,6 +649,29 @@ class TemplateContentWriter
         if ($inserts !== []) {
             $this->database->table('odk_template_attachments')->insert($inserts);
             $this->report->count('attachments_created', count($inserts));
+        }
+    }
+
+    /**
+     * Changed template text, by id, in one statement per chunk: a revised workbook changes a label in every
+     * language at once, and one statement per text would be most of the import's queries.
+     *
+     * @param  array<int, string>  $texts  Text id => its new text.
+     */
+    private function updateTexts(array $texts): void
+    {
+        foreach (array_chunk($texts, self::TEXTS_PER_UPDATE, preserve_keys: true) as $chunk) {
+            $cases = [];
+
+            foreach ($chunk as $id => $text) {
+                array_push($cases, $id, $text);
+            }
+
+            $this->database->update(
+                'update odk_texts set text = case id' . str_repeat(' when ? then ?', count($chunk)) . ' end, updated_at = ?'
+                . ' where id in (' . implode(', ', array_fill(0, count($chunk), '?')) . ')',
+                [...$cases, $this->now, ...array_keys($chunk)],
+            );
         }
     }
 

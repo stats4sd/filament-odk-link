@@ -2,7 +2,7 @@
 
 A headless Laravel package for managing ODK forms from a multi-owner application: questionnaire templates, one form per owner, deployment to ODK Central and the collected data. It has no UI dependency. The Filament admin UI lives in the companion package [`stats4sd/odk-link-filament`](../odk-link-filament/README.md), which requires this one.
 
-**The package is being rebuilt and is not usable for collecting data yet.** What exists today is the foundation: the database schema, its Eloquent models and factories, the host contracts, start-up validation, authorisation, the language list, private file storage with an authorised download route, and the ODK Central session. Template import, form configuration, deployment, pulling submissions and exports are rebuilt milestone by milestone in the [Part C plan](../../docs/plans/2026-12-01-part-c-redesign.md). See "Not rebuilt yet" below.
+**The package is being rebuilt and is not usable for collecting data yet.** What exists today is the foundation: the database schema, its Eloquent models and factories, the host contracts, start-up validation, authorisation, the language list, private file storage with an authorised download route, the ODK Central session, template import, and distributing a template to owners as forms. Form configuration by an owner, deployment, pulling submissions and exports are rebuilt milestone by milestone in the [Part C plan](../../docs/plans/2026-12-01-part-c-redesign.md). See "Not rebuilt yet" below.
 
 ## Requirements
 
@@ -143,6 +143,18 @@ The gate decides in this order:
 
 The nine abilities (`Authorization\Ability`): `templates.manage`, `templates.publish`, `choiceLists.manage`, `ownerChoices.manage`, `forms.deploy`, `forms.publish`, `texts.manage`, `entityLists.manage`, `submissions.view`. Each is asked with `Access::View` or `Access::Change`.
 
+What asks for each today, always with `Access::Change` unless noted:
+
+| Ability | Asked by | Scope |
+| --- | --- | --- |
+| `templates.manage` | `CreateTemplate`, `ImportTemplate`, `InspectTemplateWorkbook`, `SetModuleSettings`, `DeleteTemplate` | Platform for a shared template, the owner for a private one |
+| `templates.publish` | `DistributeTemplate`, `WithdrawTemplate` | Platform for a shared template, the owner for a private one |
+| `choiceLists.manage` | `SetChoiceListSettings` | Platform for a shared template, the owner for a private one |
+| `forms.deploy` | `CreateForm`, `SyncFormWithTemplate`, `DeleteForm` | The owner of the form |
+| `templates.manage`, `forms.deploy` or `submissions.view` | `DownloadFile`, with `Access::View`: the ability of what the file belongs to | The owner of the file's model |
+
+`ownerChoices.manage`, `forms.publish`, `texts.manage` and `entityLists.manage` are asked by nothing yet. `forms.deploy` is the nearest of the nine for creating a form and bringing it in line with its template: neither deploys anything.
+
 The authoriser receives an `AccessRequest` with the ability, the access, the owner whose content is touched (`null` means platform scope: shared rows and admin-only settings) and the row. The core asks again for every owner: an answer at platform scope is never reused for an owner's content.
 
 ```php
@@ -276,6 +288,7 @@ No delete removes content somebody depends on.
 
 - **Operations and deletion safeguards.** See above. The template import is the first feature that starts an operation.
 - **Template import.** `Actions\CreateTemplate` creates an empty template, `Actions\InspectTemplateWorkbook` reports every problem in a workbook without storing anything, and `Actions\ImportTemplate` stores a workbook as a revision and applies it in one queued job. See "Templates and imports".
+- **Distribution and forms.** `Actions\DistributeTemplate` and `Actions\CreateForm` give owners a form of a template, `Actions\SetModuleSettings` and `Actions\SetChoiceListSettings` hold what an administrator decides about a module and a list, `Actions\WithdrawTemplate` stops new forms, and every import keeps the forms in step with the template. See "Distributing a template and creating forms".
 
 - **Schema and models.** 27 models in `Stats4sd\OdkLink\Core\Models`, with factories in `Stats4sd\OdkLink\Core\Database\Factories`. They work with Eloquent's default mass-assignment guard; do not call `Model::unguard()` globally.
 - **Shared and owned rows.** Templates, data tables and entity lists with no owner are shared with every owner; with an owner they are private to it (`Template::visibleTo($owner)`). A row's owner cannot be changed after it is created.
@@ -286,10 +299,10 @@ No delete removes content somebody depends on.
 
 Tracked in the [Part C plan](../../docs/plans/2026-12-01-part-c-redesign.md):
 
-- Distributing a template to owners, creating forms on it and keeping them in step with it (the last step of C3), per-owner form configuration, translation, deployment and publishing to ODK Central. A workbook can be imported; nothing can be built from it yet.
+- Per-owner form configuration (choosing and ordering modules, an owner's own modules, choices and replacements), translation, building a form, deployment and publishing to ODK Central. A form exists and follows its template; nothing can be built from it yet, and nothing reads its stale mark.
 - The check of a workbook by ODK Central itself, which arrives with the rebuilt client in C5. Until then every import records the warning `central_check_skipped`.
 - App users, entity lists, pulling submissions, data tables and exports.
-- Most actions that use the gate: today the file download, the two delete actions, the workbook inspection, `CreateTemplate` and `ImportTemplate` do.
+- Most actions that use the gate: the table under "Authorisation" lists the ones that exist.
 
 ## Templates and imports
 
@@ -387,6 +400,47 @@ A run fails with one of these codes (`odk-link::operations.failures.{code}`): `w
 Events: `Events\TemplateImportCompleted` (after the import commits) and `Events\TemplateImportFailed`. A completed import sends one notification that is not kept (`id` `template_import_completed`) to the person who uploaded, or to the administrators when the system did; a failed one sends the usual failure notification. `TemplateRevision::state()` gives `current`, `imported`, `pending`, `failed` or `abandoned`. Every revision keeps its workbook, served by the download route.
 
 `DeleteTemplate` also removes the data tables and variables an import created for the template, unless another template maps to the table or it holds records.
+
+### Distributing a template and creating forms
+
+A form is one owner's copy of a template's structure: which modules it takes, and in what order. It is created locally and nothing here deploys it or calls ODK Central.
+
+```php
+use Stats4sd\OdkLink\Core\Actions\CreateForm;
+use Stats4sd\OdkLink\Core\Actions\DistributeTemplate;
+use Stats4sd\OdkLink\Core\Actions\SetChoiceListSettings;
+use Stats4sd\OdkLink\Core\Actions\SetModuleSettings;
+use Stats4sd\OdkLink\Core\Actions\SyncFormWithTemplate;
+use Stats4sd\OdkLink\Core\Actions\WithdrawTemplate;
+
+$module = app(SetModuleSettings::class)->handle($actor, $module, isOptional: true, isReplaceable: false, label: 'Crops grown');
+$list = app(SetChoiceListSettings::class)->handle($actor, $list, ownersMayAdd: true, ownersMayHide: false);
+
+$result = app(DistributeTemplate::class)->handle($actor, $template);   // a form for every owner that should have one
+$form = app(CreateForm::class)->handle($actor, $template, $team);      // or for one owner
+
+app(SyncFormWithTemplate::class)->handle($actor, $form);
+app(WithdrawTemplate::class)->handle($actor, $template);
+```
+
+**Module and list settings** are the administrator's and are not in the workbook, so no import sets or resets them. A module starts mandatory and not replaceable, with its key as its label; a list starts with both permissions off. `SetModuleSettings` takes both flags every time and keeps the label when none is given. It throws `Exceptions\ModuleSettingsRefused` for an owner's own module (`owner_module`) and when a module that owners have replaced would stop being replaceable (`replacements_exist`, with the owners in `$ownerIds`). Making an optional module mandatory puts it back into every form that had left it out and marks those forms stale; making a mandatory one optional changes no form. `SetChoiceListSettings` changes what owners may do from now on; it removes nothing an owner already did and marks no form.
+
+**Who gets a form.** `CreateForm` gives one owner a form, and decides in this order:
+
+1. A private template makes a form for its own owner only. For any other owner it throws `OwnerMismatch` before your authoriser is asked.
+2. An inactive owner (`isActiveOwner()` false) is refused with `OwnerInactive`.
+3. A withdrawn template (`withdrawn`), a template with no imported workbook (`not_imported`) and an owner whose `receivesTemplate($template)` says no (`not_eligible`) are refused with `Exceptions\TemplateNotAvailable`; `reason()` is the word in brackets and the message is `odk-link::import.refusals.{reason}`.
+4. An owner has one form per template. Asking again returns the form it has, unchanged.
+
+The new form takes the template's title and has one selection for each module of the template, in the template's order: mandatory modules included, optional ones left out.
+
+`DistributeTemplate` does that for every owner of the configured owner model (for a private template, its one owner). It needs `templates.publish` once, on the template, not `forms.deploy` for each owner. One owner that is refused does not stop the others: the `DistributionResult` has the ids of the forms `created`, and counts of owners that already had one (`existing`), were `notEligible` or were `inactive`. It is safe to run again, which is also how an owner added later gets its form. It runs in the request, with a constant number of queries for owners that get nothing and a handful per form created; for many thousands of owners call it from a queued job of your own.
+
+`WithdrawTemplate` sets `withdrawn_at`: no new form can be made. Existing forms, their deployments and their data are untouched, and the template can still be imported into.
+
+**Keeping forms in step.** When an import adds a module to the template, every form of an active owner gets a selection for it in the same transaction, placed immediately after the nearest earlier template module the form has (first when there is none), included unless the module is optional. Nothing the owner arranged is touched: selections are never removed, re-included or reordered, and a module the owner left out stays out. A module that left the workbook while forms select it is retired and stays in those forms until the owner takes it out. The forms of an inactive owner, or of an owner your application no longer returns, are passed over and caught up by the first import after the owner is active again. `SyncFormWithTemplate` does the same for one form on request, and changes nothing when the form is already in step.
+
+**Stale forms.** `odk_forms.stale_since` and `stale_reason` say that a form's deployed version may no longer match its template: `template_import` when an import changed the template or gave the form a module, `module_settings` when a module became mandatory. The earliest unresolved change wins; a later one does not move it. An upload that changes nothing marks no form. Building a form (C4) clears the mark. The counters `forms_synced`, `forms_skipped_inactive` and `forms_marked` of an import's operation say what happened.
 
 ## Testing
 

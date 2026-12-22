@@ -10,13 +10,16 @@ use Stats4sd\OdkLink\Core\Imports\Workbook\WorkbookUpload;
 use Stats4sd\OdkLink\Core\Jobs\ImportTemplateJob;
 use Stats4sd\OdkLink\Core\Models\Choice;
 use Stats4sd\OdkLink\Core\Models\ChoiceList;
+use Stats4sd\OdkLink\Core\Models\Form;
 use Stats4sd\OdkLink\Core\Models\Language;
 use Stats4sd\OdkLink\Core\Models\Module;
 use Stats4sd\OdkLink\Core\Models\Operation;
 use Stats4sd\OdkLink\Core\Models\SurveyRow;
 use Stats4sd\OdkLink\Core\Models\Template;
+use Stats4sd\OdkLink\Core\Models\TemplateRevision;
 use Stats4sd\OdkLink\Core\Operations\Operations;
 use Stats4sd\OdkLink\Core\Operations\OperationStatus;
+use Stats4sd\OdkLink\Core\Tests\Models\Team;
 use Stats4sd\OdkLink\Core\Tests\Models\User;
 
 /** The tables an import writes content to. Revisions, operations and forms are not content. */
@@ -213,4 +216,111 @@ function ownerContent(): array
         'mappings' => $rows(DB::table('odk_data_mappings')->whereNotNull('owner_id')),
         'builds' => $rows(DB::table('odk_form_builds')),
     ];
+}
+
+/**
+ * The owner content a successful import must leave exactly as stored: all of it except what the import's own
+ * form sync writes, which is a new selection row, the position of an existing one and a form's stale mark.
+ * `ownerSelections()` holds the import to what it may not change there.
+ *
+ * @return array<string, array<int, array<string, mixed>>>
+ */
+function ownerContentAnImportLeaves(): array
+{
+    $content = ownerContent();
+    unset($content['form modules']);
+
+    foreach ($content['forms'] as &$form) {
+        unset($form['stale_since'], $form['stale_reason']);
+    }
+
+    return $content;
+}
+
+/**
+ * What each owner chose for its form: the selections in the form's order, as `module key` or `!module key`
+ * for one left out. An owner's own module is `own:` and its key.
+ *
+ * @return array<int, list<string>> Form id => its selections.
+ */
+function ownerSelections(): array
+{
+    $selections = [];
+
+    $rows = DB::table('odk_form_modules as fm')
+        ->join('odk_modules as m', 'm.id', '=', 'fm.module_id')
+        ->orderBy('fm.form_id')->orderBy('fm.position')->orderBy('fm.id')
+        ->get(['fm.form_id', 'fm.included', 'm.key', 'm.owner_id']);
+
+    foreach ($rows as $row) {
+        $selections[(int) $row->form_id][] = ($row->included ? '' : '!') . ($row->owner_id === null ? '' : 'own:') . $row->key;
+    }
+
+    return $selections;
+}
+
+/** The selections of one form, as `ownerSelections()` gives them. */
+function selectionsOf(Form $form): array
+{
+    return ownerSelections()[$form->getKey()] ?? [];
+}
+
+/** The given selections without the modules named: what is left must be in the order it was in. */
+function selectionsWithout(array $selections, string ...$keys): array
+{
+    return array_values(array_filter($selections, fn (string $selection): bool => ! in_array(ltrim($selection, '!'), $keys, true)));
+}
+
+/**
+ * A template that has been imported, as far as distribution can tell, with these modules in this order. Made
+ * by the factories, for the tests of forms that do not need a workbook's content. A key written `?key` is an
+ * optional module.
+ *
+ * @param  list<string>  $keys
+ * @param  array<string, mixed>  $attributes  For the template factory, `owner_id` for a private template.
+ */
+function templateWithModules(array $keys = ['household', 'crops', 'closing'], array $attributes = []): Template
+{
+    $template = Template::factory()->create($attributes);
+    $revision = TemplateRevision::factory()->imported()->create(['template_id' => $template->id]);
+    $template->forceFill(['current_revision_id' => $revision->id])->save();
+
+    foreach ($keys as $index => $key) {
+        addTemplateModule($template, $key, $index + 1);
+    }
+
+    return $template;
+}
+
+/**
+ * Adds a module to the template at that position, as an import of a workbook with a new module does: the
+ * template modules from there on move down by one. `?key` makes it optional.
+ */
+function addTemplateModule(Template $template, string $key, int $position): Module
+{
+    Module::query()->where('template_id', $template->id)->whereNull('owner_id')->where('position', '>=', $position)->increment('position');
+
+    return Module::factory()->create([
+        'template_id' => $template->id,
+        'key' => ltrim($key, '?'),
+        'label' => ltrim($key, '?'),
+        'position' => $position,
+        'is_optional' => str_starts_with($key, '?'),
+    ]);
+}
+
+/**
+ * Runs the closure while the host's owner model no longer returns the team, as after the host soft-deleted
+ * it: the row is still there for the foreign keys, and no query of the owner model finds it.
+ */
+function asIfTeamWereGone(Team $team, Closure $work): mixed
+{
+    Team::addGlobalScope('gone', fn ($teams) => $teams->where('teams.id', '<>', $team->getKey()));
+
+    try {
+        return $work();
+    } finally {
+        // Drops the scope: the model boots again, without it, on its next use.
+        Team::clearBootedModels();
+    }
 }
