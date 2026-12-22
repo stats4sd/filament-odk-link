@@ -111,6 +111,34 @@ it('lists projects and the actors that hold a role on a form in the documented s
     expectCentralShape('form-assignments-by-role', $api->get(SYNTHETIC_FORM . '/assignments/app-user')->json());
 });
 
+it('lists app users, and refuses the key of a revoked one, in the documented shapes', function () {
+    $api = centralApi();
+    uploadFormToCentral(7, 'template-v1.xlsx', publish: true);
+    $appUser = $api->post('/projects/7/app-users', ['displayName' => 'Synthetic Shared Device']);
+    $api->post(SYNTHETIC_FORM . "/assignments/app-user/{$appUser->json('id')}");
+
+    $listed = $api->get('/projects/7/app-users');
+    $api->delete("/projects/7/app-users/{$appUser->json('id')}");
+    $refused = Http::get("https://central.test/v1/key/{$appUser->json('token')}" . SYNTHETIC_FORM);
+
+    expectCentralShape('app-users-list', $listed->json());
+    expectCentralShape('problem-403.1', $refused->json());
+    expect([$refused->status(), $refused->json('code')])->toBe([403, 403.1])
+        ->and($api->get('/projects/7/app-users')->json())->toBe([]);
+});
+
+it('refuses a repeated assignment with the documented code', function () {
+    $api = centralApi();
+    uploadFormToCentral(7, 'template-v1.xlsx', publish: true);
+    $appUser = $api->post('/projects/7/app-users', ['displayName' => 'Synthetic Shared Device']);
+    $api->post(SYNTHETIC_FORM . "/assignments/app-user/{$appUser->json('id')}");
+
+    $repeated = $api->post(SYNTHETIC_FORM . "/assignments/app-user/{$appUser->json('id')}");
+
+    expectCentralShape('problem-409.3', $repeated->json());
+    expect([$repeated->status(), $repeated->json('code')])->toBe([409, 409.3]);
+});
+
 it('refuses a form id the project already has in the documented shape', function () {
     uploadFormToCentral(7, 'template-v1.xlsx');
 

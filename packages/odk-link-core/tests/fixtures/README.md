@@ -95,4 +95,5 @@ Each is the same small valid workbook (module `people`; `full_name`, `age`, `con
 | `form.json`, `form-draft.json`, `form-fields.json`, `form-draft-attachments.json` | Documented |
 | `entity-list.json`, `entity.json`, `odata-entities.json` | Documented |
 | `projects-list.json`, `form-assignments-by-role.json`, `problem-409.3.json` | Documented, not yet recorded (C5). The fake answers in these shapes |
+| `app-users-list.json`, `problem-403.1.json` | Documented, not yet recorded (C5b). The list carries a token: the value is sixty-four zeros, never a real one. The status and code of the 403 for a revoked app user's key were recorded in round two; its message was not |
 | `problem-400.15.json`, `problem-400.16.json` | Documented, not yet recorded (C5). The fake does not convert workbooks: a test injects the body with `failNext(details: …)`, and `Unit/Central/CentralWorkbookCheckerTest` reads the fixture for it |

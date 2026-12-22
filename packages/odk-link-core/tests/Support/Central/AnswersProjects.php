@@ -49,6 +49,17 @@ trait AnswersProjects
         return $this;
     }
 
+    /**
+     * What "Revoke access" does in ODK Central: the app user's session is ended, so its token is gone, and
+     * the app user itself is still listed. Documented, not recorded.
+     */
+    public function endAppUserSession(int $actorId): static
+    {
+        $this->appUsers[$actorId]['token'] = null;
+
+        return $this;
+    }
+
     public function roleId(string $systemName): int
     {
         return $this->roleIds[$systemName];

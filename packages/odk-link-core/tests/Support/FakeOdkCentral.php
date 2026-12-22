@@ -47,6 +47,8 @@ use Stats4sd\OdkLink\Core\Tests\Support\Central\AnswersSubmissions;
  * - Session, project, app user, assignment, form, draft, form attachment, field, version, dataset
  *   and entity bodies; `{"success": true}` acknowledgements; the 409.3 and 409.15 conflicts; the actors
  *   of `…/assignments/{role}`; the `details` of the 400.15 and 400.16 conversion problems.
+ * - An app user whose access was revoked ("Revoke access" ends its session) stays listed with a null
+ *   token: `endAppUserSession()`.
  * - The `$skiptoken` inside `@odata.nextLink`. It is opaque: follow the link, never build one.
  * - Error `message` texts. Assert on `code`, which is the contract; the wording here is approximate.
  * - `hash`, `sha`, `sha256`, `enketoId` and `draftToken` are synthetic digests of the uploaded bytes.

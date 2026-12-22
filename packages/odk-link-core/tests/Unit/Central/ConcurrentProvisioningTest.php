@@ -8,13 +8,16 @@
  *
  * It runs outside the suite's wrapping transaction and deletes every row it commits. No threads, no child
  * processes and no sleeps: the second connection acts from inside a request of the first, and the only wait is
- * a one-second wait for the named lock. The shared app user's half of this file arrives with C5b.
+ * a one-second wait for the named lock. The second half of the file is the same for the shared app user.
  */
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Stats4sd\OdkLink\Core\Central\AppUserProvisioner;
 use Stats4sd\OdkLink\Core\Central\ProjectProvisioner;
+use Stats4sd\OdkLink\Core\Enums\AppUserScope;
 use Stats4sd\OdkLink\Core\Exceptions\ProvisioningRefused;
+use Stats4sd\OdkLink\Core\Models\AppUser;
 use Stats4sd\OdkLink\Core\Models\Project;
 use Stats4sd\OdkLink\Core\Support\ProvisioningLock;
 use Stats4sd\OdkLink\Core\Tests\Models\Team;
@@ -156,5 +159,56 @@ it('lets two first callers converge on one project', function () {
     Log::shouldHaveReceived('warning')->once()->with(
         'An ODK Central project was created for an owner that already had one. It is left unused.',
         ['owner_key' => $this->team->id, 'used' => $other->central_project_id, 'unused' => $unused[0]],
+    );
+});
+
+it('makes a second first caller for the shared app user wait: it finds the first caller\'s and creates none', function () {
+    waitOneSecondForProvisioning();
+    $project = app(ProjectProvisioner::class)->ensure($this->team);
+    $secondCaller = null;
+    $this->central->duringNext('POST', '/projects/*/app-users', function () use (&$secondCaller) {
+        try {
+            asSecondRequest(fn () => app(AppUserProvisioner::class)->shared(Team::query()->findOrFail($this->team->id)));
+        } catch (ProvisioningRefused $refused) {
+            $secondCaller = $refused->reason();
+        }
+    });
+
+    $appUser = app(AppUserProvisioner::class)->shared($this->team);
+
+    expect($secondCaller)->toBe('provisioning_busy')
+        ->and($this->central->requests('POST', '/projects/*/app-users'))->toHaveCount(1)
+        ->and(asSecondRequest(fn () => app(AppUserProvisioner::class)->shared(Team::query()->findOrFail($this->team->id)))->only(['id', 'central_id']))
+        ->toBe($appUser->only(['id', 'central_id']))
+        ->and(AppUser::query()->count())->toBe(1)
+        ->and(centralApi()->get("/projects/{$project->central_project_id}/app-users")->json())->toHaveCount(1);
+});
+
+it('lets two first callers converge on one shared app user', function () {
+    loseTheProvisioningLock();
+    $project = app(ProjectProvisioner::class)->ensure($this->team);
+    Log::spy();
+    $other = null;
+    $this->central->duringNext('POST', '/projects/*/app-users', function () use (&$other) {
+        $other = asSecondRequest(fn () => app(AppUserProvisioner::class)->shared(Team::query()->findOrFail($this->team->id)));
+    });
+
+    $appUser = app(AppUserProvisioner::class)->shared($this->team);
+
+    $onCentral = array_column(centralApi()->get("/projects/{$project->central_project_id}/app-users")->json(), 'id');
+    $unused = array_values(array_diff($onCentral, [$other->central_id]));
+
+    expect($appUser->getKey())->toBe($other->getKey())
+        ->and($appUser->central_id)->toBe($other->central_id)
+        ->and($appUser->token)->toBe($other->token)
+        // One live shared row: the unique key let one insert win, and the guarded update one app user.
+        ->and(AppUser::query()->where('scope', AppUserScope::Owner)->count())->toBe(1)
+        // Both created one on ODK Central. Nothing was deleted there: the unused one reaches no form.
+        ->and($onCentral)->toHaveCount(2)
+        ->and($this->central->requests('DELETE'))->toBe([]);
+
+    Log::shouldHaveReceived('warning')->once()->with(
+        'An ODK Central app user was created for a row that already had one. It is left unused.',
+        ['central_project_id' => $project->central_project_id, 'used' => $other->central_id, 'unused' => $unused[0]],
     );
 });

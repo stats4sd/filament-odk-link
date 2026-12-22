@@ -1,0 +1,16 @@
+{
+  "source": "documented in the ODK Central API reference, not yet recorded; each app user is listed with its token, which is null once its access was revoked, and a deleted app user is not listed",
+  "request": "GET /v1/projects/7/app-users",
+  "body": [
+    {
+      "projectId": 7,
+      "id": 101,
+      "type": "field_key",
+      "displayName": "Synthetic Shared Device",
+      "createdAt": "2026-06-01T10:01:00.000Z",
+      "updatedAt": null,
+      "deletedAt": null,
+      "token": "0000000000000000000000000000000000000000000000000000000000000000"
+    }
+  ]
+}
