@@ -14,6 +14,14 @@ An opt-in Pest suite that drives a real ODK Central from the reference app. It e
 
 The suite uses no database and none of the package code yet. Later milestones add steps that go through the application (see the runbook); those will need the MySQL test database as well.
 
+## Local Docker instance for C5 onward
+
+On this machine, reuse the `central` Compose project in `/data/projects/central`. Set `ODK_E2E_URL=https://central.test:8443` (port 443 is closed). On 2026-12-22, PHP and Enketo reached Central v2026.3.1 over trusted HTTPS. Authentication and project creation remain unverified.
+
+1. From the host, run `curl -fsS https://central.test:8443/version.txt`. If sandbox networking blocks access, request host access. Keep TLS verification enabled.
+2. Confirm the instance holds only test data. Supply `ODK_E2E_USERNAME` and `ODK_E2E_PASSWORD` for a dedicated web user able to create and delete projects. Keep credentials out of Git and logs.
+3. Run the Central suite below. Confirm the smoke test passes without a skip and cleans up its own `odk-link-e2e-` project.
+
 ## Running it
 
 Use a Central you can afford to break: a local Docker install or a dedicated test server, with a web user kept for this purpose. Do not use a server that holds real data. A run killed part-way can leave a project behind; anything named `odk-link-e2e-…` is safe to delete by hand.
