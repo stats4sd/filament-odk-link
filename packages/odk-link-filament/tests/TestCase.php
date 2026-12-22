@@ -75,6 +75,9 @@ class TestCase extends Orchestra
     {
         // A fresh vendor/ has no testbench skeleton .env, so pin a key for anything that encrypts (Livewire, sessions).
         config()->set('app.key', 'base64:' . base64_encode(str_repeat('a', 32)));
+        // A long-lived vendor/ can hold a skeleton .env that selects the database cache and queue, whose tables the test database lacks.
+        config()->set('cache.default', 'array');
+        config()->set('queue.default', 'sync');
         config()->set('odk-link.models.form_owner', Team::class);
         config()->set('odk-link.models.user_model', User::class);
         config()->set('odk-link.odk.url', '');
