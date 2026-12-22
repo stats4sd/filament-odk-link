@@ -19,6 +19,22 @@ class MarkFormsStale
 
     public const string MODULE_SETTINGS = 'module_settings';
 
+    public const string MODULE_SELECTION = 'module_selection';
+
+    public const string MODULE_REPLACEMENT = 'module_replacement';
+
+    public const string OWNER_QUESTIONS = 'owner_questions';
+
+    public const string OWNER_CHOICES = 'owner_choices';
+
+    public const string HIDDEN_CHOICES = 'hidden_choices';
+
+    public const string OWNER_TEXT = 'owner_text';
+
+    public const string OWNER_LANGUAGES = 'owner_languages';
+
+    public const string DATA_MAPPING = 'data_mapping';
+
     /**
      * Every form of the template, except the ones named.
      *
@@ -32,6 +48,16 @@ class MarkFormsStale
             ->when($exceptFormIds !== [], fn (Builder $query) => $query->whereNotIn('id', $exceptFormIds));
 
         return $this->mark($forms, $reason);
+    }
+
+    /**
+     * Every form of the owner, whatever its template.
+     *
+     * @return int The forms newly marked.
+     */
+    public function forOwner(int $ownerId, string $reason): int
+    {
+        return $this->mark((new Form)->getConnection()->table('odk_forms')->where('owner_id', $ownerId), $reason);
     }
 
     /**

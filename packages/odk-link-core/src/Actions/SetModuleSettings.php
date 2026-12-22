@@ -65,7 +65,7 @@ class SetModuleSettings
                     ->whereNotNull('owner_id')
                     ->orderBy('owner_id')
                     ->pluck('owner_id')
-                    ->map(intval(...))
+                    ->map(fn (mixed $id): int => (int) $id)
                     ->all();
 
                 if ($replacedBy !== []) {
@@ -94,7 +94,7 @@ class SetModuleSettings
     private function includeEverywhere(Module $module): void
     {
         $leftOut = $module->getConnection()->table('odk_form_modules')->where('module_id', $module->getKey())->where('included', false);
-        $formIds = (clone $leftOut)->orderBy('form_id')->pluck('form_id')->map(intval(...))->all();
+        $formIds = (clone $leftOut)->orderBy('form_id')->pluck('form_id')->map(fn (mixed $id): int => (int) $id)->all();
 
         if ($formIds === []) {
             return;

@@ -72,3 +72,19 @@ it('recognizes aliases fully qualified calls and executable strings while ignori
 
     expect(ShippingBoundary::violations('<?php // use App\\Models\\Team;' . "\n" . '/** Filament\\Facades\\Filament */'))->toBe([]);
 });
+
+/*
+ * `Collection::map()` passes the key as the second argument, which `intval()` takes as the number base:
+ * `collect(['5', '7'])->map(intval(...))` is `[5, 0]`. Cast in a closure instead.
+ */
+it('never maps a collection with a native function that takes a second argument', function () {
+    $violations = [];
+
+    foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator(dirname(__DIR__) . '/src')) as $file) {
+        if ($file->isFile() && $file->getExtension() === 'php' && preg_match('/->map\((intval|round|trim|explode|json_decode)\(\.\.\.\)\)/', (string) file_get_contents($file->getPathname())) === 1) {
+            $violations[] = $file->getFilename();
+        }
+    }
+
+    expect($violations)->toBe([]);
+});

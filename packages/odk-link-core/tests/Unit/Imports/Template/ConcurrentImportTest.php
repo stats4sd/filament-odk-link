@@ -20,11 +20,13 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Spatie\MediaLibrary\MediaCollections\Events\MediaHasBeenAddedEvent;
+use Stats4sd\OdkLink\Core\Actions\AddOwnerChoice;
 use Stats4sd\OdkLink\Core\Actions\CreateForm;
 use Stats4sd\OdkLink\Core\Actions\ImportTemplate;
 use Stats4sd\OdkLink\Core\Actions\SyncFormWithTemplate;
 use Stats4sd\OdkLink\Core\Authorization\Actor;
 use Stats4sd\OdkLink\Core\Exceptions\OperationAlreadyRunning;
+use Stats4sd\OdkLink\Core\Models\ChoiceList;
 use Stats4sd\OdkLink\Core\Models\Form;
 use Stats4sd\OdkLink\Core\Models\Operation;
 use Stats4sd\OdkLink\Core\Models\Template;
@@ -260,4 +262,44 @@ it('lets two owners\' forms be made at the same time, and makes an import wait f
         ->and($form->owner_id)->toBe($team->id)
         ->and(DB::table('odk_forms')->count())->toBe(2)
         ->and(uploadsStored())->toBe(['revisions' => 1, 'media' => 1, 'files' => 1]);
+});
+
+it('makes an owner\'s change to its form wait for a running import, and lets it through once the import commits', function () {
+    $template = importedTemplate();
+    $team = Team::factory()->create();
+    $form = app(CreateForm::class)->handle(Actor::system('package test'), $template, $team);
+    $list = baseList($template, 'crop_list');
+    DB::table('odk_choice_lists')->where('id', $list->id)->update(['owners_may_add' => true]);
+    $seen = [];
+
+    $addChoice = fn (Template $template) => app(AddOwnerChoice::class)->handle(
+        Actor::system('package test'),
+        Form::query()->findOrFail($form->id),
+        ChoiceList::query()->findOrFail($list->id),
+        'fonio',
+    );
+
+    // The owner's change takes the template's shared lock first, which the import holds exclusively.
+    pauseAfterWriting(function () use ($template, $addChoice, &$seen) {
+        onSecondConnection($template, function (Template $template) use ($addChoice, &$seen) {
+            try {
+                $addChoice($template);
+                $seen['add choice'] = 'written';
+            } catch (QueryException $exception) {
+                $seen['add choice'] = $exception->errorInfo[1];
+            }
+
+            $seen['owner choices'] = DB::table('odk_choices')->whereNotNull('owner_id')->count();
+        });
+    });
+
+    $operation = importWorkbook($template, workbookPath('template-v2.xlsx'));
+
+    expect($operation->status)->toBe(OperationStatus::Succeeded)
+        ->and($seen)->toBe(['add choice' => 1205, 'owner choices' => 0]);
+
+    $choice = onSecondConnection($template, $addChoice);
+
+    expect($choice->name)->toBe('fonio')
+        ->and(DB::table('odk_choices')->whereNotNull('owner_id')->count())->toBe(1);
 });
