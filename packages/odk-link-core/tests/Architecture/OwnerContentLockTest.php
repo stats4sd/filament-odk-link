@@ -33,5 +33,8 @@ function ownerContentActions(): array
 {
     return [
         'SetFormModules', 'AddOwnerChoice', 'UpdateOwnerChoice', 'DeleteOwnerChoice', 'HideChoice', 'UnhideChoice', 'SetOwnerText',
+        'CopyModuleForOwner', 'ReplaceModule', 'ImportModuleReplacement', 'DiscardReplacement', 'ConfirmReplacement',
+        'CreateOwnerModule', 'UpdateOwnerModule', 'DeleteOwnerModule', 'AddOwnerQuestion', 'UpdateOwnerQuestion', 'DeleteOwnerQuestion',
+        'CreateOwnerChoiceList', 'DeleteOwnerChoiceList',
     ];
 }

@@ -2,7 +2,7 @@
 
 A headless Laravel package for managing ODK forms from a multi-owner application: questionnaire templates, one form per owner, deployment to ODK Central and the collected data. It has no UI dependency. The Filament admin UI lives in the companion package [`stats4sd/odk-link-filament`](../odk-link-filament/README.md), which requires this one.
 
-**The package is being rebuilt and is not usable for collecting data yet.** What exists today is the foundation: the database schema, its Eloquent models and factories, the host contracts, start-up validation, authorisation, the language list, private file storage with an authorised download route, the ODK Central session, template import, distributing a template to owners as forms, and an owner's choices about its form (modules, choices, languages, wording) with form resolution and validation. An owner's own modules and questions, deployment, pulling submissions and exports are rebuilt milestone by milestone in the [Part C plan](../../docs/plans/2026-12-01-part-c-redesign.md). See "Not rebuilt yet" below.
+**The package is being rebuilt and is not usable for collecting data yet.** What exists today is the foundation: the database schema, its Eloquent models and factories, the host contracts, start-up validation, authorisation, the language list, private file storage with an authorised download route, the ODK Central session, template import, distributing a template to owners as forms, and an owner's choices about its form (modules, replacements, its own modules and questions, choices, languages, wording) with form resolution and validation. Deployment, pulling submissions and exports are rebuilt milestone by milestone in the [Part C plan](../../docs/plans/2026-12-01-part-c-redesign.md). See "Not rebuilt yet" below.
 
 ## Requirements
 
@@ -306,7 +306,7 @@ No delete removes content somebody depends on.
 
 Tracked in the [Part C plan](../../docs/plans/2026-12-01-part-c-redesign.md):
 
-- An owner's own modules, questions and replacements of template modules, the translation file round trip, building a form, deployment and publishing to ODK Central. A form can be configured, resolved and validated; nothing can be built from it yet, and nothing reads its stale mark.
+- The translation file round trip, building a form, deployment and publishing to ODK Central. A form can be configured, resolved and validated; nothing can be built from it yet, and nothing reads its stale mark.
 - The check of a workbook by ODK Central itself, which arrives with the rebuilt client in C5. Until then every import records the warning `central_check_skipped`.
 - App users, entity lists, pulling submissions, data tables and exports.
 - Most actions that use the gate: the table under "Authorisation" lists the ones that exist.
@@ -460,6 +460,24 @@ Each owner has one form per template. These actions change what that form is bui
 | `HideChoice`, `UnhideChoice` | `ownerChoices.manage` | Leaves a template choice out of this owner's form, in a list that allows it |
 | `SetOwnerLanguages` | `forms.manage` | The languages of all the owner's forms, in order (takes the owner, not a form) |
 | `SetOwnerText` | `texts.manage` | The owner's wording of one label, hint or message in one language; `null` removes it |
+| `CopyModuleForOwner` | `forms.manage` | Starts the owner's replacement of a replaceable module as a copy of the template's, for the owner's users to edit |
+| `ReplaceModule`, `ImportModuleReplacement` | `forms.manage` | Gives the owner its own content for a module, whole: as a `Forms\ModuleContent`, or from an uploaded workbook |
+| `DiscardReplacement`, `ConfirmReplacement` | `forms.manage` | Goes back to the template's content, or keeps the replacement over a template module that has changed since |
+| `CreateOwnerModule`, `UpdateOwnerModule`, `DeleteOwnerModule` | `forms.manage` | A module of the owner's own, in its form only |
+| `AddOwnerQuestion`, `UpdateOwnerQuestion`, `DeleteOwnerQuestion` | `forms.manage` | One question of content the owner's users maintain |
+| `CreateOwnerChoiceList`, `DeleteOwnerChoiceList` | `forms.manage` | A choice list of the owner's own, for its own questions |
+
+A replacement is `managed_by` the `team` (its users edit it question by question) or the `host` (your application generates it and replaces it whole; the question actions refuse it). Listen for `Events\ModuleReplacementChanged` to react to a replacement being made, changed or discarded.
+
+```php
+$content = new ModuleContent([
+    new ModuleRow(name: 'village', type: 'select_one villages', columns: ['required' => 'yes'], extra: [], texts: ['label' => ['en' => 'Village']]),
+]);
+
+app(ReplaceModule::class)->handle($actor, $form, $module, $content); // refused with every fault in $e->problems
+```
+
+`SetDataMapping::handle($actor, $template, $path, $table)` (`templates.manage`) sends the answers of the template's top level (`''`) or of a repeat (`/crop_rep`) to a data table you choose instead of the default one.
 
 A refusal the user can act on is an `Exceptions\OwnerContentRefused` with a `reason()` and a translated message (`odk-link::forms.refusals.*`).
 

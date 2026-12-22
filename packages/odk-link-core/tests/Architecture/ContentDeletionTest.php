@@ -4,12 +4,14 @@
  * C3 design, section 5: base content is removed in two places only. The import's sweep removes what left
  * the workbook, by id; the delete actions remove a whole template or form. Nothing else in the package
  * issues a delete against a content table, so nothing else has to prove it cannot reach an owner's rows.
+ *
+ * `SetDataMapping` (C4) removes the default data table a mapping leaves behind, by the import's own rule.
  */
 
 it('deletes from a content table only in the import and in the delete actions', function () {
     $root = dirname(__DIR__, 2);
     $tables = 'odk_modules|odk_module_variants|odk_survey_rows|odk_choice_lists|odk_choices|odk_hidden_choices|odk_texts|odk_template_attachments|odk_data_mappings|odk_data_tables|odk_variables';
-    $allowed = ['src/Imports/Template/', 'src/Deletion/', 'src/Actions/DeleteTemplate.php', 'src/Actions/DeleteForm.php'];
+    $allowed = ['src/Imports/Template/', 'src/Deletion/', 'src/Actions/DeleteTemplate.php', 'src/Actions/DeleteForm.php', 'src/Actions/SetDataMapping.php'];
     $violations = [];
 
     foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator("{$root}/src")) as $file) {

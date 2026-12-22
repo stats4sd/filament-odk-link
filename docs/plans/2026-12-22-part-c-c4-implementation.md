@@ -1,8 +1,22 @@
 # Part C, milestone C4: implementation design
 
-**Status**: In Progress
+**Status**: Completed
 
-Design written 2026-12-22. C4a (module selection, owner choices, hidden choices, languages, owner text, resolution and validation) is built on `part-c/c4a-owner-content`. C4b (replacements, an owner's own modules, questions and lists, data mapping, the scenario test, the ledger and the change log) is left, on `part-c/c4b-modules-and-mappings`.
+Change log: [docs/change-logs/2026-12-22-part-c-c4-owner-content.md](../change-logs/2026-12-22-part-c-c4-owner-content.md).
+
+**As built.** Where the code differs from the sections below:
+
+- **Section 1.** `ModuleContent`, `ModuleRow` and `ModuleContentStore` landed in C4a, because `SetOwnerText` recomputes the content hash of an owner's variant. The C4b refusal reasons and sentences landed in C4a too.
+- **Section 7.** One class, `Forms\ModuleContentStore`, reads and writes a variant's rows; there is no separate reader, writer or `QuestionData`. A question is given as a `Forms\ModuleRow`. `AddOwnerQuestion` takes the name of the row to follow (`?string $after`), not a row. `CreateOwnerModule::handle(by, form, key, label, ?Module $after, ManagedBy)`.
+- **Section 7.** `ReplaceModule` does not compare hashes to detect "nothing changed": the store writes only what differs and says whether it wrote, which also covers text changed with `SetOwnerText` since the content was last given.
+- **Section 7.** Text: whole content (`ReplaceModule`, `ImportModuleReplacement`) writes the text it gives and keeps the owner's text it does not mention on a row that stays. `UpdateOwnerQuestion` makes that one question's text exactly what is given.
+- **Section 7.** `ReplaceModule` on an owner's own module stores the content and may leave it empty. `DiscardReplacement` and `ConfirmReplacement` on an own module are `no_replacement`.
+- **Section 7.** `CreateOwnerChoiceList` marks nothing: a list no question uses changes nothing a form is built from.
+- **Section 7.** `UpdateOwnerQuestion` checks the form for the new name only when the name changes.
+- **Section 8.** `FormDefinition::toArray()` is not built: the build manifest of C6 decides its shape. `DefinitionProblem::message()` uses `trans_choice()` when a problem has a `count`.
+- **Section 8.** A module with no variant at all resolves to nothing (it cannot happen through the actions). `entity_list` attachments are not reported as missing: C6 and C8 decide.
+- **Section 10.** There is no single dataset over every mutation: each action's own test file holds its guard, other-owner, marking and no-op cases, and `tests/Architecture/OwnerContentLockTest.php` holds the list of actions to `OwnerContent`.
+- **Section 11.** Every default was taken.
 
 Implementation design for [C4 of the Part C plan](2026-12-01-part-c-redesign.md#c4-owner-actions-and-form-resolution). It turns [section 5 of the target design](2026-11-27-target-design.md#5-resolve-translate-and-validate), through validation, into classes, signatures, rules and tests, on what [C2](2026-12-21-part-c-c2-implementation.md) and [C3](2026-12-21-part-c-c3-implementation.md) built. Acceptance is in the [requirements ledger](2026-11-27-hotfix-requirements-ledger.md) (L06–L08, L10, L21, L24, L25, L40, L50, L51, L66, L69, L71, L75, L78, L81, L86). The findings it closes are F5, F6, F12, F13, F19, F33 and F35 of the [round-two review](../code-reviews/2026-12-01-package-review-round-2.md).
 

@@ -1,77 +1,49 @@
 <?php
 
-/** The bodies document the expected behaviour of code removed in C2a; each is re-pointed at the new models at the milestone its skip names. */
+/*
+ * L21, L24: which content stands for a module in an owner's form. The template's, unless the module may be
+ * replaced and the owner has a replacement.
+ */
 
-use Illuminate\Support\Facades\DB;
-use Stats4sd\OdkLink\Core\Models\OdkLink\Xlsform;
-use Stats4sd\OdkLink\Core\Models\OdkLink\XlsformModuleVersion;
-use Stats4sd\OdkLink\Core\Models\OdkLink\XlsformTemplate;
+use Stats4sd\OdkLink\Core\Actions\CopyModuleForOwner;
+use Stats4sd\OdkLink\Core\Actions\ReplaceModule;
+use Stats4sd\OdkLink\Core\Exceptions\OwnerContentRefused;
+use Stats4sd\OdkLink\Core\Forms\Definition\ResolvedModule;
+use Stats4sd\OdkLink\Core\Forms\ModuleContent;
+use Stats4sd\OdkLink\Core\Forms\ModuleRow;
+use Stats4sd\OdkLink\Core\Models\ModuleVariant;
 use Stats4sd\OdkLink\Core\Tests\Models\Team;
 
-function arrangeXlsformSync(object $test): void
-{
-    $test->team = Team::factory()->create();
-}
+beforeEach(function () {
+    prepareImports();
+    $this->template = importedTemplate();
+    $this->team = Team::factory()->create();
+    $this->form = formOf($this->template, $this->team);
+});
 
-// Inserted at the DB level (not Xlsform::create()) to skip the model's heavy
-// booted() hooks (ODK Central calls, media, auto-syncWithTemplate on save) -
-// same convention as makeXlsformTemplate()/addModuleVersion() in tests/Pest.php.
-function makeXlsformFor(XlsformTemplate $template, Team $team): Xlsform
-{
-    $id = DB::table('xlsforms')->insertGetId([
-        'xlsform_template_id' => $template->id,
-        'owner_id' => $team->id,
-        'created_at' => now(),
-        'updated_at' => now(),
-    ]);
+it('uses only the template\'s content for a module that may not be replaced', function () {
+    $module = baseModule($this->template, 'household');
+    $content = new ModuleContent([new ModuleRow(name: 'own_question', type: 'text', columns: [], extra: [], texts: [])]);
 
-    return Xlsform::find($id);
-}
+    expect(fn () => app(ReplaceModule::class)->handle(asSystem(), $this->form, $module, $content))
+        ->toThrow(fn (OwnerContentRefused $refused) => expect($refused->reason())->toBe(OwnerContentRefused::MODULE_NOT_REPLACEABLE))
+        ->and(ModuleVariant::query()->whereNotNull('owner_id')->count())->toBe(0)
+        ->and(resolveForm($this->form)->module('household')->source)->toBe(ResolvedModule::TEMPLATE);
+});
 
-it('attaches only the global default version for a plain module', function () {
-    arrangeXlsformSync($this);
-    $template = makeXlsformTemplate();
-    addModuleVersion($template, 'Metadata', ['default_order' => 1]);
+it('uses the owner\'s replacement of a replaceable module when there is one, and the template\'s content when there is none', function () {
+    $module = baseModule($this->template, 'crops');
+    $module->update(['is_replaceable' => true]);
+    $otherForm = formOf($this->template);
 
-    $xlsform = makeXlsformFor($template, $this->team);
-    $xlsform->syncWithTemplate();
+    expect(resolveForm($this->form)->module('crops')->source)->toBe(ResolvedModule::TEMPLATE);
 
-    $versions = $xlsform->xlsformModuleVersions()->get();
+    $replacement = app(CopyModuleForOwner::class)->handle(asSystem(), $this->form, $module);
+    $resolved = resolveForm($this->form)->module('crops');
 
-    expect($versions)->toHaveCount(1);
-    expect($versions->first()->name)->toBe('Global Metadata');
-    expect($versions->first()->pivot->order)->toBe(1);
-})->skip(restoreIn('C4', 'L21, L24', 'Xlsform::syncWithTemplate was removed; re-point at C4 form resolution'));
-
-it('attaches a local version if exists when can_be_replaced is true, and falls back to the global default if a local version doesnt exist', function () {
-    arrangeXlsformSync($this);
-    $template = makeXlsformTemplate();
-    $globalVersion = addModuleVersion($template, 'locations', ['default_order' => 1, 'can_be_replaced' => true]);
-
-    $xlsform = makeXlsformFor($template, $this->team);
-
-    // without a local version of the module to replace it with, check that the Xlsform defaults to the Global module.
-    $xlsform->syncWithTemplate();
-
-    $versions = $xlsform->xlsformModuleVersions()->get();
-
-    expect($versions)->toHaveCount(1);
-    expect($versions->first()->name)->toBe('Global locations');
-    expect($versions->first()->owner_id)->toBe(null);
-    expect($versions->first()->pivot->order)->toBe(1);
-
-    XlsformModuleVersion::create([
-        'xlsform_module_id' => $globalVersion->xlsform_module_id,
-        'name' => 'Local locations',
-        'owner_id' => $this->team->id,
-    ]);
-
-    $xlsform->syncWithTemplate();
-
-    $versions = $xlsform->xlsformModuleVersions()->get();
-
-    expect($versions)->toHaveCount(1);
-    expect($versions->first()->name)->toBe('Local locations');
-    expect($versions->first()->owner_id)->toBe($this->team->id);
-    expect($versions->first()->pivot->order)->toBe(1);
-})->skip(restoreIn('C4', 'L21, L24', 'Xlsform::syncWithTemplate was removed; re-point at C4 form resolution'));
+    expect($replacement->owner_id)->toBe($this->team->id)
+        ->and($resolved->source)->toBe(ResolvedModule::REPLACEMENT)
+        ->and($resolved->variantId)->toBe($replacement->id)
+        ->and(resolvedModules($this->form))->toBe(['household', 'crops (replacement)', 'livelihoods', 'closing'])
+        ->and(resolvedModules($otherForm))->toBe(['household', 'crops', 'livelihoods', 'closing']);
+});
